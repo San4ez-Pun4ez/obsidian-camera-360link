@@ -6,6 +6,7 @@ import {
 	buildGalleryBlock,
 	findAnchorTag,
 	findSection,
+	InsertPlan,
 	planInsertAfterLine,
 	planInsertion,
 } from "./insert-plan";
@@ -53,20 +54,15 @@ export async function insertShots(
 	const block = buildGalleryBlock(fresh, settings);
 	const lines = source.split("\n");
 
-	let plan = null as ReturnType<typeof planInsertion> | null;
-	let usedAnchor = false;
+	let plan: InsertPlan | null = null;
 
 	if (settings.insertionMode === "anchor") {
 		const anchorLine = findAnchorTag(lines, settings.anchorTag);
 		if (anchorLine >= 0) {
 			plan = planInsertAfterLine(lines, anchorLine, block);
-			usedAnchor = true;
 		} else {
 			const section = findSection(lines, settings.anchorHeading);
-			if (section) {
-				plan = planInsertion(lines, section, block);
-				usedAnchor = true;
-			}
+			if (section) plan = planInsertion(lines, section, block);
 		}
 	}
 
@@ -77,10 +73,6 @@ export async function insertShots(
 		if (settings.insertionMode === "anchor") {
 			new Notice(t("notice.anchorMissing"));
 		}
-	}
-
-	if (!usedAnchor && settings.insertionMode === "anchor") {
-		// notice already shown above
 	}
 
 	new Notice(
