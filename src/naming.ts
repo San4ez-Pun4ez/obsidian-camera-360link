@@ -1,4 +1,5 @@
-import { App, normalizePath, TFile, TFolder } from "obsidian";
+import { normalizePath } from "obsidian";
+import { StorageProvider } from "./storage-provider";
 
 /**
  * Characters Windows forbids in file names, plus the ones that break Obsidian
@@ -52,17 +53,16 @@ export function buildBaseName(template: string, vars: Record<string, string>): s
  * disk rather than from stored counters, so it survives restarts, manual
  * renames and syncing between machines.
  */
-export function nextIndex(app: App, folderPath: string, noteBase: string): number {
-	const folder = app.vault.getAbstractFileByPath(normalizePath(folderPath || ""));
-	if (!folder || !(folder instanceof TFolder)) return 1;
+export function nextIndex(provider: StorageProvider, folderPath: string, noteBase: string): number {
+	const basenames = provider.listBasenames(folderPath);
+	if (!basenames.length) return 1;
 
 	const needle = sanitizeName(noteBase);
 	let max = 0;
-	for (const child of folder.children) {
-		if (!(child instanceof TFile)) continue;
-		if (!child.basename.includes(needle)) continue;
+	for (const basename of basenames) {
+		if (!basename.includes(needle)) continue;
 		// the last #N in the name wins, so a tag appended after the index is fine
-		const matches = child.basename.match(/#(\d+)/g);
+		const matches = basename.match(/#(\d+)/g);
 		if (!matches || !matches.length) continue;
 		const last = matches[matches.length - 1];
 		const value = Number(last.slice(1));
@@ -76,12 +76,13 @@ export function nextIndex(app: App, folderPath: string, noteBase: string): numbe
  * `if (!fileExists) createBinary(...)` and still inserted the link, so a second
  * shot produced a broken embed and no file.
  */
-export function uniquePath(app: App, folderPath: string, base: string, ext: string): string {
+export function uniquePath(provider: StorageProvider, folderPath: string, base: string, ext: string): string {
 	const cleanBase = sanitizeName(base);
-	let candidate = normalizePath((folderPath || "") + "/" + cleanBase + ext);
+	const cleanExt = ext.startsWith(".") ? ext : "." + ext;
+	let candidate = normalizePath((folderPath || "") + "/" + cleanBase + cleanExt);
 	let i = 2;
-	while (app.vault.getAbstractFileByPath(candidate)) {
-		candidate = normalizePath((folderPath || "") + "/" + cleanBase + "-" + i + ext);
+	while (provider.exists(candidate)) {
+		candidate = normalizePath((folderPath || "") + "/" + cleanBase + "-" + i + cleanExt);
 		i += 1;
 		if (i > 999) break;
 	}
