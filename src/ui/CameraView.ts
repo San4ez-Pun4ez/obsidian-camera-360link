@@ -495,6 +495,16 @@ export class CameraView extends ItemView {
 		this.renderControls();
 	}
 
+	private async deletePreset(presetId: string): Promise<void> {
+		const all = this.plugin.settings.cameraPresets ?? [];
+		const preset = all.find((item) => item.id === presetId);
+		if (!preset) return;
+		this.plugin.settings.cameraPresets = all.filter((item) => item.id !== presetId);
+		await this.plugin.saveSettings();
+		new Notice(this.t("notice.presetDeleted", { name: preset.name }));
+		this.renderControls();
+	}
+
 	async takeShot(): Promise<void> {
 		if (this.busy) return;
 		if (!this.stream) {
