@@ -1,8 +1,8 @@
 /**
  * A full-resolution still when the driver and platform support
  * ImageCapture.takePhoto(), otherwise a frame grabbed from the video track.
- * The fallback matters: some UVC drivers expose the video stream but reject
- * takePhoto, and that must not break the capture button.
+ * The fallback matters: several virtual cameras answer takePhoto with
+ * "setPhotoOptions failed", and that must not break the capture button.
  */
 export async function captureStill(stream: MediaStream, videoEl: HTMLVideoElement | null): Promise<Blob> {
 	const track = stream.getVideoTracks()[0];
@@ -40,7 +40,7 @@ export async function grabFrame(videoEl: HTMLVideoElement | null): Promise<Blob>
 		canvas.toBlob(
 			(blob) => (blob ? resolve(blob) : reject(new Error("Failed to encode the frame"))),
 			"image/jpeg",
-			0.97,
+			0.95,
 		);
 	});
 }
