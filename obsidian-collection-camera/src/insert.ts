@@ -1,7 +1,6 @@
 import { App, MarkdownView, Notice } from "obsidian";
 import { Shot } from "./types";
 import { CollectionCameraSettings } from "./settings";
-import { applyPlanPlaceholder } from "./insert-plan";
 import { buildGalleryBlock, findSection, planInsertion } from "./insert-plan";
 
 export { buildEmbed, buildGalleryBlock, findSection, normalizeHeading, planInsertion } from "./insert-plan";
