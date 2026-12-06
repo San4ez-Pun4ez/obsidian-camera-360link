@@ -4,10 +4,18 @@ export interface OpenStreamOptions {
 	height: number;
 }
 
+/** how long to wait for a device before treating it as occupied */
+export const OPEN_TIMEOUT_MS = 5000;
+
+export type OpenOutcome =
+	| { status: "ok"; stream: MediaStream }
+	| { status: "busy"; afterMs: number }
+	| { status: "error"; error: string };
+
 /**
- * audio:false on purpose. The upstream plugin requested a microphone for every
- * photo capture, which added a permission prompt and slowed stream start.
- * Constraints are "ideal", so a device that cannot do 4K still connects.
+ * audio:false on purpose. Requesting a microphone for a photo adds a permission
+ * prompt and slows stream start. Constraints are "ideal", so a device that
+ * cannot do 4K still connects.
  */
 export async function openStream(options: OpenStreamOptions): Promise<MediaStream> {
 	const video: MediaTrackConstraints = {
@@ -31,6 +39,43 @@ export function stopStream(stream: MediaStream | null | undefined): void {
 	}
 }
 
+/**
+ * Opens a device with a deadline.
+ *
+ * getUserMedia has no cancellation: when another application holds the camera,
+ * Windows often neither grants nor rejects the request, it simply never settles.
+ * Obsidian then appears frozen. Racing against a timer keeps the interface alive.
+ *
+ * The pending request is not abandoned on timeout: if the device answers later,
+ * the stream is stopped immediately so the camera is not left locked.
+ */
+export async function openStreamWithTimeout(
+	options: OpenStreamOptions,
+	timeoutMs: number = OPEN_TIMEOUT_MS,
+): Promise<OpenOutcome> {
+	const started = performance.now();
+	const attempt = openStream(options);
+
+	const resolved = attempt.then<OpenOutcome>(
+		(stream) => ({ status: "ok", stream }),
+		(error) => ({ status: "error", error: String(error) }),
+	);
+
+	const timeout = new Promise<OpenOutcome>((resolve) => {
+		setTimeout(() => resolve({ status: "busy", afterMs: Math.round(performance.now() - started) }), timeoutMs);
+	});
+
+	const outcome = await Promise.race([resolved, timeout]);
+
+	if (outcome.status === "busy") {
+		void resolved.then((late) => {
+			if (late.status === "ok") stopStream(late.stream);
+		});
+	}
+
+	return outcome;
+}
+
 export interface StreamInfo {
 	width: number;
 	height: number;
@@ -48,8 +93,8 @@ export function streamInfo(stream: MediaStream | null): StreamInfo {
 }
 
 /**
- * What the device actually exposes over UVC. Shown in the status line now, and
- * used later to build the control panel: never hardcode which sliders to show.
+ * What the device actually exposes over UVC. Used for the status line now and
+ * for the control panel: never hardcode which sliders to show.
  */
 export function trackCapabilities(stream: MediaStream | null): MediaTrackCapabilities | null {
 	const track = stream?.getVideoTracks?.()[0];
@@ -77,6 +122,8 @@ export function describeCapabilities(stream: MediaStream | null): string[] {
 		"contrast",
 		"saturation",
 		"sharpness",
+		"pan",
+		"tilt",
 	];
 	return names.filter((name) => caps[name] !== undefined);
 }
