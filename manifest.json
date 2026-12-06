@@ -1,9 +1,9 @@
 {
-	"id": "collection-camera",
-	"name": "Collection Camera",
-	"version": "0.1.1",
+	"id": "obsidian-camera-360link",
+	"name": "Camera 360Link",
+	"version": "0.2.0",
 	"minAppVersion": "1.4.0",
-	"description": "Overhead camera capture for physical media collections: persistent shoot panel, session strip, framing presets, raw plus processed files.",
+	"description": "Capture photos from a webcam and insert them into your notes. Built for overhead and desk setups with cameras such as the Insta360 Link.",
 	"author": "San4ez-Pun4ez",
 	"authorUrl": "https://github.com/San4ez-Pun4ez",
 	"isDesktopOnly": true
