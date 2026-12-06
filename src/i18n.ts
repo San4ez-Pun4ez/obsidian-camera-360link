@@ -1,0 +1,221 @@
+/**
+ * Localization for the whole plugin interface: settings, buttons, notices and
+ * commands. Two languages are shipped, English and Russian.
+ *
+ * Keys are flat strings so the dictionary stays easy to audit. Placeholders use
+ * {name} syntax and are substituted by translate().
+ */
+
+export type Lang = "en" | "ru";
+export type LanguageSetting = "auto" | "en" | "ru";
+
+type Dict = Record<string, string>;
+
+const EN: Dict = {
+	"plugin.name": "Camera 360Link",
+
+	"cmd.openPanel": "Open capture panel",
+	"cmd.shoot": "Take a photo",
+	"cmd.insert": "Insert session photos into note",
+	"cmd.diagnostics": "Run camera diagnostics (report to note)",
+
+	"panel.refresh": "Refresh",
+	"panel.starting": "Starting camera…",
+	"panel.noCameras": "No cameras found",
+	"panel.connecting": "Connecting…",
+	"panel.deviceListError": "Could not list cameras: {error}",
+	"panel.cameraError": "Camera error: {error}",
+	"panel.shoot": "Take photo",
+	"panel.insert": "Insert into note",
+	"panel.clear": "Clear session",
+	"panel.sessionEmpty": "Session is empty",
+	"panel.noTag": "no tag",
+	"panel.remove": "Remove",
+	"panel.targetNote": "Note: {note}",
+	"panel.targetFolder": "Folder: {folder}",
+	"panel.targetName": "File: {name}",
+	"panel.noActiveNote": "No active note",
+	"panel.vaultRoot": "vault root",
+
+	"notice.cameraNotConnected": "Camera is not connected",
+	"notice.saved": "Saved: {path}",
+	"notice.blurry": "Looks blurry (score {score}), consider retaking",
+	"notice.captureFailed": "Capture failed: {error}",
+	"notice.noShots": "Session is empty",
+	"notice.noActiveNote": "Open a note first",
+	"notice.allInserted": "All photos are already in the note",
+	"notice.inserted": "Inserted: {count}",
+	"notice.insertedPartial": "Inserted: {count}, already present: {skipped}",
+	"notice.anchorMissing": "Anchor not found, inserted at the cursor",
+	"notice.diagRunning": "Collecting camera diagnostics, this takes a few seconds…",
+	"notice.diagSaved": "Report saved: {path}",
+	"notice.diagFailed": "Could not write the report: {error}",
+
+	"settings.storage": "Storage",
+	"settings.photosFolder": "Captures folder",
+	"settings.photosFolderDesc": "Root folder for photos, created automatically. An empty value means the vault root.",
+	"settings.rawSubfolder": "Raw subfolder",
+	"settings.rawSubfolderDesc": "Untouched captures inside the captures folder, kept so photos can be re-rendered with another preset later.",
+	"settings.groupByParentFolder": "Group by note folder",
+	"settings.groupByParentFolderDesc": "Save photos into a subfolder named after the folder the note lives in. Notes in the vault root go straight into the captures folder.",
+	"settings.filenameTemplate": "File name template",
+	"settings.filenameTemplateDesc": "Available placeholders: {note} {date} {time} {index} {tag}. The index is per note and per folder, so names never collide.",
+
+	"settings.insertion": "Insertion",
+	"settings.insertionMode": "Insertion mode",
+	"settings.insertionModeDesc": "Where new photos are placed in the note.",
+	"settings.modeCursor": "At the cursor",
+	"settings.modeAnchor": "At an anchor (tag or heading)",
+	"settings.anchorTag": "Anchor tag",
+	"settings.anchorTagDesc": "Photos are inserted right after this marker if it exists in the note. Leave empty to disable.",
+	"settings.anchorHeading": "Anchor heading",
+	"settings.anchorHeadingDesc": "Used when the tag is absent: photos are appended to the end of this section. Matched without emoji and case.",
+	"settings.embedStyle": "Link format",
+	"settings.embedStyleDesc": "Wikilinks let Obsidian resize and navigate. Markdown links are portable to other editors.",
+	"settings.embedWidth": "Embed width (px)",
+	"settings.embedWidthDesc": "0 inserts links without a size, so the image takes the full width.",
+
+	"settings.language": "Language",
+	"settings.languageDesc": "Interface language of the plugin.",
+	"settings.languageAuto": "Auto (Obsidian language)",
+
+	"settings.capture": "Capture",
+	"settings.resolution": "Requested resolution",
+	"settings.resolutionDesc": "Width and height separated by x, for example 3840x2160. The driver may return less.",
+	"settings.preset": "Framing preset",
+	"settings.presetDesc": "Applied to every photo: same canvas, same margins, same background.",
+	"settings.presetActive": "Active preset: {name} | aspect {aspect} | long side {longSide} px | quality {quality}%",
+	"settings.presetOriginal": "Original size, no re-encoding",
+	"settings.quickTags": "Quick tags",
+	"settings.quickTagsDesc": "Buttons shown in the capture panel. The selected tag is added to the file name and shown on the preview.",
+	"settings.quickTagsAdd": "Add",
+	"settings.quickTagsPlaceholder": "for example front, back, detail",
+	"settings.quickTagsEmpty": "No tags yet",
+	"settings.quickTagsRemove": "Remove",
+	"settings.sharpness": "Blur warning threshold",
+	"settings.sharpnessDesc": "Below this sharpness score the plugin suggests retaking the photo. 0 disables the check.",
+
+	"settings.processing": "Local processing server",
+	"settings.server": "Server URL",
+	"settings.serverDesc": "Optional: background removal, tagging, duplicate search. Leave empty to stay fully offline.",
+};
+
+const RU: Dict = {
+	"plugin.name": "Camera 360Link",
+
+	"cmd.openPanel": "Открыть панель съёмки",
+	"cmd.shoot": "Сделать снимок",
+	"cmd.insert": "Вставить снимки сессии в заметку",
+	"cmd.diagnostics": "Диагностика камеры (отчёт в заметку)",
+
+	"panel.refresh": "Обновить",
+	"panel.starting": "Запуск камеры…",
+	"panel.noCameras": "Камеры не найдены",
+	"panel.connecting": "Подключение…",
+	"panel.deviceListError": "Не удалось получить список камер: {error}",
+	"panel.cameraError": "Ошибка камеры: {error}",
+	"panel.shoot": "Снять",
+	"panel.insert": "Вставить в заметку",
+	"panel.clear": "Очистить сессию",
+	"panel.sessionEmpty": "Сессия пуста",
+	"panel.noTag": "без метки",
+	"panel.remove": "Удалить",
+	"panel.targetNote": "Заметка: {note}",
+	"panel.targetFolder": "Папка: {folder}",
+	"panel.targetName": "Имя: {name}",
+	"panel.noActiveNote": "Активная заметка не найдена",
+	"panel.vaultRoot": "корень волта",
+
+	"notice.cameraNotConnected": "Камера не подключена",
+	"notice.saved": "Сохранено: {path}",
+	"notice.blurry": "Похоже на смаз (резкость {score}), стоит переснять",
+	"notice.captureFailed": "Ошибка съёмки: {error}",
+	"notice.noShots": "В сессии нет снимков",
+	"notice.noActiveNote": "Сначала открой заметку",
+	"notice.allInserted": "Все снимки уже есть в заметке",
+	"notice.inserted": "Вставлено: {count}",
+	"notice.insertedPartial": "Вставлено: {count}, уже были: {skipped}",
+	"notice.anchorMissing": "Якорь не найден, вставлено в курсор",
+	"notice.diagRunning": "Собираю диагностику камер, это займёт несколько секунд…",
+	"notice.diagSaved": "Отчёт сохранён: {path}",
+	"notice.diagFailed": "Не удалось записать отчёт: {error}",
+
+	"settings.storage": "Хранение",
+	"settings.photosFolder": "Корневая папка для фото",
+	"settings.photosFolderDesc": "Создаётся автоматически. Пустое значение — корень волта.",
+	"settings.rawSubfolder": "Подпапка с оригиналами",
+	"settings.rawSubfolderDesc": "Необработанные снимки внутри корневой папки. Нужны, чтобы позже пересобрать фото другим пресетом.",
+	"settings.groupByParentFolder": "Раскладывать по папке заметки",
+	"settings.groupByParentFolderDesc": "Сохранять снимки в подпапку с именем папки, где лежит заметка. Заметки в корне волта попадают прямо в корневую папку.",
+	"settings.filenameTemplate": "Шаблон имени файла",
+	"settings.filenameTemplateDesc": "Доступные подстановки: {note} {date} {time} {index} {tag}. Номер считается отдельно для каждой заметки и папки, поэтому имена не совпадают.",
+
+	"settings.insertion": "Вставка в заметку",
+	"settings.insertionMode": "Режим вставки",
+	"settings.insertionModeDesc": "Куда попадают новые снимки в заметке.",
+	"settings.modeCursor": "В позицию курсора",
+	"settings.modeAnchor": "По якорю (тег или заголовок)",
+	"settings.anchorTag": "Тег-якорь",
+	"settings.anchorTagDesc": "Снимки вставляются сразу после этого маркера, если он есть в заметке. Пустое значение отключает.",
+	"settings.anchorHeading": "Заголовок-якорь",
+	"settings.anchorHeadingDesc": "Используется, если тега нет: снимки добавляются в конец этого раздела. Эмодзи и регистр не важны.",
+	"settings.embedStyle": "Формат ссылки",
+	"settings.embedStyleDesc": "Wikilink понимает Obsidian и позволяет задавать размер. Markdown-ссылка переносима в другие редакторы.",
+	"settings.embedWidth": "Ширина вставки, px",
+	"settings.embedWidthDesc": "0 — без указания размера, картинка на всю ширину.",
+
+	"settings.language": "Язык",
+	"settings.languageDesc": "Язык интерфейса плагина.",
+	"settings.languageAuto": "Авто (язык Obsidian)",
+
+	"settings.capture": "Съёмка",
+	"settings.resolution": "Запрашиваемое разрешение",
+	"settings.resolutionDesc": "Ширина и высота через x, например 3840x2160. Драйвер может отдать меньше.",
+	"settings.preset": "Пресет кадрирования",
+	"settings.presetDesc": "Применяется к каждому снимку: одинаковый холст, поля и фон.",
+	"settings.presetActive": "Активный пресет: {name} | аспект {aspect} | длинная сторона {longSide} px | качество {quality}%",
+	"settings.presetOriginal": "Исходный размер, без перекодирования",
+	"settings.quickTags": "Быстрые метки",
+	"settings.quickTagsDesc": "Кнопки в панели съёмки. Выбранная метка добавляется в имя файла и показывается на превью.",
+	"settings.quickTagsAdd": "Добавить",
+	"settings.quickTagsPlaceholder": "например спереди, сзади, деталь",
+	"settings.quickTagsEmpty": "Меток пока нет",
+	"settings.quickTagsRemove": "Удалить",
+	"settings.sharpness": "Порог предупреждения о смазе",
+	"settings.sharpnessDesc": "Ниже этого значения плагин предложит переснять. 0 — отключить проверку.",
+
+	"settings.processing": "Локальный сервер обработки",
+	"settings.server": "Адрес сервера",
+	"settings.serverDesc": "Опционально: вырезание фона, теги, поиск дублей. Пустое значение — плагин работает полностью офлайн.",
+};
+
+const DICTS: Record<Lang, Dict> = { en: EN, ru: RU };
+
+/** Obsidian keeps its interface language in localStorage under "language". */
+export function getObsidianLang(): Lang {
+	try {
+		const raw = window.localStorage.getItem("language");
+		if (raw && raw.toLowerCase().startsWith("ru")) return "ru";
+	} catch (e) {
+		/* localStorage may be unavailable */
+	}
+	const nav = (navigator.language || "en").toLowerCase();
+	return nav.startsWith("ru") ? "ru" : "en";
+}
+
+export function resolveLang(setting: LanguageSetting): Lang {
+	if (setting === "en") return "en";
+	if (setting === "ru") return "ru";
+	return getObsidianLang();
+}
+
+export function translate(lang: Lang, key: string, vars?: Record<string, string | number>): string {
+	const dict = DICTS[lang] ?? EN;
+	let text = dict[key] ?? EN[key] ?? key;
+	if (vars) {
+		for (const name of Object.keys(vars)) {
+			text = text.split("{" + name + "}").join(String(vars[name]));
+		}
+	}
+	return text;
+}
