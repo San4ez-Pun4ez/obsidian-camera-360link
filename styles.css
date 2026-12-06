@@ -34,13 +34,14 @@
 
 .cc-header {
 	display: flex;
-	gap: 6px;
+	gap: 4px;
 	align-items: center;
 	flex: 0 0 auto;
+	flex-wrap: wrap;
 }
 
 .cc-device {
-	flex: 1 1 auto;
+	flex: 1 1 100%;
 	min-width: 0;
 }
 
@@ -140,12 +141,62 @@
 	transform: translateY(-0.5px);
 }
 
-.cc-stage.cc-grid-on .cc-thirds {
+.cc-stage.cc-grid-on .cc-thirds,
+.cc-stage.cc-grid-on .cc-crosshair {
 	opacity: 1;
 }
 
-.cc-stage.cc-grid-on .cc-crosshair {
-	opacity: 1;
+/* quick zoom overlay in the corner of the preview */
+
+.cc-zoom-bar {
+	position: absolute;
+	right: 6px;
+	bottom: 6px;
+	display: none;
+	align-items: center;
+	gap: 2px;
+	padding: 2px 4px;
+	border-radius: 6px;
+	background: rgba(0, 0, 0, 0.55);
+	backdrop-filter: blur(2px);
+}
+
+.cc-zoom-btn {
+	padding: 0 6px;
+	min-width: 22px;
+	height: 22px;
+	line-height: 1;
+	font-size: 14px;
+	border-radius: 4px;
+	box-shadow: none;
+	background: rgba(255, 255, 255, 0.12);
+	color: #fff;
+	border: none;
+}
+
+.cc-zoom-btn:hover {
+	background: rgba(255, 255, 255, 0.25);
+}
+
+.cc-zoom-value {
+	font-size: 11px;
+	font-variant-numeric: tabular-nums;
+	color: #fff;
+	min-width: 26px;
+	text-align: center;
+}
+
+.cc-power-toggle {
+	font-size: 11px;
+	padding: 3px 8px;
+	border-radius: 4px;
+	flex: 0 0 auto;
+}
+
+.cc-power-toggle.is-active {
+	background: var(--interactive-accent);
+	color: var(--text-on-accent);
+	border-color: var(--interactive-accent);
 }
 
 .cc-grid-toggle {
@@ -388,6 +439,15 @@
 	max-width: 100%;
 	height: auto;
 	display: block;
+}
+
+/* folder list in the settings tab */
+
+.cc-folders-input {
+	width: 100%;
+	font-family: var(--font-monospace);
+	font-size: 12px;
+	resize: vertical;
 }
 
 /* quick tag editor in the settings tab */
