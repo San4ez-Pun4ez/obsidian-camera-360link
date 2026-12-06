@@ -1,5 +1,6 @@
 import type { ImageFormat } from "../types";
 import type { Preset } from "./preset";
+import { planCrop } from "./crop";
 
 export interface RenderResult {
 	blob: Blob;
@@ -52,12 +53,21 @@ async function encodeCanvas(canvas: HTMLCanvasElement, mime: string, quality?: n
 }
 
 /**
- * Produces the processed file: either the capture itself, re-encoded to the
- * chosen format, or the capture fitted into the preset canvas.
+ * Produces the processed file: the capture itself, or the region selected by the
+ * framing preset.
+ *
+ * Two rules keep black bars out of the result:
+ *
+ * 1. The canvas takes the size of the **crop region**, never a fixed canvas that
+ *    the image is fitted into. A 4:3 preset on a 3840×2160 capture yields a
+ *    2880×2160 file, not a 3840×2160 file with 480 px of background on each side.
+ * 2. Nothing is ever painted behind the image. The old code filled the canvas
+ *    with `preset.background` first, which is exactly what baked the bars into
+ *    the saved photo where no CSS could remove them.
  *
  * `Original` (aspect 0) keeps the native dimensions. When the incoming blob
- * already matches the target format it is passed through untouched, which avoids
- * a needless generation loss.
+ * already matches the target format and needs no crop or resize, it is passed
+ * through untouched, which avoids a needless generation loss.
  */
 export async function renderToPreset(blob: Blob, preset: Preset, format: ImageFormat): Promise<RenderResult> {
 	const targetMime = MIME_BY_FORMAT[format] ?? "image/jpeg";
@@ -67,68 +77,58 @@ export async function renderToPreset(blob: Blob, preset: Preset, format: ImageFo
 	try {
 		const srcW = bitmap.width;
 		const srcH = bitmap.height;
+		const plan = planCrop(srcW, srcH, preset);
 
-		if (preset.aspect <= 0) {
-			const sameFormat = (blob.type || "").toLowerCase() === targetMime;
-			if (sameFormat) {
-				const ext = extForMime(blob.type);
-				return { blob, width: srcW, height: srcH, ext: ext === "bin" ? extForFormat(format) : ext };
-			}
+		const untouched =
+			plan.source.x === 0 &&
+			plan.source.y === 0 &&
+			plan.source.width === srcW &&
+			plan.source.height === srcH &&
+			plan.outWidth === srcW &&
+			plan.outHeight === srcH;
 
-			const canvas = document.createElement("canvas");
-			canvas.width = srcW;
-			canvas.height = srcH;
-			const ctx = canvas.getContext("2d");
-			if (!ctx) throw new Error("Canvas 2D is unavailable");
-			ctx.imageSmoothingEnabled = true;
-			ctx.imageSmoothingQuality = "high";
-			ctx.drawImage(bitmap, 0, 0, srcW, srcH);
-
-			const out = await encodeCanvas(canvas, targetMime, quality);
-			return { blob: out, width: srcW, height: srcH, ext: extForFormat(format) };
-		}
-
-		const longSide = Math.max(400, Math.round(preset.longSide || Math.max(srcW, srcH)));
-		let outW: number;
-		let outH: number;
-		if (preset.aspect >= 1) {
-			outW = longSide;
-			outH = Math.max(1, Math.round(longSide / preset.aspect));
-		} else {
-			outH = longSide;
-			outW = Math.max(1, Math.round(longSide * preset.aspect));
+		if (untouched && (blob.type || "").toLowerCase() === targetMime) {
+			const ext = extForMime(blob.type);
+			return { blob, width: srcW, height: srcH, ext: ext === "bin" ? extForFormat(format) : ext };
 		}
 
 		const canvas = document.createElement("canvas");
-		canvas.width = outW;
-		canvas.height = outH;
+		canvas.width = plan.outWidth;
+		canvas.height = plan.outHeight;
 		const ctx = canvas.getContext("2d");
 		if (!ctx) throw new Error("Canvas 2D is unavailable");
 
-		ctx.fillStyle = preset.background;
-		ctx.fillRect(0, 0, outW, outH);
-
-		const inset = Math.round(Math.min(outW, outH) * preset.marginPct);
-		const availW = Math.max(1, outW - inset * 2);
-		const availH = Math.max(1, outH - inset * 2);
-		const scale = Math.min(availW / srcW, availH / srcH);
-		const w = Math.max(1, Math.round(srcW * scale));
-		const h = Math.max(1, Math.round(srcH * scale));
-		const x = Math.round((outW - w) / 2);
-		const y = Math.round((outH - h) / 2);
-
 		ctx.imageSmoothingEnabled = true;
 		ctx.imageSmoothingQuality = "high";
-		ctx.drawImage(bitmap, x, y, w, h);
+
+		// source region -> whole canvas: the output has no area outside the photo
+		ctx.drawImage(
+			bitmap,
+			plan.source.x,
+			plan.source.y,
+			plan.source.width,
+			plan.source.height,
+			0,
+			0,
+			plan.outWidth,
+			plan.outHeight,
+		);
 
 		if (preset.borderPx > 0) {
+			// stroked on top of the photo, so it cannot create padding either
+			const line = Math.max(1, Math.round(preset.borderPx));
 			ctx.strokeStyle = preset.borderColor;
-			ctx.lineWidth = preset.borderPx;
-			ctx.strokeRect(x, y, w, h);
+			ctx.lineWidth = line;
+			ctx.strokeRect(line / 2, line / 2, plan.outWidth - line, plan.outHeight - line);
 		}
 
 		const out = await encodeCanvas(canvas, targetMime, quality);
-		return { blob: out, width: outW, height: outH, ext: extForFormat(format) };
+		return {
+			blob: out,
+			width: plan.outWidth,
+			height: plan.outHeight,
+			ext: extForFormat(format),
+		};
 	} finally {
 		if (typeof (bitmap as any).close === "function") (bitmap as any).close();
 	}
