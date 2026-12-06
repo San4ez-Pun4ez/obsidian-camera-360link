@@ -16,13 +16,16 @@ in one action.
 
 - **Side panel, not a modal**: shoot the whole series, then insert once
 - **Camera power button**: release the device when idle, the panel stays open
+- **Framing presets that crop**: `4:3`, `16:9`, `1:1` cut the capture, the file never carries black bars
+- **Framing selector in the panel**, right under the preview, with a live frame overlay
 - **Autostart rules**: start with the panel, or only for notes inside chosen folders
 - **Pinned preview** with an optional rule-of-thirds grid and centre cross
 - **Quick zoom** `−` / `+` over the preview, without opening the full controls
 - **Inline buttons inside a note**: `camera-actions` block with *Quick Capture* and *Camera Setup*
 - **Auto-insert**: photos can go straight into a gallery section instead of the side panel
 - **Two column gallery**: photos land in a callout, and the plugin CSS lays them out in pairs
-- **Reliable insertion**: works even when the focus is in the side panel, not in the editor
+- **Fill gallery from folder files**: re-attaches an existing shoot without re-taking it
+- **Reliable insertion**: verified against the note file, works even when the focus is in the side panel
 - **Multiple cameras** with label-based profiles; `deviceId` is not stable between sessions
 - **Virtual device filtering**: OBS, NVIDIA Broadcast and vendor virtual cameras hidden by default
 - **`ImageCapture.takePhoto()`** for a full-resolution still, with a visible fallback to a video frame
@@ -72,11 +75,40 @@ npm run dev       # watch build
 | Open capture panel | shows the side panel with the live preview |
 | Take a photo | **opens the panel if needed**, starts the camera, then captures |
 | Insert session photos into note | writes the session gallery into the note |
+| Fill gallery from folder files | adds the note's photos already on disk, in `№N` order |
 | Turn the camera on or off | toggles the video stream without touching the panel |
 | Run camera diagnostics (report to note) | writes a technical report to the vault |
 
 Inside the panel, `Space` takes a photo. Typing in a field or pressing space on a
 button does not trigger a capture.
+
+## Framing presets: crop, not pad
+
+A preset selects a region of the capture, and the saved file takes the size of that
+region:
+
+| Preset | 3840×2160 capture becomes | Kept |
+|---|---|---|
+| Original | 3840×2160 | the whole frame |
+| 4:3 | **2880×2160** | full height, 480 px cut from each side |
+| 16:9 | 3840×2160 | nothing, the sensor is already 16:9 |
+| 1:1 | 2160×2160 | full height, a square in the middle |
+
+Nothing is painted behind the photo, so a preset can never produce black or coloured
+bars. Until 0.6.4 the renderer fitted the photo into a canvas of the chosen aspect and
+filled the rest with the background colour, which baked the bars into the file where no
+CSS could remove them; that path is gone.
+
+The preset is chosen in two places, both writing the same setting:
+
+- **in the capture panel**, in the row directly under the preview, for switching per shot
+- **in the settings**, under Capture → Framing preset
+
+The preview dims everything the preset will crop away, and the frame is computed with the
+same function the renderer uses, so what you see is what gets saved.
+
+`Original` keeps the camera's own frame and resolution. A capture smaller than the preset
+long side is never upscaled.
 
 ## Camera power and autostart
 
@@ -113,16 +145,20 @@ Clicking a button in the panel moves focus away from the editor, so
 `getActiveViewOfType(MarkdownView)` returns `null`. Insertion used to fail with "open a
 note first" even though the note was open next door.
 
-The target is now resolved through four fallbacks, in order:
+The target is resolved through a short chain of fallbacks, in order:
 
-1. the genuinely active markdown view
-2. `workspace.activeEditor`, which keeps pointing at the last editor even while focus is
+1. the note that owns the clicked button (`ctx.sourcePath`)
+2. the genuinely active markdown view
+3. `workspace.activeEditor`, which keeps pointing at the last editor even while focus is
    in a side panel
-3. the open leaf of the note remembered as last active (`file-open` tracking)
-4. a direct write to the file through `vault.process()`, which needs no view at all
+4. the open leaf of the note remembered as last active (`file-open` tracking)
+5. a direct write to the file through `vault.process()`, which needs no view at all
 
-In the first three cases the edit goes through `editor.replaceRange`, so the cursor and
-the undo history survive. Only the last case rewrites the file.
+The edit goes through `editor.replaceRange` when a live editor exists, so the cursor and
+the undo history survive. The outcome is then verified by **reading the note file**, not
+the editor buffer: a buffer can accept a change that Obsidian never saves, which is exactly
+how a photo once reported "inserted" while the gallery stayed empty. If the buffer change
+does not reach the file within about a second, the file is written directly.
 
 ## Inline buttons in a note
 
@@ -169,6 +205,20 @@ If the heading is missing, the whole section is created at the end of the note. 
 heading follows the interface language by default: `## Gallery` in English,
 `## Галерея` in Russian.
 
+### Filling the gallery from the folder
+
+`Fill gallery from folder files` rescues a shoot whose photos never reached the note, for
+example after a failed insertion or with auto-insert off:
+
+1. it scans `Camera Captures/<note folder>/`
+2. keeps the files whose name contains the note title, so another note's photos are never
+   pulled in
+3. orders them by the `№N` index, numerically (`№2` before `№10`)
+4. inserts the ones the note does not mention yet, in one write
+
+Running it twice is harmless: photos already present are skipped. The same action sits in
+Settings → Gallery → *Fill gallery*, and in the capture panel next to *Insert into note*.
+
 ## Where files go
 
 ```
@@ -210,8 +260,9 @@ camera's own format, so `_raw/` may differ in extension from the processed folde
 
 ## Panel layout
 
-- **top, fixed**: camera selector, power/refresh/grid buttons, status line and the live
-  preview with the alignment overlay and the quick zoom bar
+- **top, fixed**: camera selector, power/refresh/grid buttons, status line, the live
+  preview with the alignment overlay and the framing frame, then the framing preset
+  selector and the quick zoom bar
 - **bottom, scrolling**: target file info, camera controls, presets, actions and the
   session strip
 
@@ -261,6 +312,7 @@ click. They are bound to the camera **label**, because ids change between sessio
 | Embed width | 400 | 0 inserts links with no size |
 | Auto-insert capture into note | off | write photos into the gallery |
 | Gallery heading | auto | `## Gallery` / `## Галерея` by language |
+| Fill the gallery from the captures folder | — | button, same as the command |
 | Start the camera when the panel opens | on | off means standby mode |
 | Start automatically for listed folders | off | open the panel and start for those notes |
 | Folders for automatic start | empty | one folder per line |
@@ -268,10 +320,11 @@ click. They are bound to the camera **label**, because ids change between sessio
 | Requested resolution | `3840x2160` | ideal constraints |
 | Show virtual cameras | off | list OBS, NVIDIA Broadcast and similar |
 | Show alignment grid | on | grid and cross over the preview |
-| Framing preset | Original | `Original`, `4:3`, `16:9`, `1:1` |
+| Framing preset | Original | `Original`, `4:3`, `16:9`, `1:1`, cropped |
 | Quick tags | empty | your own buttons in the panel |
 | Blur warning threshold | 12 | 0 disables the check |
 | Probe virtual cameras during diagnostics | off | saves ~30 s |
+| Write the insertion debug note | off | temporary diagnostics in the vault root |
 | Server URL | empty | optional local processing server |
 
 ## Camera notes
@@ -282,6 +335,7 @@ click. They are bound to the camera **label**, because ids change between sessio
 - Vendor features implemented as proprietary XU controls are not reachable from a
   browser context
 - **One camera, one application.** If the panel holds the device, diagnostics skips it
+- A crop cannot invent pixels: `4:3` on a 16:9 sensor keeps 75% of the width
 
 ## Diagnostics
 
@@ -294,6 +348,14 @@ Virtual cameras are skipped by default. The report is written incrementally: the
 with `started:` lands on disk before the first camera, every camera block is flushed as
 soon as it is measured, and a trailing marker records the last step, so a run that hangs
 still shows where it stopped.
+
+### Insert debug note
+
+**Write the insertion debug note** is off by default. When enabled, every capture that
+tries to reach a note rewrites `Camera 360Link Insert Debug.md` in the vault root with the
+note that was chosen, the framing plan, the text the note received, and the length of both
+the editor buffer and the file. It is the fastest way to answer "why did this photo not
+land", and it should be turned back off afterwards.
 
 ## Licence
 
@@ -316,13 +378,16 @@ MIT
 
 - **Панель в сайдбаре, а не модалка**: снимаешь серию, вставляешь одной кнопкой
 - **Кнопка включения камеры**: камера освобождается в простое, панель остаётся открытой
+- **Пресеты кадрирования обрезают**: `4:3`, `16:9`, `1:1` режут кадр, в файле не бывает чёрных полей
+- **Переключатель кадра в панели**, прямо под превью, с рамкой поверх картинки
 - **Правила автозапуска**: запуск вместе с панелью или только для заметок из выбранных папок
 - **Закреплённое превью** с сеткой третей и перекрестием
 - **Быстрый зум** `−` / `+` поверх превью, без раскрытия полного блока управления
 - **Кнопки прямо в заметке**: блок `camera-actions` с «Быстрым снимком» и «Настройкой камеры»
 - **Авто-вставка**: снимки могут уходить сразу в раздел галереи, минуя панель
 - **Галерея в две колонки**: фото попадают в callout, а CSS плагина выстраивает их парами
-- **Надёжная вставка**: работает даже когда фокус в боковой панели, а не в редакторе
+- **Дозаполнение галереи по папке**: уже снятая серия подтягивается без пересъёмки
+- **Надёжная вставка**: результат проверяется по файлу заметки, работает даже когда фокус в боковой панели
 - **Несколько камер** с профилями по `label`; `deviceId` между сессиями меняется
 - **Фильтр виртуальных устройств**: OBS, NVIDIA Broadcast и виртуальные камеры производителей скрыты по умолчанию
 - **`ImageCapture.takePhoto()`** для полноразмерного стилла, с видимым откатом на кадр из потока
@@ -372,11 +437,38 @@ npm run dev       # сборка на лету
 | Открыть панель съёмки | показывает панель с живым превью |
 | Сделать снимок | **открывает панель**, запускает камеру и снимает |
 | Вставить снимки сессии в заметку | записывает галерею сессии в заметку |
+| Дозаполнить галерею по файлам папки | добавляет уже снятые фото заметки по порядку `№N` |
 | Включить или выключить камеру | переключает видеопоток, не трогая панель |
 | Диагностика камеры (отчёт в заметку) | пишет технический отчёт в волт |
 
 Внутри панели `Space` делает снимок. Ввод текста в поле или пробел на кнопке снимок
 не запускает.
+
+## Пресеты кадрирования: обрезка, а не поля
+
+Пресет выбирает область кадра, и сохранённый файл получает её размер:
+
+| Пресет | Снимок 3840×2160 превращается в | Что остаётся |
+|---|---|---|
+| Original | 3840×2160 | весь кадр |
+| 4:3 | **2880×2160** | вся высота, по 480 px срезано с боков |
+| 16:9 | 3840×2160 | ничего, матрица уже 16:9 |
+| 1:1 | 2160×2160 | вся высота, квадрат по центру |
+
+Под фото ничего не дорисовывается, поэтому пресет не может дать чёрных или цветных
+полей. До 0.6.4 снимок вписывался в холст нужного соотношения, а остаток заливался
+цветом фона — поля попадали прямо в файл, и убрать их стилями было уже нельзя.
+
+Пресет выбирается в двух местах, и оба пишут одну настройку:
+
+- **в панели съёмки**, в строке прямо под превью, чтобы менять кадр на лету
+- **в настройках**, раздел «Съёмка» → «Пресет кадрирования»
+
+Превью притемняет всё, что пресет срежет, а рамка считается той же функцией, что и
+рендер, поэтому видно ровно то, что попадёт в файл.
+
+`Original` сохраняет родной кадр камеры и его разрешение. Снимок меньше длинной стороны
+пресета никогда не растягивается.
 
 ## Питание камеры и автозапуск
 
@@ -413,16 +505,20 @@ Camera Captures
 `getActiveViewOfType(MarkdownView)` возвращает `null`. Раньше вставка падала
 с «Сначала открой заметку», хотя заметка была открыта рядом.
 
-Теперь цель определяется четырьмя способами по порядку:
+Теперь цель определяется цепочкой откатов по порядку:
 
-1. действительно активное markdown-представление
-2. `workspace.activeEditor`, который продолжает указывать на последний редактор, даже
+1. заметка, в которой нажата кнопка (`ctx.sourcePath`)
+2. действительно активное markdown-представление
+3. `workspace.activeEditor`, который продолжает указывать на последний редактор, даже
    когда фокус в боковой панели
-3. открытая вкладка заметки, запомненной как последняя активная (событие `file-open`)
-4. прямая запись в файл через `vault.process()`, которой представление не нужно вовсе
+4. открытая вкладка заметки, запомненной как последняя активная (событие `file-open`)
+5. прямая запись в файл через `vault.process()`, которой представление не нужно вовсе
 
-В первых трёх случаях правка идёт через `editor.replaceRange`, поэтому позиция курсора
-и история отмены сохраняются. Файл переписывается только в последнем случае.
+Если живой редактор есть, правка идёт через `editor.replaceRange`, поэтому позиция
+курсора и история отмены сохраняются. Дальше результат проверяется **чтением файла
+заметки**, а не буфера редактора: буфер может принять правку, которую Obsidian так и не
+сохранит — именно так снимок однажды отчитался «вставлено», а галерея осталась пустой.
+Если правка не дошла до файла примерно за секунду, файл записывается напрямую.
 
 ## Кнопки прямо в заметке
 
@@ -468,6 +564,21 @@ Callout выбран намеренно: его содержимое всё ещ
 Если заголовка нет, раздел создаётся в конце заметки. По умолчанию заголовок следует
 языку интерфейса: `## Gallery` в английском, `## Галерея` в русском.
 
+### Дозаполнение галереи по папке
+
+Команда **Дозаполнить галерею по файлам папки** спасает серию, чьи снимки не дошли до
+заметки, например после сбоя вставки или при выключенной авто-вставке:
+
+1. сканирует `Camera Captures/<папка заметки>/`
+2. оставляет файлы, в имени которых есть заголовок заметки, поэтому чужие фото не
+   подмешиваются
+3. сортирует по номеру `№N` как по числу (`№2` раньше `№10`)
+4. вставляет те, которых в заметке ещё нет, одной записью
+
+Повторный запуск безвреден: уже вставленные фото пропускаются. Та же кнопка есть в
+настройках, раздел «Галерея» → «Дозаполнить», и в панели съёмки рядом с «Вставить
+в заметку».
+
 ## Куда попадают файлы
 
 ```
@@ -509,7 +620,8 @@ Camera Captures/
 ## Компоновка панели
 
 - **верхняя, закреплённая**: выбор камеры, кнопки питания, обновления и сетки, строка
-  состояния и живое превью с сеткой выравнивания и панелью быстрого зума
+  состояния, живое превью с сеткой выравнивания и рамкой кадра, затем селектор пресета
+  и панель быстрого зума
 - **нижняя, прокручиваемая**: информация о файле, управление камерой, пресеты, кнопки
   действий и лента сессии
 
@@ -559,6 +671,7 @@ Camera Captures/
 | Ширина вставки | 400 | 0 — ссылки без размера |
 | Сразу вставлять снимок в заметку | выкл | писать фото в галерею |
 | Заголовок галереи | авто | `## Gallery` / `## Галерея` по языку |
+| Дозаполнить галерею по папке | — | кнопка, то же, что команда |
 | Запускать камеру при открытии панели | вкл | выкл — режим ожидания |
 | Запускать автоматически для указанных папок | выкл | открывать панель и запускать поток |
 | Папки для автозапуска | пусто | по одной папке на строку |
@@ -566,10 +679,11 @@ Camera Captures/
 | Запрашиваемое разрешение | `3840x2160` | ideal-ограничения |
 | Показывать виртуальные камеры | выкл | показывать OBS, NVIDIA Broadcast и подобные |
 | Показывать сетку выравнивания | вкл | сетка и перекрестие поверх превью |
-| Пресет кадрирования | Original | `Original`, `4:3`, `16:9`, `1:1` |
+| Пресет кадрирования | Original | `Original`, `4:3`, `16:9`, `1:1`, с обрезкой |
 | Быстрые метки | пусто | свои кнопки в панели |
 | Порог предупреждения о смазе | 12 | 0 — отключить проверку |
 | Опрашивать виртуальные камеры при диагностике | выкл | экономит ~30 с |
+| Писать отладочную заметку о вставке | выкл | временная диагностика в корне волта |
 | Адрес сервера | пусто | опциональный локальный сервер обработки |
 
 ## Замечания по камерам
@@ -581,6 +695,7 @@ Camera Captures/
   контекста недоступны
 - **Одна камера — одно приложение.** Если панель держит устройство, диагностика
   пропустит его с пометкой
+- Обрезка не выдумывает пиксели: `4:3` на матрице 16:9 оставляет 75% ширины
 
 ## Диагностика
 
@@ -593,6 +708,14 @@ Camera Captures/
 со строкой `started:` попадает на диск до первой камеры, блок каждой камеры
 записывается сразу после проверки, а маркер в конце фиксирует последний шаг, поэтому
 зависший прогон всё равно показывает, где он остановился.
+
+### Отладочная заметка о вставке
+
+Настройка **Писать отладочную заметку о вставке** по умолчанию выключена. Если её
+включить, каждая съёмка, которая пытается записать фото в заметку, перезаписывает в
+корне волта файл `Camera 360Link Insert Debug.md`: выбранная заметка, план кадрирования,
+полученный текст и длина и буфера редактора, и файла. Это самый быстрый способ понять,
+почему снимок не дошёл до заметки, и после разбора настройку стоит выключить обратно.
 
 ## Лицензия
 
