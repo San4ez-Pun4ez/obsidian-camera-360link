@@ -20,8 +20,9 @@ import { applyPlan, findSection, headingLevel, InsertPlan, normalizeHeading } fr
  * element to turn into a two column grid. Plain embeds in a section cannot be
  * targeted reliably, and an HTML wrapper would stop the embeds from rendering.
  *
- * All three modes keep exactly one blank line between the heading, the callout and
- * whatever follows, so repeated insertions do not accumulate whitespace.
+ * Spacing rule, applied identically in every mode: exactly one blank line between
+ * the heading, the callout and whatever follows. Repeated insertions therefore do
+ * not accumulate whitespace.
  */
 
 export const CALLOUT_TYPE = "cc-gallery";
@@ -58,14 +59,36 @@ export function quoteLine(text: string): string {
 	return "> " + text;
 }
 
+function calloutLines(embeds: string[]): string[] {
+	const block: string[] = [quoteLine("[!" + CALLOUT_TYPE + "]")];
+	for (const embed of embeds) block.push(quoteLine(embed));
+	return block;
+}
+
+/**
+ * Text to insert after the line at `afterIndex`, given that the content must end
+ * up separated from whatever follows by exactly one blank line.
+ *
+ * The trailing newline is only added when the next line is not already blank:
+ * otherwise the existing blank line provides the separator and adding another
+ * would produce a double gap, which is exactly how repeating the insertion used
+ * to grow the file.
+ */
+function trailingFor(lines: string[], afterIndex: number): string {
+	const next = lines[afterIndex + 1];
+	if (next === undefined) return "\n";
+	return next.trim() === "" ? "" : "\n";
+}
+
 /**
  * Appends embeds inside an existing callout, right after its last quoted line.
  * Nothing is inserted at the header itself, so `[!cc-gallery]` stays first.
  */
 export function planAppendToCallout(lines: string[], callout: CalloutBlock, embeds: string[]): InsertPlan {
-	if (!embeds.length) return { line: callout.end, ch: (lines[callout.end] ?? "").length, text: "" };
+	const ch = (lines[callout.end] ?? "").length;
+	if (!embeds.length) return { line: callout.end, ch, text: "" };
 	const text = embeds.map((line) => "\n" + quoteLine(line)).join("");
-	return { line: callout.end, ch: (lines[callout.end] ?? "").length, text };
+	return { line: callout.end, ch, text };
 }
 
 /**
@@ -73,11 +96,7 @@ export function planAppendToCallout(lines: string[], callout: CalloutBlock, embe
  * callout header, then the quoted embeds.
  */
 export function planCreateGallery(lines: string[], heading: string, embeds: string[]): InsertPlan {
-	const body: string[] = [];
-	body.push(heading);
-	body.push("");
-	body.push(quoteLine("[!" + CALLOUT_TYPE + "]"));
-	for (const embed of embeds) body.push(quoteLine(embed));
+	const body: string[] = [heading, "", ...calloutLines(embeds)];
 
 	const lastLine = Math.max(0, lines.length - 1);
 	const tail = lines[lastLine] ?? "";
@@ -100,20 +119,17 @@ export function planGalleryInsertion(
 		const callout = findGalleryCallout(lines, section);
 		if (callout) return { plan: planAppendToCallout(lines, callout, embeds), mode: "callout" };
 
-		// heading exists but no callout yet: put one after the last content line of
-		// that section, separated from the heading by one blank line
+		// heading exists but no callout yet: place it after the last content line of
+		// that section, keeping one blank line above and one below
 		let insertIdx = section.end;
 		while (insertIdx > section.start + 1 && (lines[insertIdx - 1] ?? "").trim() === "") insertIdx -= 1;
 
-		const block: string[] = [quoteLine("[!" + CALLOUT_TYPE + "]")];
-		for (const embed of embeds) block.push(quoteLine(embed));
-
 		const lastLine = Math.max(0, insertIdx - 1);
-		const hasFollowing = insertIdx < lines.length;
-		const suffix = hasFollowing ? "\n" : "\n";
+		const block = calloutLines(embeds).join("\n");
+		const trailing = trailingFor(lines, lastLine);
 
 		return {
-			plan: { line: lastLine, ch: (lines[lastLine] ?? "").length, text: "\n\n" + block.join("\n") + suffix },
+			plan: { line: lastLine, ch: (lines[lastLine] ?? "").length, text: "\n\n" + block + trailing },
 			mode: "section",
 		};
 	}
