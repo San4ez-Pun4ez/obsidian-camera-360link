@@ -49,6 +49,9 @@ A plugin is three ready files: `main.js`, `manifest.json`, `styles.css`, attache
 each release. Node.js is only needed to build the bundle, and the build runs on GitHub
 Actions, so nothing has to be installed locally.
 
+The plugin id is `camera-360link`, so Obsidian keeps it in
+`<Vault>/.obsidian/plugins/camera-360link/`.
+
 ### With BRAT (recommended, updates automatically)
 
 1. Install **BRAT** from the Obsidian community plugins
@@ -60,8 +63,17 @@ Actions, so nothing has to be installed locally.
 
 1. Open [Releases](https://github.com/San4ez-Pun4ez/obsidian-camera-360link/releases)
 2. Download `main.js`, `manifest.json` and `styles.css` from the latest release
-3. Put them in `<Vault>/.obsidian/plugins/obsidian-camera-360link/`
+3. Put them in `<Vault>/.obsidian/plugins/camera-360link/`
 4. Enable the plugin in Settings → Community plugins
+
+### Upgrading from 0.7.2 or earlier
+
+The plugin id used to be `obsidian-camera-360link`, which the community catalog does
+not allow: the word `obsidian` is reserved there. Settings live in `data.json` inside
+the plugin folder, so after updating copy it once from
+`.obsidian/plugins/obsidian-camera-360link/` to
+`.obsidian/plugins/camera-360link/` to keep your preferences, then disable and remove
+the old folder.
 
 ### From source
 
@@ -254,6 +266,11 @@ The folder list is a multiline field, one folder per line, for example
 `📦 Моя коллекция`. Subfolders are included automatically, and a sibling with a
 shared prefix (`Projects` versus `ProjectsOld`) does not match.
 
+The plugin does nothing in the background at startup: with the panel closed and the
+folder rules off, loading it only reads the settings and registers the view, the
+commands and the two workspace events. The camera is opened on demand, by the panel
+or by a folder rule you enabled.
+
 ## Camera controls
 
 Built from what the connected track actually reports, so a camera without PTZ shows no
@@ -367,7 +384,8 @@ text and labels.
 `Run camera diagnostics (report to note)` writes **Camera 360Link Diagnostics.md** to
 the vault. For every probeable camera it records the granted resolution,
 `getSettings()`, `getCapabilities()`, whether `takePhoto()` is available, and the size,
-format and timing of a still versus a video frame.
+format and timing of a still versus a video frame. The header names the version of the
+plugin that produced the report, read from `manifest.json`.
 
 Virtual cameras are skipped by default. The report is written incrementally: the header
 with `started:` lands on disk before the first camera, every camera block is flushed as
@@ -435,6 +453,9 @@ MIT
 к каждому релизу. Node.js нужен только для сборки бандла, а сборка идёт на GitHub
 Actions, поэтому локально ничего устанавливать не требуется.
 
+Идентификатор плагина — `camera-360link`, поэтому Obsidian хранит его в
+`<Волт>/.obsidian/plugins/camera-360link/`.
+
 ### Через BRAT (рекомендуется, обновляется само)
 
 1. Установи **BRAT** из магазина плагинов Obsidian
@@ -446,8 +467,16 @@ Actions, поэтому локально ничего устанавливать
 
 1. Открой [Releases](https://github.com/San4ez-Pun4ez/obsidian-camera-360link/releases)
 2. Скачай `main.js`, `manifest.json` и `styles.css` из последнего релиза
-3. Положи в `<Волт>/.obsidian/plugins/obsidian-camera-360link/`
+3. Положи в `<Волт>/.obsidian/plugins/camera-360link/`
 4. Включи плагин в Настройках → Сторонние плагины
+
+### Обновление с 0.7.2 и раньше
+
+Идентификатор плагина был `obsidian-camera-360link` — слово `obsidian` в каталоге
+сообщества запрещено, поэтому id пришлось сменить. Настройки лежат в `data.json`
+внутри папки плагина, так что после обновления скопируй его один раз из
+`.obsidian/plugins/obsidian-camera-360link/` в `.obsidian/plugins/camera-360link/`,
+чтобы сохранить все параметры, а старую папку отключи и удали.
 
 ### Из исходников
 
@@ -639,6 +668,11 @@ Callout нужен потому, что его содержимое всё ещ�
 `📦 Моя коллекция`. Вложенные подпапки учитываются автоматически, а соседняя папка с
 общим префиксом (`Projects` и `ProjectsOld`) не совпадёт.
 
+В фоне при старте плагин ничего не делает: если панель закрыта, а правила по папкам
+выключены, загрузка сводится к чтению настроек и регистрации представления, команд и
+двух событий рабочей области. Камера открывается по требованию — панелью или
+включённым вами правилом для папки.
+
 ## Управление камерой
 
 Строится по тому, что реально сообщает подключённый трек, поэтому камера без подвеса
@@ -752,7 +786,8 @@ Camera Captures/
 Команда `Диагностика камеры (отчёт в заметку)` создаёт в волте файл
 **Camera 360Link Diagnostics.md**. Для каждой проверяемой камеры записывается реально
 выданное разрешение, `getSettings()`, `getCapabilities()`, доступность `takePhoto()`,
-а также размер, формат и время стилла против кадра из видеопотока.
+а также размер, формат и время стилла против кадра из видеопотока. В шапке отчёта
+указывается версия плагина, взятая из `manifest.json`.
 
 Виртуальные камеры по умолчанию не опрашиваются. Отчёт пишется по ходу прогона: шапка
 со строкой `started:` попадает на диск до первой камеры, блок каждой камеры
