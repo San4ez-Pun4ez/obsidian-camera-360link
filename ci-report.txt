@@ -1,6 +1,6 @@
 === obsidian-camera-360link CI report ===
-commit: 5721a0a7eb477e0a0951b8b593b9966738cbb263
-date:   2026-12-06T17:36:01Z
+commit: 681b1bb95a07a0cf4238da46fa3c1a9d7031f9e6
+date:   2026-12-06T17:51:51Z
 node:   v20.20.2
 npm:    10.8.2
 
@@ -9,7 +9,9 @@ npm:    10.8.2
 > obsidian-camera-360link@0.3.2 typecheck
 > tsc -noEmit -skipLibCheck
 
-TYPECHECK_EXIT=0
+src/capture/stream.ts(61,3): error TS2345: Argument of type '(error: any) => { status: string; error: string; }' is not assignable to parameter of type '(reason: any) => PromiseLike<never>'.
+  Property 'then' is missing in type '{ status: string; error: string; }' but required in type 'PromiseLike<never>'.
+TYPECHECK_EXIT=2
 
 === tests ===
 
@@ -28,122 +30,122 @@ TAP version 13
 # Subtest: heading comparison ignores emoji, case and punctuation
 ok 1 - heading comparison ignores emoji, case and punctuation
   ---
-  duration_ms: 2.956277
+  duration_ms: 2.473118
   ...
 # Subtest: section with existing photos and a rule right after them
 ok 2 - section with existing photos and a rule right after them
   ---
-  duration_ms: 0.50432
+  duration_ms: 0.412951
   ...
 # Subtest: section without a blank line before the rule
 ok 3 - section without a blank line before the rule
   ---
-  duration_ms: 0.271704
+  duration_ms: 0.293862
   ...
 # Subtest: empty section
 ok 4 - empty section
   ---
-  duration_ms: 0.132027
+  duration_ms: 0.144327
   ...
 # Subtest: section bounded by the next heading
 ok 5 - section bounded by the next heading
   ---
-  duration_ms: 0.114781
+  duration_ms: 0.130766
   ...
 # Subtest: section at the end of the file
 ok 6 - section at the end of the file
   ---
-  duration_ms: 0.116964
+  duration_ms: 0.124938
   ...
 # Subtest: subsection inside the section does not cut it short
 ok 7 - subsection inside the section does not cut it short
   ---
-  duration_ms: 0.132687
+  duration_ms: 0.147321
   ...
 # Subtest: frontmatter does not end a section that starts after it
 ok 8 - frontmatter does not end a section that starts after it
   ---
-  duration_ms: 0.110504
+  duration_ms: 0.15254
   ...
 # Subtest: anchor tag is found by substring
 ok 9 - anchor tag is found by substring
   ---
-  duration_ms: 0.949873
+  duration_ms: 0.860063
   ...
 # Subtest: anchor with a blank line after it
 ok 10 - anchor with a blank line after it
   ---
-  duration_ms: 0.282971
+  duration_ms: 0.309726
   ...
 # Subtest: anchor followed immediately by text
 ok 11 - anchor followed immediately by text
   ---
-  duration_ms: 0.167248
+  duration_ms: 0.177067
   ...
 # Subtest: anchor at the end of the file
 ok 12 - anchor at the end of the file
   ---
-  duration_ms: 0.14137
+  duration_ms: 0.136605
   ...
 # Subtest: paths already in the note are filtered out
 ok 13 - paths already in the note are filtered out
   ---
-  duration_ms: 0.102503
+  duration_ms: 0.118388
   ...
 # Subtest: embed styles
 ok 14 - embed styles
   ---
-  duration_ms: 0.165015
+  duration_ms: 0.21963
   ...
 # Subtest: a stored template with a hash is repaired to the numero sign
 ok 15 - a stored template with a hash is repaired to the numero sign
   ---
-  duration_ms: 1.055179
+  duration_ms: 1.000074
   ...
 # Subtest: a stored template already using the numero sign is untouched
 ok 16 - a stored template already using the numero sign is untouched
   ---
-  duration_ms: 0.157334
+  duration_ms: 0.160451
   ...
 # Subtest: the sanitizer artifact -{index} is repaired as well
 ok 17 - the sanitizer artifact -{index} is repaired as well
   ---
-  duration_ms: 0.10809
+  duration_ms: 0.123115
   ...
 # Subtest: an empty or missing template falls back to the default
 ok 18 - an empty or missing template falls back to the default
   ---
-  duration_ms: 0.115111
+  duration_ms: 0.101743
   ...
 # Subtest: repair is idempotent
 ok 19 - repair is idempotent
   ---
-  duration_ms: 0.086969
+  duration_ms: 0.125499
   ...
 # Subtest: a custom template without an index is preserved
 ok 20 - a custom template without an index is preserved
   ---
-  duration_ms: 0.069654
+  duration_ms: 0.089835
   ...
 # Subtest: migrateSettings repairs the stored template instead of keeping it
 ok 21 - migrateSettings repairs the stored template instead of keeping it
   ---
-  duration_ms: 0.193728
+  duration_ms: 0.208384
   ...
 # Subtest: migrateSettings supplies defaults for missing fields
 ok 22 - migrateSettings supplies defaults for missing fields
   ---
-  duration_ms: 0.459484
+  duration_ms: 0.501404
   ...
 # Subtest: migrateSettings survives malformed stored arrays
 ok 23 - migrateSettings survives malformed stored arrays
   ---
-  duration_ms: 0.220868
+  duration_ms: 0.260321
   ...
 # Subtest: migrateSettings tolerates junk input
 ok 24 - migrateSettings tolerates junk input
   ---
-  duration_ms: 0.169231
+  duration_ms: 0.18648
   ...
 1..24
 # tests 24
@@ -153,7 +155,7 @@ ok 24 - migrateSettings tolerates junk input
 # cancelled 0
 # skipped 0
 # todo 0
-# duration_ms 61.03691
+# duration_ms 53.654321
 TEST_EXIT=0
 
 === build ===
@@ -161,9 +163,11 @@ TEST_EXIT=0
 > obsidian-camera-360link@0.3.2 build
 > tsc -noEmit -skipLibCheck && node esbuild.config.mjs production
 
-BUILD_EXIT=0
+src/capture/stream.ts(61,3): error TS2345: Argument of type '(error: any) => { status: string; error: string; }' is not assignable to parameter of type '(reason: any) => PromiseLike<never>'.
+  Property 'then' is missing in type '{ status: string; error: string; }' but required in type 'PromiseLike<never>'.
+BUILD_EXIT=2
 
 === artifacts ===
--rw-r--r-- 1 runner runner 69377 Dec  6 17:36 main.js
--rw-r--r-- 1 runner runner   370 Dec  6 17:35 manifest.json
--rw-r--r-- 1 runner runner  3894 Dec  6 17:35 styles.css
+ls: cannot access 'main.js': No such file or directory
+-rw-r--r-- 1 runner runner  370 Dec  6 17:51 manifest.json
+-rw-r--r-- 1 runner runner 3894 Dec  6 17:51 styles.css
