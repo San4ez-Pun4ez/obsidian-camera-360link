@@ -1,7 +1,7 @@
 {
-	"name": "obsidian-collection-camera",
-	"version": "0.1.0",
-	"description": "Camera capture plugin for Obsidian: overhead workflow for physical media collections",
+	"name": "obsidian-camera-360link",
+	"version": "0.2.0",
+	"description": "Capture photos from a webcam and insert them into your Obsidian notes",
 	"main": "main.js",
 	"scripts": {
 		"dev": "node esbuild.config.mjs",
@@ -13,8 +13,9 @@
 		"obsidian",
 		"obsidian-plugin",
 		"camera",
-		"collection",
-		"catalog"
+		"webcam",
+		"capture",
+		"photography"
 	],
 	"license": "MIT",
 	"devDependencies": {
