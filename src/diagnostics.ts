@@ -15,6 +15,8 @@ import { Lang, translate } from "./i18n";
 
 export const REPORT_PATH = "Camera 360Link Diagnostics.md";
 
+const PLUGIN_VERSION = "0.3.5";
+
 /** resolutions tested in addition to the configured one */
 const EXTRA_RESOLUTIONS: Array<[number, number]> = [
 	[1920, 1080],
@@ -273,8 +275,14 @@ async function probeDevice(device: CameraDevice, settings: CollectionCameraSetti
  * what the device really delivers, which UVC controls it exposes, and whether a
  * full-resolution still beats a frame from the video stream.
  *
+ * The report is written incrementally: the header lands on disk before the first
+ * camera is touched, and every camera block is appended and flushed as soon as it
+ * is ready. A run that dies halfway therefore still leaves a readable trail of
+ * where it stopped, instead of leaving the previous report in place and looking
+ * like nothing happened.
+ *
  * Every open has a deadline, and a busy device is skipped instead of blocking the
- * run, so the report is always produced. Progress is reported per camera.
+ * run. Progress is reported per camera.
  *
  * The report body is intentionally in English: it is a technical artifact meant
  * to be pasted into an issue. Only the notifications are localized.
@@ -286,93 +294,150 @@ export async function runDiagnostics(
 ): Promise<string> {
 	const progress = new Notice(translate(lang, "notice.diagRunning"), 0);
 
+	const startedAt = nowIso();
 	const lines: string[] = [];
-	lines.push("# Camera 360Link diagnostics");
-	lines.push("");
-	lines.push("- time: " + nowIso());
-	lines.push("- plugin version: 0.3.4");
-	lines.push("- requested resolution: " + settings.requestWidth + "×" + settings.requestHeight);
-	lines.push("- preset: " + settings.presetId);
-	lines.push("- image format: " + settings.imageFormat);
-	lines.push("- insertion mode: " + settings.insertionMode);
-	lines.push("- filename template: " + settings.filenameTemplate);
-	lines.push("- open timeout per device: " + OPEN_TIMEOUT_MS + " ms");
-	lines.push("- virtual cameras listed: yes (always probed)");
-	lines.push("");
+	/** last thing the run was doing, embedded into the in-progress marker */
+	let step = "starting";
 
-	const proc = (window as any).process;
-	if (proc && proc.versions) {
-		lines.push("## Environment");
-		lines.push("");
-		lines.push("- Electron: " + (proc.versions.electron ?? "?"));
-		lines.push("- Chromium: " + (proc.versions.chrome ?? "?"));
-		lines.push("- Node in renderer: " + (proc.versions.node ?? "?"));
-		lines.push("- platform: " + (proc.platform ?? "?") + " / " + (proc.arch ?? "?"));
-		lines.push("");
-	}
+	const writeReport = async (finished: boolean): Promise<void> => {
+		const body = finished
+			? lines.join("\n")
+			: lines.join("\n") +
+				"\n\n---\n\n_[run in progress, started " +
+				startedAt +
+				", last step: " +
+				step +
+				"]_\n";
+		await app.vault.adapter.write(REPORT_PATH, body);
+	};
 
-	lines.push("## Browser");
-	lines.push("");
-	lines.push("- userAgent: `" + navigator.userAgent + "`");
-	lines.push("- hardwareConcurrency: " + (navigator.hardwareConcurrency ?? "?"));
-	lines.push("");
+	const flush = async (finished: boolean): Promise<void> => {
+		try {
+			await writeReport(finished);
+		} catch (e) {
+			console.error("[camera-360link] failed to write the diagnostics report", e);
+		}
+	};
 
 	try {
-		const supported = navigator.mediaDevices.getSupportedConstraints();
-		lines.push("## Supported constraints");
+		lines.push("# Camera 360Link diagnostics");
 		lines.push("");
-		lines.push("```json");
-		lines.push(safeJson(supported));
-		lines.push("```");
+		lines.push("- started: " + startedAt);
+		lines.push("- plugin version: " + PLUGIN_VERSION);
+		lines.push("- requested resolution: " + settings.requestWidth + "×" + settings.requestHeight);
+		lines.push("- preset: " + settings.presetId);
+		lines.push("- image format: " + settings.imageFormat);
+		lines.push("- insertion mode: " + settings.insertionMode);
+		lines.push("- filename template: " + settings.filenameTemplate);
+		lines.push("- open timeout per device: " + OPEN_TIMEOUT_MS + " ms");
+		lines.push("- virtual cameras listed: yes (always probed)");
 		lines.push("");
-	} catch (e) {
-		lines.push("getSupportedConstraints failed: " + String(e));
+
+		const proc = (window as any).process;
+		if (proc && proc.versions) {
+			lines.push("## Environment");
+			lines.push("");
+			lines.push("- Electron: " + (proc.versions.electron ?? "?"));
+			lines.push("- Chromium: " + (proc.versions.chrome ?? "?"));
+			lines.push("- Node in renderer: " + (proc.versions.node ?? "?"));
+			lines.push("- platform: " + (proc.platform ?? "?") + " / " + (proc.arch ?? "?"));
+			lines.push("");
+		}
+
+		lines.push("## Browser");
 		lines.push("");
-	}
-
-	progress.setMessage(translate(lang, "notice.diagWarmup"));
-	await warmUpPermissions();
-
-	let devices: CameraDevice[] = [];
-	try {
-		devices = await listCameras(true);
-	} catch (e) {
-		lines.push("## Camera enumeration failed");
+		lines.push("- userAgent: `" + navigator.userAgent + "`");
+		lines.push("- hardwareConcurrency: " + (navigator.hardwareConcurrency ?? "?"));
 		lines.push("");
-		lines.push("```\n" + String(e) + "\n```");
-	}
 
-	lines.push("## Cameras found: " + devices.length);
-	lines.push("");
-	devices.forEach((device, index) => {
-		lines.push(index + 1 + ". " + device.label + (device.virtual ? " — virtual" : ""));
-	});
-	lines.push("");
+		try {
+			const supported = navigator.mediaDevices.getSupportedConstraints();
+			lines.push("## Supported constraints");
+			lines.push("");
+			lines.push("```json");
+			lines.push(safeJson(supported));
+			lines.push("```");
+			lines.push("");
+		} catch (e) {
+			lines.push("getSupportedConstraints failed: " + String(e));
+			lines.push("");
+		}
 
-	for (let i = 0; i < devices.length; i++) {
-		const device = devices[i];
-		progress.setMessage(
-			translate(lang, "notice.diagProgress", {
-				current: i + 1,
-				total: devices.length,
-				label: device.label,
-			}),
-		);
-		lines.push(...(await probeDevice(device, settings)));
-	}
+		// the header is on disk before any camera is touched
+		step = "requesting camera permission";
+		await flush(false);
 
-	progress.setMessage(translate(lang, "notice.diagWriting"));
-	const report = lines.join("\n");
+		progress.setMessage(translate(lang, "notice.diagWarmup"));
+		await warmUpPermissions();
 
-	try {
-		await app.vault.adapter.write(REPORT_PATH, report);
+		let devices: CameraDevice[] = [];
+		try {
+			devices = await listCameras(true);
+		} catch (e) {
+			lines.push("## Camera enumeration failed");
+			lines.push("");
+			lines.push("```\n" + String(e) + "\n```");
+		}
+
+		lines.push("## Cameras found: " + devices.length);
+		lines.push("");
+		devices.forEach((device, index) => {
+			lines.push(index + 1 + ". " + device.label + (device.virtual ? " — virtual" : ""));
+		});
+		lines.push("");
+		step = "camera list written, " + devices.length + " device(s)";
+		await flush(false);
+
+		for (let i = 0; i < devices.length; i++) {
+			const device = devices[i];
+			step = "camera " + (i + 1) + " of " + devices.length + ": " + device.label;
+			progress.setMessage(
+				translate(lang, "notice.diagProgress", {
+					current: i + 1,
+					total: devices.length,
+					label: device.label,
+				}),
+			);
+
+			const block = await probeDevice(device, settings);
+			lines.push(...block);
+
+			// every finished device is persisted immediately, so a hang on the next
+			// one still leaves the trail of what was already measured
+			await flush(false);
+		}
+
+		step = "writing the final report";
+		progress.setMessage(translate(lang, "notice.diagWriting"));
+
+		lines.push("## Finished");
+		lines.push("");
+		lines.push("- finished: " + nowIso());
+		lines.push("- devices probed: " + devices.length);
+		lines.push("");
+
+		const report = lines.join("\n");
+		await flush(true);
+
 		progress.hide();
 		new Notice(translate(lang, "notice.diagSaved", { path: REPORT_PATH }));
+		return report;
 	} catch (e) {
-		progress.hide();
-		console.error("[camera-360link] failed to write diagnostics", e);
-		new Notice(translate(lang, "notice.diagFailed", { error: String(e) }));
-	}
+		// even a crash leaves the partial report on disk with the last step recorded
+		lines.push("");
+		lines.push("## Interrupted");
+		lines.push("");
+		lines.push("- failed at: " + step);
+		lines.push("- time: " + nowIso());
+		lines.push("");
+		lines.push("```\n" + String(e) + "\n```");
+		lines.push("");
+		await flush(true);
 
-	return report;
+		progress.hide();
+		console.error("[camera-360link] diagnostics failed", e);
+		new Notice(translate(lang, "notice.diagFailed", { error: String(e) }));
+
+		return lines.join("\n");
+	}
 }
