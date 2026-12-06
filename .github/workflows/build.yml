@@ -34,7 +34,7 @@ jobs:
         run: |
           set +e
           {
-            echo "=== collection-camera CI report ==="
+            echo "=== obsidian-camera-360link CI report ==="
             echo "commit: ${GITHUB_SHA}"
             echo "date:   $(date -u +%Y-%m-%dT%H:%M:%SZ)"
             echo "node:   $(node -v 2>&1)"
@@ -85,7 +85,7 @@ jobs:
         if: env.STATUS == 'OK'
         uses: actions/upload-artifact@v4
         with:
-          name: collection-camera-bundle
+          name: camera-360link-bundle
           path: |
             main.js
             manifest.json
