@@ -1,0 +1,136 @@
+import type { CameraPreset } from "../types";
+import { hasAnyControl, RangeCap, readControls, readState } from "../capture/controls";
+import { renderPresetsPanel } from "./presets-panel";
+
+export interface ControlsPanelOptions {
+	/** container the whole collapsible block is rendered into */
+	host: HTMLElement;
+	stream: MediaStream | null;
+	t: (key: string, vars?: Record<string, string | number>) => string;
+	/** applies a partial constraint set, debounced by the caller */
+	queueApply: (patch: Record<string, unknown>) => void;
+	presets: CameraPreset[];
+	deviceLabel: string;
+	onApplyPreset: (presetId: string) => void;
+	onDeletePreset: (presetId: string) => void;
+	onSavePreset: (name: string) => void;
+}
+
+/**
+ * Collapsible camera controls, built strictly from what the connected track
+ * reports. A device without pan and tilt gets no PTZ group at all, so no slider
+ * can ever be shown for a control the camera does not have.
+ *
+ * Extracted from the view so the panel layout and the control wiring can change
+ * independently: the view owns the stream and the debounce, this module owns the
+ * widgets.
+ */
+export function renderControlsPanel(options: ControlsPanelOptions): void {
+	const { host, stream, t, queueApply } = options;
+	host.empty();
+
+	const controls = readControls(stream);
+	if (!hasAnyControl(controls)) {
+		if (stream) host.createDiv({ cls: "cc-ctl-empty", text: t("panel.noControls") });
+		return;
+	}
+
+	/** current slider elements, needed when a mode select switches to manual */
+	const inputs: Record<string, HTMLInputElement> = {};
+
+	const addSlider = (parent: HTMLElement, key: string, labelKey: string, cap: RangeCap | undefined): void => {
+		if (!cap) return;
+		const row = parent.createDiv({ cls: "cc-ctl-row" });
+		row.createSpan({ text: t(labelKey), cls: "cc-ctl-label" });
+		const valueEl = row.createSpan({ cls: "cc-ctl-value" });
+
+		const input = row.createEl("input", { cls: "cc-ctl-range" });
+		input.type = "range";
+		input.min = String(cap.min);
+		input.max = String(cap.max);
+		input.step = String(cap.step && cap.step > 0 ? cap.step : 1);
+
+		const state = readState(stream) as any;
+		const initial = state[key];
+		if (typeof initial === "number" && Number.isFinite(initial)) {
+			input.value = String(initial);
+		} else {
+			input.value = String(Math.round((cap.min + cap.max) / 2));
+		}
+		valueEl.setText(input.value);
+		inputs[key] = input;
+
+		input.addEventListener("input", () => {
+			valueEl.setText(input.value);
+			queueApply({ [key]: Number(input.value) });
+		});
+	};
+
+	const addModeSelect = (
+		parent: HTMLElement,
+		key: string,
+		labelKey: string,
+		modes: string[] | undefined,
+	): void => {
+		if (!modes || !modes.length) return;
+		const row = parent.createDiv({ cls: "cc-ctl-row" });
+		row.createSpan({ text: t(labelKey), cls: "cc-ctl-label" });
+
+		const select = row.createEl("select", { cls: "dropdown cc-ctl-select" });
+		for (const mode of modes) {
+			const option = select.createEl("option", { text: mode });
+			option.value = mode;
+		}
+		const state = readState(stream) as any;
+		if (typeof state[key] === "string" && modes.includes(state[key])) select.value = state[key];
+
+		select.addEventListener("change", () => {
+			const patch: Record<string, unknown> = { [key]: select.value };
+			// switching to manual needs a concrete value, otherwise the camera keeps
+			// whatever auto had settled on and the slider stops describing reality
+			if (key === "focusMode" && select.value === "manual") {
+				const slider = inputs["focusDistance"];
+				if (slider) patch.focusDistance = Number(slider.value);
+			}
+			if (key === "whiteBalanceMode" && select.value === "manual") {
+				const slider = inputs["colorTemperature"];
+				if (slider) patch.colorTemperature = Number(slider.value);
+			}
+			queueApply(patch);
+		});
+	};
+
+	const details = host.createEl("details", { cls: "cc-ctl-block" });
+	const summary = details.createEl("summary", { text: t("panel.controls") });
+	summary.addClass("cc-ctl-summary");
+
+	const body = details.createDiv({ cls: "cc-ctl-body" });
+	body.createDiv({ cls: "cc-ctl-hint", text: t("panel.controlsHint") });
+
+	const ptz = body.createDiv({ cls: "cc-ctl-group" });
+	addSlider(ptz, "pan", "panel.pan", controls.pan);
+	addSlider(ptz, "tilt", "panel.tilt", controls.tilt);
+	addSlider(ptz, "zoom", "panel.zoom", controls.zoom);
+
+	const focus = body.createDiv({ cls: "cc-ctl-group" });
+	addModeSelect(focus, "focusMode", "panel.focusMode", controls.focusMode);
+	addSlider(focus, "focusDistance", "panel.focusDistance", controls.focusDistance);
+
+	const wb = body.createDiv({ cls: "cc-ctl-group" });
+	addModeSelect(wb, "whiteBalanceMode", "panel.whiteBalanceMode", controls.whiteBalanceMode);
+	addSlider(wb, "colorTemperature", "panel.colorTemperature", controls.colorTemperature);
+
+	const extra = body.createDiv({ cls: "cc-ctl-group" });
+	addSlider(extra, "brightness", "panel.brightness", controls.brightness);
+	addSlider(extra, "contrast", "panel.contrast", controls.contrast);
+
+	renderPresetsPanel({
+		host: body,
+		t,
+		presets: options.presets,
+		deviceLabel: options.deviceLabel,
+		onApply: options.onApplyPreset,
+		onDelete: options.onDeletePreset,
+		onSave: options.onSavePreset,
+	});
+}
