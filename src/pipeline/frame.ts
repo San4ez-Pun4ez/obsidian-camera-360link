@@ -35,11 +35,23 @@ export function extForFormat(format: ImageFormat): string {
 	return extForMime(MIME_BY_FORMAT[format] ?? "image/jpeg");
 }
 
-/** quality only makes sense for lossy formats; PNG ignores it */
-function qualityFor(format: ImageFormat, preset: Preset): number | undefined {
+/**
+ * Encoder quality for one photo.
+ *
+ * The global `qualityPercent` setting wins when it is given, because it exists to
+ * control the size/detail balance for the whole library without editing presets.
+ * The preset value is the fallback, so a preset re-rendered on its own still has
+ * a sensible quality. PNG ignores the number entirely.
+ */
+export function qualityFor(
+	format: ImageFormat,
+	preset: Preset,
+	qualityPercent?: number,
+): number | undefined {
 	if (format === "png") return undefined;
-	if (format === "webp") return Math.min(Math.max(preset.quality, 0.5), 0.95);
-	return Math.min(Math.max(preset.quality, 0.5), 1);
+	const override = typeof qualityPercent === "number" && Number.isFinite(qualityPercent) ? qualityPercent : 0;
+	const base = override > 0 ? override / 100 : preset.quality;
+	return Math.min(Math.max(base, 0.5), 1);
 }
 
 async function encodeCanvas(canvas: HTMLCanvasElement, mime: string, quality?: number): Promise<Blob> {
@@ -69,9 +81,14 @@ async function encodeCanvas(canvas: HTMLCanvasElement, mime: string, quality?: n
  * already matches the target format and needs no crop or resize, it is passed
  * through untouched, which avoids a needless generation loss.
  */
-export async function renderToPreset(blob: Blob, preset: Preset, format: ImageFormat): Promise<RenderResult> {
+export async function renderToPreset(
+	blob: Blob,
+	preset: Preset,
+	format: ImageFormat,
+	qualityPercent?: number,
+): Promise<RenderResult> {
 	const targetMime = MIME_BY_FORMAT[format] ?? "image/jpeg";
-	const quality = qualityFor(format, preset);
+	const quality = qualityFor(format, preset, qualityPercent);
 
 	const bitmap = await createImageBitmap(blob);
 	try {
