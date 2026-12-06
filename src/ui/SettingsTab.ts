@@ -1,6 +1,11 @@
 import { App, PluginSettingTab, Setting } from "obsidian";
 import type Camera360LinkPlugin from "../main";
-import { DEFAULT_SETTINGS } from "../settings";
+import {
+	DEFAULT_SETTINGS,
+	MAX_IMAGE_QUALITY,
+	MIN_IMAGE_QUALITY,
+	clampImageQuality,
+} from "../settings";
 import { getPreset } from "../pipeline/preset";
 import { LanguageSetting } from "../i18n";
 import type { ImageFormat } from "../types";
@@ -106,6 +111,24 @@ export class Camera360LinkSettingTab extends PluginSettingTab {
 					await this.plugin.saveSettings();
 				});
 			});
+
+		/*
+		 * One slider for the whole library. Before this, quality could only be
+		 * changed by editing preset objects in the data file, which nobody does.
+		 */
+		new Setting(containerEl)
+			.setName(this.t("settings.imageQuality"))
+			.setDesc(this.t("settings.imageQualityDesc"))
+			.addSlider((slider) =>
+				slider
+					.setLimits(MIN_IMAGE_QUALITY, MAX_IMAGE_QUALITY, 1)
+					.setValue(clampImageQuality(this.plugin.settings.imageQuality))
+					.setDynamicTooltip()
+					.onChange(async (value) => {
+						this.plugin.settings.imageQuality = clampImageQuality(value);
+						await this.plugin.saveSettings();
+					}),
+			);
 	}
 
 	private renderInsertion(containerEl: HTMLElement): void {
