@@ -92,7 +92,11 @@ function describeOutcome(outcome: OpenOutcome): string {
 }
 
 /** resolution negotiation only: what the driver actually grants */
-async function probeResolution(device: CameraDevice, w: number, h: number): Promise<{ line: string; outcome: OpenOutcome }> {
+async function probeResolution(
+	device: CameraDevice,
+	w: number,
+	h: number,
+): Promise<{ line: string; outcome: OpenOutcome }> {
 	const outcome = await openStreamWithTimeout({ deviceId: device.deviceId, width: w, height: h }, OPEN_TIMEOUT_MS);
 
 	if (outcome.status === "busy") {
@@ -137,7 +141,7 @@ async function probeDevice(device: CameraDevice, settings: CollectionCameraSetti
 		const result = await probeResolution(device, w, h);
 		out.push(result.line);
 		// the configured resolution is tried first: if the device is occupied,
-		// trying the others would only add three more timeouts
+		// trying the others would only add more timeouts
 		if (i === 0 && result.outcome.status === "busy") {
 			blocked = true;
 			break;
@@ -286,7 +290,7 @@ export async function runDiagnostics(
 	lines.push("# Camera 360Link diagnostics");
 	lines.push("");
 	lines.push("- time: " + nowIso());
-	lines.push("- plugin version: 0.3.3");
+	lines.push("- plugin version: 0.3.4");
 	lines.push("- requested resolution: " + settings.requestWidth + "×" + settings.requestHeight);
 	lines.push("- preset: " + settings.presetId);
 	lines.push("- image format: " + settings.imageFormat);
