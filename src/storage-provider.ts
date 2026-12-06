@@ -1,5 +1,14 @@
 import { App, normalizePath, TFile, TFolder } from "obsidian";
 
+export interface StorageFile {
+	/** full provider path, the form an embed needs */
+	path: string;
+	/** name with the extension */
+	name: string;
+	/** name without the extension */
+	basename: string;
+}
+
 /**
  * Everything the plugin needs from a destination for photos. The vault is the
  * first implementation; a WebDAV or S3 provider can be added later without
@@ -18,6 +27,11 @@ export interface StorageProvider {
 	exists(path: string): boolean;
 	/** file base names (without extension) inside a folder, empty when absent */
 	listBasenames(folderPath: string): string[];
+	/**
+	 * Files with their full paths. The gallery fill command needs paths, because
+	 * an embed references a path and not a bare name.
+	 */
+	listFiles(folderPath: string): StorageFile[];
 	/** writes bytes, returns the normalized path */
 	write(path: string, data: ArrayBuffer): Promise<string>;
 }
@@ -60,15 +74,21 @@ export class VaultStorageProvider implements StorageProvider {
 	}
 
 	listBasenames(folderPath: string): string[] {
+		return this.listFiles(folderPath).map((file) => file.basename);
+	}
+
+	listFiles(folderPath: string): StorageFile[] {
 		const clean = normalizePath(folderPath ?? "");
 		if (!clean) return [];
 		const folder = this.app.vault.getAbstractFileByPath(clean);
 		if (!folder || !(folder instanceof TFolder)) return [];
-		const names: string[] = [];
+
+		const files: StorageFile[] = [];
 		for (const child of folder.children) {
-			if (child instanceof TFile) names.push(child.basename);
+			if (!(child instanceof TFile)) continue;
+			files.push({ path: child.path, name: child.name, basename: child.basename });
 		}
-		return names;
+		return files;
 	}
 
 	async write(path: string, data: ArrayBuffer): Promise<string> {
