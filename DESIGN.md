@@ -1,5 +1,83 @@
 # Design notes
 
+## Insertion: transform, not a pre-computed plan
+
+The first three attempts at "insert into the note" all failed in the same way: the
+plugin reported success while the note kept its old size. Each fix addressed the wrong
+layer, so it is worth writing down what actually goes wrong.
+
+### The failure
+
+Insertion used to work like this:
+
+1. `read()` the note text
+2. compute an `InsertPlan` — a line index, a column and a replacement string
+3. call `editor.replaceRange(text, {line, ch})`
+4. trust that it worked
+
+Step 4 was the bug. An editor attached to a leaf in preview mode, or a detached view,
+accepts `replaceRange` and changes nothing. The old code then fell back to writing the
+file through `vault.process`, which succeeded, so `apply()` returned `true` and a
+"Saved and inserted into «…»" notice appeared. But the editor still held its stale
+buffer, and its next save put the old text back over the file. Result: notice says
+success, file stays at 456 characters.
+
+There was a second, quieter problem: line numbers were computed from content read a
+moment earlier. Any edit in between (autosave, typing, a second view) shifts them and the
+insertion lands in the wrong place or silently out of range.
+
+### The fix
+
+The target now exposes a single operation:
+
+```ts
+applyTransform(transform: (source: string) => string | null): Promise<boolean>
+```
+
+Callers pass a function from "current text" to "desired text". The line numbers are
+derived inside that function, from the content as it is at write time, so they can never
+be stale.
+
+For the editor path:
+
+1. read `editor.getValue()`, run the transform, bail out if the result is identical
+2. compute a **minimal diff** between the two strings and apply only that range, which
+   keeps the cursor and the undo history
+3. compare `getValue()` with the expected text — the only proof that matters
+4. if the editor refused, write the file **and** force `editor.setValue(next)`, then
+   require both. Syncing the buffer is what stops the editor from overwriting the file
+   with stale content later
+
+For the file path there is no editor to desynchronise, so a verified write is enough.
+
+Finally, `insertIntoGallery()` re-reads the note after a successful apply and checks that
+the embed path is actually present. A write that reports success but leaves no trace now
+returns `false`, and `takeShot()` shows "saved to …, but the note was not changed".
+
+### The diff
+
+`src/text-diff.ts` is pure and covered by `test/text-diff.test.ts`. It trims the common
+prefix and suffix and returns the differing middle as a CodeMirror range.
+
+Two details that are easy to get wrong:
+
+- **Surrogate pairs.** Note headings carry emoji (`## 📸 Фотография моей копии`). A prefix
+  boundary landing between the halves of a pair would corrupt the character, so the
+  boundary backs off to the start of the pair, and the suffix boundary backs off past a
+  low surrogate.
+- **Round trip.** The tests apply the resulting range back to the original text and
+  require it to reproduce the target exactly, including the real note shape and a
+  multi-photo callout insertion. A diff that "looks right" but does not round trip is
+  worthless.
+
+### Target resolution order
+
+`findMarkdownView()` now checks the **preferred file first**. The `camera-actions` block
+processor knows the path of the note it lives in (`ctx.sourcePath`), and that must not be
+overridden by whatever leaf happens to hold focus after the click. The remaining
+fallbacks cover the panel case: active view, `workspace.activeEditor`, last active note,
+then a direct file write.
+
 ## Gallery as a callout, and why the blank quote line matters
 
 Plain embeds in a section cannot be turned into a grid reliably: Obsidian renders each
@@ -16,16 +94,8 @@ as markdown, so embeds still render, and gives one stable element for the grid.
 ```
 
 The bare `>` between photos is not cosmetic. **Obsidian joins consecutive quoted lines
-into one paragraph**, so:
-
-```markdown
-> ![[a.jpg]]
-> ![[b.jpg]]
-```
-
-renders as a single `<p>` with a `<br>` inside it. A CSS grid can place only one item
-there, so the two column layout silently degrades to a single stacked column. Inserting
-a bare `>` breaks the paragraph and produces two grid items.
+into one paragraph**, so two adjacent `> ![[…]]` lines render as a single `<p>` with a
+`<br>`, and a grid can place only one item there. The bare `>` breaks the paragraph.
 
 ### Separator rules
 
@@ -37,76 +107,24 @@ a bare `>` breaks the paragraph and produces two grid items.
 | a photo embed | one separator |
 | the callout header, or nothing | no separator, the photo goes straight underneath |
 
-The first row is the subtle one. An earlier version skipped over the gap line and then
-found the embed above it, concluding a separator was needed and producing a doubled `>`.
-Returning early on a bare `>` is what keeps repeated captures from growing the file.
-
-`calloutLines()` applies the same rule for a freshly created callout: separator between
-photos, nothing before the first one.
-
-Spacing outside the callout is uniform too: one blank line between the heading, the
-callout and whatever follows. `trailingFor()` reuses an existing blank line instead of
-adding a second one.
-
-## Insertion target resolution
-
-Clicking a button in the side panel moves focus out of the editor, so
-`getActiveViewOfType(MarkdownView)` returns `null`. That produced the "open a note first"
-error while the note was visibly open next door.
-
-`src/target.ts` resolves the target through four fallbacks:
-
-1. the genuinely active markdown view
-2. `workspace.activeEditor`, which Obsidian keeps pointing at the last editor even while
-   focus sits in a panel
-3. the open leaf of the note remembered as last active (`file-open` tracking in `main.ts`)
-4. a direct write through `vault.process()`, which needs no view at all
-
-The first three go through `editor.replaceRange`, preserving the cursor and the undo
-history.
-
-### The result is verified, not assumed
-
-`apply()` returns `boolean` and the caller trusts only that. An editor can accept
-`replaceRange` and change nothing — a detached or read-only view does exactly that — and
-an append into an empty callout can produce an empty payload. Both used to end with a
-success notice while the note stayed untouched, which is precisely the report that came
-back from the first live test: "saved and inserted" with an unchanged 506-byte file.
-
-So the editor path compares `getValue()` before and after, and falls back to a vault write
-if nothing moved. `insertIntoGallery()` returns `false` on an empty plan or a failed write,
-and `takeShot()` then shows "saved to …, but the note was not changed" instead. A photo
-that exists on disk but did not reach the note must never look like success.
-
-For the inline `camera-actions` block the target is not guessed at all:
-`registerMarkdownCodeBlockProcessor` provides `ctx.sourcePath`, so the block passes the
-path of the note it lives in straight into `quickCapture → takeShot({ targetFile })`.
+Returning early on a bare `>` is what keeps repeated captures from growing the file. An
+earlier version skipped over the gap line and then found the embed above it, concluding a
+separator was needed and producing a doubled `>`.
 
 ## Camera power
 
 `stopCamera()` calls `track.stop()` on every track, clears `video.srcObject`, empties the
-controls and zoom bar, and updates the button. `running` is the single source of truth:
-
-- `connect()` sets it after a successful open
-- `stopCamera()` clears it
-- `ensureRunning()` is what the commands call before capturing, so a stopped camera does
-  not silently swallow a capture
-
-Releasing the track matters on hardware that keeps the sensor powered while a stream is
-open: a fixed overhead camera left streaming for hours gets warm for no benefit.
+controls and zoom bar, and updates the button. `running` is the single source of truth, and
+`ensureRunning()` is what the commands call before capturing, so a stopped camera does not
+silently swallow a capture.
 
 ## Folder autostart rules
 
-`src/folder-match.ts` is pure and covered by tests. The list is normalized: trimmed,
-`\r\n` and `\n` accepted, backslashes converted, doubled slashes collapsed, leading and
+`src/folder-match.ts` is pure and covered by tests. The list is normalized: trimmed, both
+line endings accepted, backslashes converted, doubled slashes collapsed, leading and
 trailing slashes removed. A note matches a folder when the path equals it or starts with
 `folder + "/"`, so subfolders are included but a sibling with a shared prefix is not:
 `ProjectsOld` does not match `Projects`.
-
-Two rules consume it, both in `main.ts` on `file-open` and `active-leaf-change`:
-
-- `autoStartOnFolder`: a note inside the list opens the panel and starts the stream
-- `autoStopOnLeave`: a note outside the list stops the stream
 
 If the folder list is empty, both rules are skipped entirely. Without that guard an empty
 list would mean "nothing matches", and `autoStopOnLeave` would release the camera on every
@@ -116,20 +134,16 @@ navigation.
 
 Rendered only when `getCapabilities()` reports a `zoom` range. The click step is
 `max(cap.step, (max - min) / 20)`: the raw step is often 1 out of 300, which is invisible
-on screen, while a twentieth of the range is a noticeable nudge.
-
-The quick bar and the slider in the full controls block must not disagree, so
-`renderControlsPanel()` returns a `ControlsHandle` with `setValue(key, value)`.
-Re-rendering the whole block instead would collapse the `<details>` element and lose the
-user's expanded state.
+on screen. `renderControlsPanel()` returns a `ControlsHandle` with `setValue(key, value)`
+so the slider in the full block stays in sync without re-rendering the `<details>` and
+losing its expanded state.
 
 ## Alignment overlay
 
 Two absolutely positioned children of `.cc-stage`. The grid uses two `linear-gradient`
 backgrounds with `calc(33.333% ± 0.5px)`, so each line is one pixel wide at any panel
 width without extra DOM nodes. The cross uses two pseudo-elements with short strokes
-rather than full-width lines, because full lines would cover the exact centre that the
-user is trying to align to. Both are switched by one class on the stage.
+rather than full-width lines, because full lines would cover the exact centre.
 
 ## Panel layout
 
@@ -147,20 +161,7 @@ engage and the whole panel would scroll instead.
 
 `addRibbonIcon` is the **first** statement in `onload`, before settings are read at all. A
 failing `loadData` used to abort the rest of `onload`, leaving no icon and no commands
-until something re-ran the plugin. Nothing in the ribbon callback needs settings, so it is
-safe to register that early.
-
-## Capture pipeline
-
-```
-getUserMedia, raced against a 5 s deadline
-   -> captureStill()                      { blob, source: "still" | "frame" }
-   -> renderToPreset(blob, preset, fmt)   resize/margins + encode to the chosen format
-   -> storageProvider.write(raw)          untouched capture under _raw/
-   -> storageProvider.write(final)        what the note references
-   -> autoInsert ? insertIntoGallery()    straight into the gallery callout
-                 : CaptureSession.add()   thumbnail in the strip
-```
+until something re-ran the plugin.
 
 ## Deadlines
 
