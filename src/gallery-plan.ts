@@ -12,22 +12,30 @@ import { applyPlan, findSection, headingLevel, InsertPlan, normalizeHeading } fr
  *
  * > [!cc-gallery]
  * > ![[Camera Captures/Note №1.jpg|400]]
+ * >
  * > ![[Camera Captures/Note №2.jpg|400]]
  * ```
+ *
+ * Two details matter here.
  *
  * A callout is used because its body is still parsed as markdown, so `![[...]]`
  * embeds keep working, while `styles.css` gets a single `.callout[data-callout]`
  * element to turn into a two column grid. Plain embeds in a section cannot be
  * targeted reliably, and an HTML wrapper would stop the embeds from rendering.
  *
- * Spacing rule, applied identically in every mode: exactly one blank line between
- * the heading, the callout and whatever follows. Repeated insertions therefore do
- * not accumulate whitespace.
+ * The empty `>` line between photos is not cosmetic. Obsidian joins consecutive
+ * quoted lines into ONE paragraph, so `> ![[a]]` followed by `> ![[b]]` renders
+ * as a single `<p>` with a `<br>`, and a grid can only place one item there.
+ * Separating them with `>` produces distinct paragraphs, which is what makes the
+ * two column layout actually work.
  */
 
 export const CALLOUT_TYPE = "cc-gallery";
 
 const CALLOUT_HEADER = /^\s*>\s*\[!cc-gallery\]/i;
+const QUOTE_LINE = /^\s*>/;
+/** an embed line inside a callout, used to avoid inserting a second separator */
+const QUOTE_EMBED = /^\s*>\s*!\[\[/;
 
 /** start and end of the callout block, both inclusive line indexes */
 export interface CalloutBlock {
@@ -46,7 +54,7 @@ export function findGalleryCallout(lines: string[], section: Section): CalloutBl
 		if (!CALLOUT_HEADER.test(lines[i])) continue;
 		let end = i;
 		for (let j = i + 1; j < to; j++) {
-			if (!/^\s*>/.test(lines[j])) break;
+			if (!QUOTE_LINE.test(lines[j])) break;
 			end = j;
 		}
 		return { start: i, end };
@@ -59,10 +67,64 @@ export function quoteLine(text: string): string {
 	return "> " + text;
 }
 
-function calloutLines(embeds: string[]): string[] {
+/** a bare `>` separates two embeds into distinct paragraphs */
+export const QUOTE_GAP = ">";
+
+/**
+ * Body lines for a fresh callout: header, first embed, then each following embed
+ * preceded by a paragraph separator.
+ */
+export function calloutLines(embeds: string[]): string[] {
 	const block: string[] = [quoteLine("[!" + CALLOUT_TYPE + "]")];
-	for (const embed of embeds) block.push(quoteLine(embed));
+	embeds.forEach((embed, index) => {
+		if (index > 0) block.push(QUOTE_GAP);
+		block.push(quoteLine(embed));
+	});
 	return block;
+}
+
+/**
+ * True when the callout already ends with an embed, meaning a separator is needed
+ * before another one. A callout with only the header must not start with a gap.
+ */
+function needsGapBeforeAppend(lines: string[], callout: CalloutBlock): boolean {
+	for (let i = callout.end; i > callout.start; i--) {
+		const line = lines[i] ?? "";
+		if (line.trim() === ">" || line.trim() === "") continue;
+		return QUOTE_EMBED.test(line);
+	}
+	return false;
+}
+
+/**
+ * Appends embeds inside an existing callout, right after its last quoted line.
+ * Nothing is inserted at the header itself, so `[!cc-gallery]` stays first.
+ */
+export function planAppendToCallout(lines: string[], callout: CalloutBlock, embeds: string[]): InsertPlan {
+	const ch = (lines[callout.end] ?? "").length;
+	if (!embeds.length) return { line: callout.end, ch, text: "" };
+
+	const parts: string[] = [];
+	if (needsGapBeforeAppend(lines, callout)) parts.push(QUOTE_GAP);
+	embeds.forEach((embed, index) => {
+		if (index > 0) parts.push(QUOTE_GAP);
+		parts.push(quoteLine(embed));
+	});
+
+	return { line: callout.end, ch, text: parts.map((line) => "\n" + line).join("") };
+}
+
+/**
+ * Creates a whole gallery section at the end of the note: heading, blank line,
+ * callout header, then the quoted embeds.
+ */
+export function planCreateGallery(lines: string[], heading: string, embeds: string[]): InsertPlan {
+	const body: string[] = [heading, "", ...calloutLines(embeds)];
+
+	const lastLine = Math.max(0, lines.length - 1);
+	const tail = lines[lastLine] ?? "";
+	const prefix = lines.length === 1 && tail.trim() === "" ? "" : "\n\n";
+	return { line: lastLine, ch: tail.length, text: prefix + body.join("\n") + "\n" };
 }
 
 /**
@@ -78,30 +140,6 @@ function trailingFor(lines: string[], afterIndex: number): string {
 	const next = lines[afterIndex + 1];
 	if (next === undefined) return "\n";
 	return next.trim() === "" ? "" : "\n";
-}
-
-/**
- * Appends embeds inside an existing callout, right after its last quoted line.
- * Nothing is inserted at the header itself, so `[!cc-gallery]` stays first.
- */
-export function planAppendToCallout(lines: string[], callout: CalloutBlock, embeds: string[]): InsertPlan {
-	const ch = (lines[callout.end] ?? "").length;
-	if (!embeds.length) return { line: callout.end, ch, text: "" };
-	const text = embeds.map((line) => "\n" + quoteLine(line)).join("");
-	return { line: callout.end, ch, text };
-}
-
-/**
- * Creates a whole gallery section at the end of the note: heading, blank line,
- * callout header, then the quoted embeds.
- */
-export function planCreateGallery(lines: string[], heading: string, embeds: string[]): InsertPlan {
-	const body: string[] = [heading, "", ...calloutLines(embeds)];
-
-	const lastLine = Math.max(0, lines.length - 1);
-	const tail = lines[lastLine] ?? "";
-	const prefix = lines.length === 1 && tail.trim() === "" ? "" : "\n\n";
-	return { line: lastLine, ch: tail.length, text: prefix + body.join("\n") + "\n" };
 }
 
 /**
