@@ -4,8 +4,9 @@
 
 ```
 getUserMedia (ideal 3840x2160, audio:false)
-   -> ImageCapture.takePhoto()            full-resolution still
-      fallback: drawImage(video) -> JPEG  frame from the video stream
+   -> captureStill()                      { blob, source: "still" | "frame" }
+      still:  ImageCapture.takePhoto()    full-resolution image
+      frame:  drawImage(video) -> JPEG    fallback when takePhoto refuses
    -> renderToPreset(blob, preset, fmt)   resize/margins + encode to the chosen format
    -> storageProvider.write(raw)          untouched capture under _raw/
    -> storageProvider.write(final)        what the note references
@@ -13,6 +14,10 @@ getUserMedia (ideal 3840x2160, audio:false)
    -> CaptureSession.add()                thumbnail in the strip
    -> insertShots()                       written to the note on demand
 ```
+
+`captureStill()` returns which path it used, and the saved-file notice reports it
+along with the device label. A silent fallback from a full-resolution still to a video
+frame is a real quality loss, and hiding it makes the loss undiagnosable.
 
 ## Extension follows contents
 
@@ -126,7 +131,7 @@ a line, and CodeMirror replaces that line's beginning while keeping the rest:
 
 ## Naming
 
-`{note} ({date} {time}) #{index}` by default.
+`{note} ({date} {time}) №{index}` by default.
 
 - the note title makes a file traceable back to its note
 - date and time inside the name means a folder sorted by name is sorted chronologically
@@ -139,6 +144,24 @@ a line, and CodeMirror replaces that line's beginning while keeping the rest:
 - characters illegal on Windows (`<>:"/\|?*`) are replaced
 - Cyrillic and CJK are preserved; only length is limited, to stay under the Windows
   260-character path limit
+
+### Why the default index separator is not `#`
+
+A live run produced `Note (2026-12-06 20-05-19) -1.jpg` twice in a row: the sanitizer
+replaces `#` with `-`, so `#{index}` became `-1`, and `nextIndex()` — which searched for
+`#(\d+)` — never matched, so the counter stayed at 1 forever.
+
+The `#` cannot be preserved: it is legal on disk but breaks every wikilink embed, since
+Obsidian parses `![[file#1.jpg]]` as "file, heading 1.jpg". Renaming support for it is
+therefore not an option.
+
+The default template now uses the numero sign, `№{index}`, which survives sanitizing and
+carries no meaning inside a wikilink. `nextIndex()` recognizes `№N`, `#N` and `(N)`, and
+only inspects the part of the name after the note title, so digits inside a title or
+inside a date stamp can never be mistaken for an index.
+
+The general lesson: a template placeholder that contains a character the sanitizer
+strips is silently destroyed. Any future placeholder must be checked against `ILLEGAL`.
 
 ## Folder layout
 
