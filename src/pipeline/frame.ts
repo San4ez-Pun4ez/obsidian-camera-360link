@@ -7,14 +7,21 @@ export interface RenderResult {
 }
 
 /**
- * Fits the capture into the preset canvas: uniform background, uniform margins,
- * uniform long side. This is the step that makes a gallery of hundreds of items
- * look like one set instead of a pile of screenshots.
+ * Fits the capture into the preset canvas: uniform margins on a uniform
+ * background. The "Original" preset (aspect 0) returns the capture untouched,
+ * which keeps the best possible quality and avoids a needless re-encode.
  */
 export async function renderToPreset(blob: Blob, preset: Preset): Promise<RenderResult> {
 	const bitmap = await createImageBitmap(blob);
 	try {
-		const longSide = Math.max(400, Math.round(preset.longSide));
+		const srcW = bitmap.width;
+		const srcH = bitmap.height;
+
+		if (preset.aspect <= 0) {
+			return { blob, width: srcW, height: srcH };
+		}
+
+		const longSide = Math.max(400, Math.round(preset.longSide || Math.max(srcW, srcH)));
 		let outW: number;
 		let outH: number;
 		if (preset.aspect >= 1) {
@@ -29,7 +36,7 @@ export async function renderToPreset(blob: Blob, preset: Preset): Promise<Render
 		canvas.width = outW;
 		canvas.height = outH;
 		const ctx = canvas.getContext("2d");
-		if (!ctx) throw new Error("Canvas 2D недоступен");
+		if (!ctx) throw new Error("Canvas 2D is unavailable");
 
 		ctx.fillStyle = preset.background;
 		ctx.fillRect(0, 0, outW, outH);
@@ -37,9 +44,9 @@ export async function renderToPreset(blob: Blob, preset: Preset): Promise<Render
 		const inset = Math.round(Math.min(outW, outH) * preset.marginPct);
 		const availW = Math.max(1, outW - inset * 2);
 		const availH = Math.max(1, outH - inset * 2);
-		const scale = Math.min(availW / bitmap.width, availH / bitmap.height);
-		const w = Math.max(1, Math.round(bitmap.width * scale));
-		const h = Math.max(1, Math.round(bitmap.height * scale));
+		const scale = Math.min(availW / srcW, availH / srcH);
+		const w = Math.max(1, Math.round(srcW * scale));
+		const h = Math.max(1, Math.round(srcH * scale));
 		const x = Math.round((outW - w) / 2);
 		const y = Math.round((outH - h) / 2);
 
@@ -55,7 +62,7 @@ export async function renderToPreset(blob: Blob, preset: Preset): Promise<Render
 
 		const out = await new Promise<Blob>((resolve, reject) => {
 			canvas.toBlob(
-				(b) => (b ? resolve(b) : reject(new Error("Не удалось закодировать изображение"))),
+				(result) => (result ? resolve(result) : reject(new Error("Failed to encode the image"))),
 				"image/jpeg",
 				preset.quality,
 			);
@@ -68,9 +75,9 @@ export async function renderToPreset(blob: Blob, preset: Preset): Promise<Render
 }
 
 /**
- * Cheap sharpness estimate: variance of a Laplacian on a 320 px copy.
- * Not a laboratory metric, just enough to catch an autofocus miss before the
- * item goes back on the shelf.
+ * Cheap sharpness estimate: variance of a Laplacian on a 320 px copy. Not a
+ * laboratory metric, just enough to catch an autofocus miss before the subject
+ * is put away.
  */
 export async function sharpnessScore(blob: Blob): Promise<number> {
 	const bitmap = await createImageBitmap(blob);
