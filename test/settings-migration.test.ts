@@ -1,0 +1,66 @@
+import { test } from "node:test";
+import { strict as assert } from "node:assert";
+import { DEFAULT_SETTINGS, migrateSettings, repairTemplate } from "../src/settings";
+
+test("a stored template with a hash is repaired to the numero sign", () => {
+	assert.equal(repairTemplate("{note} ({date} {time}) #{index}"), "{note} ({date} {time}) №{index}");
+});
+
+test("a stored template already using the numero sign is untouched", () => {
+	const template = "{note} ({date} {time}) №{index}";
+	assert.equal(repairTemplate(template), template);
+});
+
+test("the sanitizer artifact -{index} is repaired as well", () => {
+	assert.equal(repairTemplate("{note} -{index}"), "{note} №{index}");
+});
+
+test("an empty or missing template falls back to the default", () => {
+	assert.equal(repairTemplate(""), DEFAULT_SETTINGS.filenameTemplate);
+	assert.equal(repairTemplate(undefined as unknown as string), DEFAULT_SETTINGS.filenameTemplate);
+});
+
+test("repair is idempotent", () => {
+	const once = repairTemplate("{note} #{index}");
+	const twice = repairTemplate(once);
+	assert.equal(once, twice);
+});
+
+test("a custom template without an index is preserved", () => {
+	const template = "{note} {date}";
+	assert.equal(repairTemplate(template), template);
+});
+
+test("migrateSettings repairs the stored template instead of keeping it", () => {
+	const stored = { filenameTemplate: "{note} ({date} {time}) #{index}", embedWidth: 250 };
+	const migrated = migrateSettings(stored);
+	assert.equal(migrated.filenameTemplate, "{note} ({date} {time}) №{index}");
+	assert.equal(migrated.embedWidth, 250, "other stored values are kept");
+});
+
+test("migrateSettings supplies defaults for missing fields", () => {
+	const migrated = migrateSettings({});
+	assert.equal(migrated.photosFolder, DEFAULT_SETTINGS.photosFolder);
+	assert.equal(migrated.imageFormat, DEFAULT_SETTINGS.imageFormat);
+	assert.deepEqual(migrated.quickTags, []);
+	assert.deepEqual(migrated.cameraPresets, []);
+	assert.ok(migrated.presets.length > 0);
+});
+
+test("migrateSettings survives malformed stored arrays", () => {
+	const migrated = migrateSettings({
+		quickTags: "not an array",
+		cameraPresets: null,
+		presets: [],
+	});
+	assert.deepEqual(migrated.quickTags, []);
+	assert.deepEqual(migrated.cameraPresets, []);
+	assert.ok(migrated.presets.length > 0, "empty preset list is replaced by the defaults");
+});
+
+test("migrateSettings tolerates junk input", () => {
+	const migrated = migrateSettings(null);
+	assert.equal(migrated.filenameTemplate, DEFAULT_SETTINGS.filenameTemplate);
+	const migrated2 = migrateSettings("garbage");
+	assert.equal(migrated2.filenameTemplate, DEFAULT_SETTINGS.filenameTemplate);
+});
