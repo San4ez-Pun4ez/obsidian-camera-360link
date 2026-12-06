@@ -16,8 +16,6 @@ import { buildReportBody } from "./diagnostics-body";
 
 export const REPORT_PATH = "Camera 360Link Diagnostics.md";
 
-const PLUGIN_VERSION = "0.4.0";
-
 /** resolutions tested in addition to the configured one */
 const EXTRA_RESOLUTIONS: Array<[number, number]> = [
 	[1920, 1080],
@@ -288,6 +286,10 @@ async function probeDevice(device: CameraDevice, settings: CollectionCameraSetti
  * Every open has a deadline, and a busy device is skipped instead of blocking the
  * run. Progress is reported per camera.
  *
+ * `version` is the manifest version of the running plugin, passed in by the
+ * caller. It used to be a hardcoded constant, which drifted two releases behind
+ * and made every report name the wrong build.
+ *
  * The report body is intentionally in English: it is a technical artifact meant
  * to be pasted into an issue. Only the notifications are localized.
  */
@@ -295,6 +297,7 @@ export async function runDiagnostics(
 	app: App,
 	settings: CollectionCameraSettings,
 	lang: Lang,
+	version = "unknown",
 ): Promise<string> {
 	const progress = new Notice(translate(lang, "notice.diagRunning"), 0);
 
@@ -316,7 +319,7 @@ export async function runDiagnostics(
 		lines.push("# Camera 360Link diagnostics");
 		lines.push("");
 		lines.push("- started: " + startedAt);
-		lines.push("- plugin version: " + PLUGIN_VERSION);
+		lines.push("- plugin version: " + version);
 		lines.push("- requested resolution: " + settings.requestWidth + "×" + settings.requestHeight);
 		lines.push("- preset: " + settings.presetId);
 		lines.push("- image format: " + settings.imageFormat);
