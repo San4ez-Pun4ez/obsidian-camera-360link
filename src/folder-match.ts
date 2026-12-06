@@ -3,8 +3,9 @@
  * test/folder-match.test.ts.
  *
  * The setting is a multiline text field: one folder per line. Values are
- * normalized so that leading slashes, trailing slashes and Windows backslashes
- * cannot break the comparison, and nested subfolders match their parent.
+ * normalized so that leading slashes, trailing slashes, doubled slashes and
+ * Windows backslashes cannot break the comparison, and nested subfolders match
+ * their parent.
  */
 
 /** splits the setting into clean folder paths */
@@ -13,7 +14,14 @@ export function normalizeFolderList(raw: string): string[] {
 		.split(/\r?\n/)
 		.map((line) => line.trim())
 		.filter((line) => line.length > 0)
-		.map((line) => line.replace(/\\/g, "/").replace(/^\/+/, "").replace(/\/+$/, ""))
+		.map((line) =>
+			line
+				.replace(/\\/g, "/")
+				// a stray "Collection\\Sub" must not become "Collection//Sub"
+				.replace(/\/{2,}/g, "/")
+				.replace(/^\/+/, "")
+				.replace(/\/+$/, ""),
+		)
 		.filter((line) => line.length > 0);
 }
 
@@ -24,7 +32,10 @@ export function normalizeFolderList(raw: string): string[] {
  */
 export function isInFolders(filePath: string, folders: string[]): boolean {
 	if (!filePath || !folders.length) return false;
-	const path = filePath.replace(/\\/g, "/").replace(/^\/+/, "");
+	const path = filePath
+		.replace(/\\/g, "/")
+		.replace(/\/{2,}/g, "/")
+		.replace(/^\/+/, "");
 	for (const folder of folders) {
 		if (path === folder) return true;
 		if (path.startsWith(folder + "/")) return true;
