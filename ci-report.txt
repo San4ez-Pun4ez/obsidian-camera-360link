@@ -1,6 +1,6 @@
 === collection-camera CI report ===
-commit: 3b5faee1f4d2f483b89d885749173168c6e0eb2a
-date:   2026-12-06T13:47:10Z
+commit: d754fbdb7239fe4a32af947f14817730be7101c4
+date:   2026-12-06T13:55:08Z
 node:   v20.20.2
 npm:    10.8.2
 
@@ -24,62 +24,62 @@ TAP version 13
 # Subtest: heading comparison ignores emoji, case and punctuation
 ok 1 - heading comparison ignores emoji, case and punctuation
   ---
-  duration_ms: 1.911501
+  duration_ms: 2.204944
   ...
 # Subtest: real note without blank lines, --- right after the photos
 ok 2 - real note without blank lines, --- right after the photos
   ---
-  duration_ms: 0.32952
+  duration_ms: 0.442162
   ...
 # Subtest: real note with frontmatter above the heading
 ok 3 - real note with frontmatter above the heading
   ---
-  duration_ms: 0.169727
+  duration_ms: 0.239659
   ...
 # Subtest: content, blank line and * * * separator
 ok 4 - content, blank line and * * * separator
   ---
-  duration_ms: 0.135456
+  duration_ms: 0.187741
   ...
 # Subtest: no blank line before the rule
 ok 5 - no blank line before the rule
   ---
-  duration_ms: 0.141305
+  duration_ms: 0.192399
   ...
 # Subtest: empty section
 ok 6 - empty section
   ---
-  duration_ms: 0.076506
+  duration_ms: 0.141763
   ...
 # Subtest: section bounded by the next heading
 ok 7 - section bounded by the next heading
   ---
-  duration_ms: 0.120914
+  duration_ms: 0.183135
   ...
 # Subtest: section at the end of the file
 ok 8 - section at the end of the file
   ---
-  duration_ms: 0.086882
+  duration_ms: 0.134912
   ...
 # Subtest: subsection inside the photo section does not cut it short
 ok 9 - subsection inside the photo section does not cut it short
   ---
-  duration_ms: 0.765131
+  duration_ms: 0.822793
   ...
 # Subtest: frontmatter --- does not end a section that starts after it
 ok 10 - frontmatter --- does not end a section that starts after it
   ---
-  duration_ms: 0.143878
+  duration_ms: 0.191768
   ...
 # Subtest: paths already in the note are filtered out
 ok 11 - paths already in the note are filtered out
   ---
-  duration_ms: 0.097177
+  duration_ms: 0.144276
   ...
 # Subtest: embed styles
 ok 12 - embed styles
   ---
-  duration_ms: 0.090878
+  duration_ms: 0.136104
   ...
 1..12
 # tests 12
@@ -89,7 +89,7 @@ ok 12 - embed styles
 # cancelled 0
 # skipped 0
 # todo 0
-# duration_ms 46.10867
+# duration_ms 55.838286
 TEST_EXIT=0
 
 === build ===
@@ -100,6 +100,6 @@ TEST_EXIT=0
 BUILD_EXIT=0
 
 === artifacts ===
--rw-r--r-- 1 runner runner 32066 Dec  6 13:47 main.js
--rw-r--r-- 1 runner runner   368 Dec  6 13:47 manifest.json
--rw-r--r-- 1 runner runner  1964 Dec  6 13:47 styles.css
+-rw-r--r-- 1 runner runner 40621 Dec  6 13:55 main.js
+-rw-r--r-- 1 runner runner   368 Dec  6 13:55 manifest.json
+-rw-r--r-- 1 runner runner  1964 Dec  6 13:55 styles.css
