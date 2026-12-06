@@ -3,8 +3,8 @@ import process from "process";
 import builtins from "builtin-modules";
 
 const banner = `/*
-Collection Camera for Obsidian - bundled build.
-Source: https://github.com/San4ez-Pun4ez/obsidian-collection-camera
+Camera 360Link - bundled build.
+Source: https://github.com/San4ez-Pun4ez/obsidian-camera-360link
 */
 `;
 
