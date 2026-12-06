@@ -2,6 +2,7 @@ import { Plugin, WorkspaceLeaf } from "obsidian";
 import { CameraView, VIEW_TYPE_CAMERA } from "./ui/CameraView";
 import { CollectionCameraSettingTab } from "./ui/SettingsTab";
 import { CollectionCameraSettings, DEFAULT_SETTINGS } from "./settings";
+import { runDiagnostics } from "./diagnostics";
 
 export default class CollectionCameraPlugin extends Plugin {
 	settings: CollectionCameraSettings;
@@ -34,6 +35,15 @@ export default class CollectionCameraPlugin extends Plugin {
 			callback: () => {
 				const view = this.getView();
 				if (view) void view.insertAll();
+			},
+		});
+
+		this.addCommand({
+			id: "diagnostics",
+			name: "Диагностика камеры (отчёт в заметку)",
+			callback: async () => {
+				const report = await runDiagnostics(this.app, this.settings);
+				console.log("[collection-camera] diagnostics\n" + report);
 			},
 		});
 
