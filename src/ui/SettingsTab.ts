@@ -1,4 +1,4 @@
-import { App, Notice, PluginSettingTab, Setting } from "obsidian";
+import { App, PluginSettingTab, Setting } from "obsidian";
 import type Camera360LinkPlugin from "../main";
 import { DEFAULT_SETTINGS } from "../settings";
 import { getPreset } from "../pipeline/preset";
@@ -220,9 +220,9 @@ export class Camera360LinkSettingTab extends PluginSettingTab {
 				button
 					.setButtonText(this.t("settings.fillGalleryButton"))
 					.setCta()
-					.onClick(async () => {
-						await this.plugin.fillGalleryNow();
-						new Notice(this.t("settings.fillGalleryButton"));
+					.onClick(() => {
+						// the command reports the outcome itself, so no second notice here
+						void this.plugin.fillGalleryNow();
 					}),
 			);
 	}
