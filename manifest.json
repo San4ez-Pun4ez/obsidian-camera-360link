@@ -1,7 +1,7 @@
 {
 	"id": "collection-camera",
 	"name": "Collection Camera",
-	"version": "0.1.0",
+	"version": "0.1.1",
 	"minAppVersion": "1.4.0",
 	"description": "Overhead camera capture for physical media collections: persistent shoot panel, session strip, framing presets, raw plus processed files.",
 	"author": "San4ez-Pun4ez",
