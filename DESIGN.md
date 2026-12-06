@@ -3,104 +3,111 @@
 ## Capture pipeline
 
 ```
-getUserMedia (3840x2160 ideal, audio:false)
+getUserMedia (ideal 3840x2160, audio:false)
    -> ImageCapture.takePhoto()            full-resolution still
-      fallback: drawImage(video) -> JPEG  frame from the 4K stream
+      fallback: drawImage(video) -> JPEG  frame from the video stream
    -> renderToPreset()                    aspect + margins + background + JPEG quality
-   -> vault.createBinary(raw)             untouched capture in _raw/
+   -> vault.createBinary(raw)             untouched capture under _raw/
    -> vault.createBinary(final)           what the note references
    -> sharpnessScore()                    variance of Laplacian, warn if low
    -> CaptureSession.add()                thumbnail in the strip
-   -> insertShots()                       appended to the photo section on demand
+   -> insertShots()                       written to the note on demand
 ```
 
-## Why presets are applied at capture time
+## Presets at capture time
 
-A catalogue is only useful if items are comparable. Uniform canvas, uniform margins
-and uniform background make 300 items look like one set and make real differences
-(condition, variant, region) visible. Doing that job later never actually happens,
-so it is done during capture.
+A set of photos is only comparable if every frame sits on the same canvas with the
+same margins. Doing that in post-processing never actually happens, so it is done
+during capture.
 
-The consequence is that the raw file must be kept. Changing a preset and re-rendering
-the whole collection is the reason `_raw/` exists.
+The consequence is that the untouched file must be kept. Changing a preset and
+re-rendering existing photos is the reason the raw folder exists. `Original` skips the
+canvas entirely: the still is stored as delivered, which avoids a needless re-encode
+and keeps the best available detail.
 
-## Insertion algorithm
+## Insertion
 
-Note headings in this vault carry emoji and Russian text:
+Two modes, both reducing to a single `InsertPlan` (line, character offset, text) that
+is applied with `editor.replaceRange`.
 
-```markdown
-## 📸 Фотография моей копии
+**Cursor.** Insert at the caret. No assumptions about the note structure.
 
-IMG_20260614_163349.jpg
+**Anchor.** Tried in order:
 
-* * *
+1. `findAnchorTag()` scans lines for the configured marker by substring. HTML comments
+   are used so the marker is invisible in reading view and can live in a template.
+2. `findSection()` compares headings on letters and digits only, so emoji, punctuation
+   and case are ignored. It records the heading level, then walks forward until a
+   heading of the same or higher level, a horizontal rule, or the end of the document.
+3. If neither is found, the caller falls back to the cursor and shows a notice.
+   Guessing a location silently would be worse.
 
-## 📝 Заметки по изданию
-```
+The newline arithmetic matters more than it looks. The block is written at the start of
+a line, and CodeMirror replaces that line's beginning while keeping the rest:
 
-`findSection()`:
+- a blank line already follows: exactly one trailing newline, otherwise the block
+  swallows the separator before the next rule or heading
+- a non-blank line follows: two trailing newlines, otherwise the block sits flush
+  against it
+- inserting after an anchor line: the block is prefixed with two newlines so the anchor
+  keeps its own paragraph, and suffixed with one only when the next line is not blank
 
-1. compares headings on letters and digits only, so emoji, punctuation and case are ignored
-2. records the heading level
-3. walks forward until a heading of the same or higher level, a horizontal rule
-   (`* * *` is used as a section separator here), or the end of the document
-4. walks back over trailing blank lines
-
-The block is inserted at the end of the section rather than directly under the
-heading, so existing content order is preserved. Paths already present anywhere in
-the note are filtered out, which makes a repeated insert harmless.
-
-The newline arithmetic matters more than it looks. The block is written at the start
-of a line, and CodeMirror replaces that line's beginning while keeping the rest, so:
-
-- if a blank line follows, exactly one trailing newline is needed — two would leave
-  a double gap, zero would swallow the separator before `* * *`
-- if a non-blank line follows (a rule or the next heading), two trailing newlines are
-  needed, otherwise the block sits flush against it
-
-Both cases, plus empty sections, a section at end of file and a heading with no emoji,
-are covered by `test/insert-plan.test.ts`, which runs with `npm test` and needs no
-Obsidian. The logic lives in `src/insert-plan.ts` precisely so it can be tested.
-
-If the heading is missing, the block goes at the cursor and a notice says so —
-guessing a location silently would be worse.
+`planInsertion()`, `planInsertAfterLine()` and `applyPlan()` live in
+`src/insert-plan.ts`, free of Obsidian imports, and are covered by
+`test/insert-plan.test.ts` which runs under plain `node --test`.
 
 ## Naming
 
-`{title} ({date} {time}) - {side}.jpg`
+`{note} ({date} {time}) #{index}` by default.
 
-- title from the active note, so a file is always traceable to its item
-- date and time inside the name, so a folder sorted by name is sorted chronologically
-- side appended, so a folder is readable without opening Obsidian
-- `[ ] # | ^` stripped: they break wikilinks
-- emoji stripped: legal on disk, painful in a link
-- Windows-illegal characters (`<>:"/\|?*`) replaced
-- Cyrillic and CJK preserved, only length limited, to stay under the 260-character
-  Windows path limit
-- collisions get `-2`, `-3` — never a silent overwrite
+- the note title makes a file traceable back to its note
+- date and time inside the name means a folder sorted by name is sorted chronologically
+- `{index}` guarantees uniqueness per note within the target folder
+- the index is derived from the files on disk rather than a stored counter, so it
+  survives restarts, manual renames and syncing between machines
+- a collision still produces `-2` rather than an overwrite
+- `[ ] # | ^` are stripped, because they break wikilinks
+- emoji are stripped: legal on disk, awkward in a link
+- characters illegal on Windows (`<>:"/\|?*`) are replaced
+- Cyrillic and CJK are preserved; only length is limited, to stay under the Windows
+  260-character path limit
+
+## Folder layout
+
+`shotFolder()` uses the parent folder of the note when grouping is enabled, and
+`rawFolder()` mirrors that structure under the raw subfolder. Nothing in the storage
+layer depends on frontmatter, which keeps the plugin applicable to any vault.
+
+## Localization
+
+`src/i18n.ts` holds two flat dictionaries and a `translate(lang, key, vars)` function.
+`resolveLang()` handles the three-way setting: `auto` reads Obsidian's interface
+language from `localStorage.language` and falls back to `navigator.language`.
+
+Every user-visible string goes through the plugin's `t()` helper, including commands
+and settings. The diagnostics report body stays in English on purpose: it is a
+technical artifact meant to be pasted into an issue.
 
 ## Camera control: what is realistic
 
-Chromium exposes UVC controls through `track.getCapabilities()` and `applyConstraints()`:
-zoom, pan, tilt, focus mode and distance, exposure mode and time, ISO, white balance
-mode and temperature, brightness, contrast, saturation, sharpness. `describeCapabilities()`
-already lists what the connected device reports; the control panel will be generated
-from that list rather than hardcoded, so it never claims a control the device lacks.
+Chromium exposes UVC controls through `track.getCapabilities()` and
+`applyConstraints()`: zoom, pan, tilt, focus mode and distance, exposure mode and time,
+ISO, white balance mode and temperature, brightness, contrast, saturation, sharpness.
+`describeCapabilities()` already lists what the connected device reports, and a control
+panel should be generated from that list rather than hardcoded, so it never claims a
+control the device lacks.
 
-Vendor features of Insta360 cameras (AI tracking, Desk View, whiteboard detection,
-gesture control) are implemented as proprietary XU controls and are not reachable from
-a browser or Electron renderer. WebUSB does not work with UVC class devices. A native
-node-usb module could reach them, but that means per-OS binaries plus reverse
-engineering — out of scope, and unnecessary: for fixed overhead photography the right
-move is to lock tracking off and exposure fixed in the vendor app once.
+Vendor features implemented as proprietary XU controls are not reachable from a browser
+or Electron renderer. WebUSB does not work with UVC class devices. A native `node-usb`
+module could reach them, but that means per-OS binaries plus reverse engineering, which
+is out of scope for a community plugin.
 
 ## Known constraints
 
-- `deviceId` changes between sessions, after a replug and after driver updates;
-  the persisted profile key is `label`. Two identical cameras get a numeric suffix.
-- Constraints are `ideal`, so a device that cannot do 4K still connects.
-- Minimum focus distance on the target camera is 12 cm.
-- Digital zoom is a sensor crop, so framing is done by moving the camera, not zooming.
-- 30 fps and rolling shutter are irrelevant for a fixed overhead mount.
-- Heavy per-pixel work at full resolution belongs on the local processing server,
-  not the UI thread.
+- `deviceId` changes between sessions, after a replug and after driver updates; the
+  persisted profile key is `label`, with a numeric suffix for identical cameras
+- constraints are `ideal`, so a device that cannot do the requested resolution still
+  connects
+- digital zoom is a sensor crop, so framing is done by moving the camera
+- heavy per-pixel work at full resolution belongs on the local processing server, not
+  the UI thread
