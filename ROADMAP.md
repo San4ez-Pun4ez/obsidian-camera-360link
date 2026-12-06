@@ -1,6 +1,25 @@
 # Roadmap
 
-## 0.7.2 — delete modes, batch selection and folder framing (current)
+## 0.7.3 — community catalog submission prep (current)
+
+- [x] Plugin id renamed from `obsidian-camera-360link` to `camera-360link`: the catalog forbids the word `obsidian` in an id. The GitHub repository keeps its name; only the folder Obsidian stores the plugin in changes
+- [x] Manifest description checked against the catalog rules: English, under 250 characters, no emoji, no "This is a plugin…", final period
+- [x] Version 0.7.3 in `manifest.json`, `package.json` and `versions.json`, so the release tag, the manifest and the compatibility table agree
+- [x] Command ids audited: none repeats the plugin id, which Obsidian already prefixes itself
+- [x] `app.plugins` dropped: the insert debug note and the diagnostics report take the version from `Plugin.manifest`, a public field, instead of the internal plugin registry
+- [x] The hardcoded `0.4.0` in the diagnostics header removed — every report used to name a build two releases old
+- [x] Startup audited: with the panel closed and the folder rules off, loading the plugin only reads settings and registers the view, the commands, the block processors and two workspace events. No camera access, no network, no timers
+- [x] DOM audited: every element is built through `createEl`/`setText`, no `innerHTML` anywhere
+- [x] LICENSE (MIT) present, README manual install points at `.obsidian/plugins/camera-360link/`, with a note on copying `data.json` from the old folder
+- [ ] Application itself filed on community.obsidian.md
+
+What the id change costs the existing users: settings live in `data.json` inside the
+plugin folder, so the new id starts with an empty settings file. The README explains
+the one-time copy from `.obsidian/plugins/obsidian-camera-360link/`. A released
+plugin cannot change its id again without losing settings a second time, which is
+why the move happens now, before the catalog listing rather than after it.
+
+## 0.7.2 — delete modes, batch selection and folder framing
 
 - [x] Deletion asks **how**, not only whether: "remove from note only" or "remove from note and disk"
 - [x] Multi-select in the gallery: a select toggle, per-photo checkboxes and a compact action bar
@@ -120,4 +139,4 @@ runs on the home NAS or a small Ubuntu box on the same LAN.
 ## 1.0.0 — community release
 
 - [ ] Strict TypeScript across the codebase
-- [ ] Submission to the Obsidian community plugin list
+- [ ] Catalog listing kept in sync with every release: tag, manifest and `versions.json` identical
