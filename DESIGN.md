@@ -6,31 +6,100 @@
 getUserMedia (ideal 3840x2160, audio:false)
    -> ImageCapture.takePhoto()            full-resolution still
       fallback: drawImage(video) -> JPEG  frame from the video stream
-   -> renderToPreset()                    aspect + margins + background + JPEG quality
-   -> vault.createBinary(raw)             untouched capture under _raw/
-   -> vault.createBinary(final)           what the note references
+   -> renderToPreset(blob, preset, fmt)   resize/margins + encode to the chosen format
+   -> storageProvider.write(raw)          untouched capture under _raw/
+   -> storageProvider.write(final)        what the note references
    -> sharpnessScore()                    variance of Laplacian, warn if low
    -> CaptureSession.add()                thumbnail in the strip
    -> insertShots()                       written to the note on demand
 ```
 
-## Presets at capture time
+## Extension follows contents
 
-A set of photos is only comparable if every frame sits on the same canvas with the
-same margins. Doing that in post-processing never actually happens, so it is done
-during capture.
+`ImageCapture.takePhoto()` returns `image/png`, while the earlier code hardcoded a
+`.jpg` extension. The vault ended up with PNG bytes under a JPEG name, four to five
+megabytes per shot on a 4K camera.
 
-The consequence is that the untouched file must be kept. Changing a preset and
-re-rendering existing photos is the reason the raw folder exists. `Original` skips the
-canvas entirely: the still is stored as delivered, which avoids a needless re-encode
-and keeps the best available detail.
+Two rules now hold:
+
+- the extension of every written file comes from `extForMime(blob.type)`, never from a
+  constant
+- when the chosen image format differs from what the camera delivered, the still is
+  re-encoded through a canvas before writing
+
+`Original` (aspect 0) keeps native dimensions and skips the canvas entirely when the
+incoming blob already matches the target format, which avoids a needless generation
+loss. The raw file deliberately keeps the camera's own format: the original is
+preserved exactly as delivered, even if that means `_raw/` and the processed folder
+contain different extensions for the same shot.
+
+## Virtual cameras
+
+`isVirtualCamera()` matches a list of label patterns: `virtual camera`, `obs`,
+`nvidia broadcast`, `animaze`, `facerig`, `imaging edge`, plus the common phone-as-webcam
+tools. Filtering happens in `listCameras(includeVirtual)`, so the caller decides; the
+diagnostics command always asks for everything because its job is to describe the whole
+environment.
+
+Patterns were chosen so that a real device is not caught: `Insta360 Link 2 Pro` does not
+match, while `Insta360 Virtual Camera` does.
+
+## Camera controls
+
+`readControls()` maps `getCapabilities()` onto an explicit `CameraControls` shape. The
+panel builds itself from that object, so a device that reports no pan and tilt simply
+gets no PTZ group. This is the reason no slider can ever be shown for a control the
+camera does not have.
+
+`applyControls()` always writes through the `advanced` constraint set, which is required
+by Chromium for UVC controls such as `pan`, `tilt`, `zoom`, `focusDistance` and
+`colorTemperature`.
+
+Slider movement is debounced by 60 ms before `applyConstraints` is called. Dragging
+fires dozens of `input` events per second, and each one would otherwise start a
+constraint transaction against the device.
+
+Exposure and ISO are deliberately absent. Diagnostics on two Insta360 Link cameras
+showed `getCapabilities()` reporting brightness, contrast, saturation, sharpness,
+colorTemperature, whiteBalanceMode, zoom, pan, tilt, focusDistance and focusMode, but
+no exposureMode, exposureTime or iso, even though the vendor application sets them.
+A slider that cannot work is worse than no slider.
+
+Switching a mode to Manual pushes the current slider value in the same constraint set.
+Without that, the device keeps whatever automatic control had settled on, and the
+slider position stops describing reality.
+
+## Camera presets
+
+Presets are keyed by device **label**, because `deviceId` changes between sessions,
+after a replug and after a driver update. `buildPresetFromState()` copies only values
+the track actually reports, so a preset saved on a camera without PTZ carries no
+meaningless pan and tilt fields that would fail validation elsewhere.
+
+## Storage providers
+
+`StorageProvider` exposes exactly what the pipeline needs:
+
+```ts
+ensureFolder(path): Promise<string>
+exists(path): boolean
+listBasenames(folderPath): string[]
+write(path, data): Promise<string>
+```
+
+Paths are vault-style and `/`-separated, with no provider-specific handling leaking into
+the capture code. `VaultStorageProvider` is the only implementation today;
+`getStorageProvider()` is the registry where a WebDAV or S3 provider would be added.
+
+`nextIndex()` and `uniquePath()` take a provider rather than an `App`, so the numbering
+logic works unchanged against a remote backend.
 
 ## Insertion
 
 Two modes, both reducing to a single `InsertPlan` (line, character offset, text) that
 is applied with `editor.replaceRange`.
 
-**Cursor.** Insert at the caret. No assumptions about the note structure.
+**Cursor.** Insert at the caret. No assumptions about note structure.
 
 **Anchor.** Tried in order:
 
@@ -40,7 +109,6 @@ is applied with `editor.replaceRange`.
    and case are ignored. It records the heading level, then walks forward until a
    heading of the same or higher level, a horizontal rule, or the end of the document.
 3. If neither is found, the caller falls back to the cursor and shows a notice.
-   Guessing a location silently would be worse.
 
 The newline arithmetic matters more than it looks. The block is written at the start of
 a line, and CodeMirror replaces that line's beginning while keeping the rest:
@@ -87,20 +155,6 @@ language from `localStorage.language` and falls back to `navigator.language`.
 Every user-visible string goes through the plugin's `t()` helper, including commands
 and settings. The diagnostics report body stays in English on purpose: it is a
 technical artifact meant to be pasted into an issue.
-
-## Camera control: what is realistic
-
-Chromium exposes UVC controls through `track.getCapabilities()` and
-`applyConstraints()`: zoom, pan, tilt, focus mode and distance, exposure mode and time,
-ISO, white balance mode and temperature, brightness, contrast, saturation, sharpness.
-`describeCapabilities()` already lists what the connected device reports, and a control
-panel should be generated from that list rather than hardcoded, so it never claims a
-control the device lacks.
-
-Vendor features implemented as proprietary XU controls are not reachable from a browser
-or Electron renderer. WebUSB does not work with UVC class devices. A native `node-usb`
-module could reach them, but that means per-OS binaries plus reverse engineering, which
-is out of scope for a community plugin.
 
 ## Known constraints
 
