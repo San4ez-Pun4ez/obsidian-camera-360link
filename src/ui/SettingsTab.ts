@@ -26,6 +26,7 @@ export class Camera360LinkSettingTab extends PluginSettingTab {
 		this.renderStorage(containerEl);
 		this.renderInsertion(containerEl);
 		this.renderCapture(containerEl);
+		this.renderDiagnostics(containerEl);
 		this.renderProcessing(containerEl);
 	}
 
@@ -297,6 +298,20 @@ export class Camera360LinkSettingTab extends PluginSettingTab {
 		this.plugin.settings.quickTags = [...tags, tag];
 		await this.plugin.saveSettings();
 		this.display();
+	}
+
+	private renderDiagnostics(containerEl: HTMLElement): void {
+		containerEl.createEl("h3", { text: this.t("settings.diagnostics") });
+
+		new Setting(containerEl)
+			.setName(this.t("settings.diagVirtual"))
+			.setDesc(this.t("settings.diagVirtualDesc"))
+			.addToggle((toggle) =>
+				toggle.setValue(this.plugin.settings.diagnosticsIncludeVirtual).onChange(async (value) => {
+					this.plugin.settings.diagnosticsIncludeVirtual = value;
+					await this.plugin.saveSettings();
+				}),
+			);
 	}
 
 	private renderProcessing(containerEl: HTMLElement): void {
