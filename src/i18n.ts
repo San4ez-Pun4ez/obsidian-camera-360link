@@ -39,6 +39,7 @@ const EN: Dict = {
 	"panel.sessionEmpty": "Session is empty",
 	"panel.noTag": "no tag",
 	"panel.remove": "Remove",
+	"panel.deletePhoto": "Remove photo",
 	"panel.grid": "Grid",
 	"panel.gridTooltip": "Show the rule-of-thirds grid and the centre cross",
 	"panel.cameraOn": "Turn camera on",
@@ -81,6 +82,8 @@ const EN: Dict = {
 	"panel.colorTemperature": "Color temperature",
 	"panel.brightness": "Brightness",
 	"panel.contrast": "Contrast",
+	"panel.resetControls": "Reset to defaults",
+	"panel.resetControlsTooltip": "Undo a digital zoom, centre the gimbal and return focus and white balance to automatic",
 
 	"panel.cameraPresets": "Camera presets",
 	"panel.presetSelect": "Preset",
@@ -89,6 +92,11 @@ const EN: Dict = {
 	"panel.presetNamePlaceholder": "new preset name",
 	"panel.presetSave": "Save current",
 	"panel.noPresets": "No presets for this camera yet",
+
+	"modal.deletePhotoTitle": "Delete this photo?",
+	"modal.deletePhotoDesc": "The link is removed from the note, and the file is moved to the trash together with its raw original in the raw subfolder.",
+	"modal.deletePhotoConfirm": "Delete",
+	"modal.cancel": "Cancel",
 
 	"notice.cameraNotConnected": "Camera is not connected",
 	"notice.cameraBusy": "The camera is not responding. Close other apps that may hold it and try again",
@@ -125,6 +133,12 @@ const EN: Dict = {
 	"notice.fillFailed": "Found {count} photo(s) in the folder, but the note was not changed",
 	"notice.frameChanged": "Framing: {name}",
 
+	"notice.photoRemoved": "Removed: {name}",
+	"notice.photoRemovedWithRaw": "Removed: {name}, and its raw original",
+	"notice.photoFileMissing": "The photo file was not found: {path}",
+	"notice.removeFailed": "Could not remove the photo from the note: {path}",
+	"notice.trashFailed": "The note was updated, but the file could not be moved to the trash: {error}",
+
 	"settings.storage": "Storage",
 	"settings.photosFolder": "Captures folder",
 	"settings.photosFolderDesc": "Root folder for photos, created automatically. An empty value means the vault root.",
@@ -139,6 +153,8 @@ const EN: Dict = {
 	"settings.formatJpeg": "JPEG (smaller, default)",
 	"settings.formatWebp": "WebP (smallest)",
 	"settings.formatPng": "PNG (lossless, largest)",
+	"settings.imageQuality": "JPEG / WebP compression quality",
+	"settings.imageQualityDesc": "Applied to every photo and overrides the value stored in the framing preset. 95% is visually lossless on photographs; below 85% the file shrinks quickly and artefacts appear on text and labels. PNG ignores it.",
 
 	"settings.insertion": "Insertion",
 	"settings.insertionMode": "Insertion mode",
@@ -238,6 +254,7 @@ const RU: Dict = {
 	"panel.sessionEmpty": "Сессия пуста",
 	"panel.noTag": "без метки",
 	"panel.remove": "Удалить",
+	"panel.deletePhoto": "Удалить снимок",
 	"panel.grid": "Сетка",
 	"panel.gridTooltip": "Показывать сетку третей и перекрестие в центре",
 	"panel.cameraOn": "Включить камеру",
@@ -280,6 +297,8 @@ const RU: Dict = {
 	"panel.colorTemperature": "Цветовая температура",
 	"panel.brightness": "Яркость",
 	"panel.contrast": "Контраст",
+	"panel.resetControls": "Сбросить к стандарту",
+	"panel.resetControlsTooltip": "Убрать цифровой зум, поставить подвес в центр, вернуть фокус и баланс белого в авто",
 
 	"panel.cameraPresets": "Пресеты камеры",
 	"panel.presetSelect": "Пресет",
@@ -288,6 +307,11 @@ const RU: Dict = {
 	"panel.presetNamePlaceholder": "название нового пресета",
 	"panel.presetSave": "Сохранить текущие",
 	"panel.noPresets": "Для этой камеры пресетов пока нет",
+
+	"modal.deletePhotoTitle": "Удалить этот снимок?",
+	"modal.deletePhotoDesc": "Ссылка исчезнет из заметки, а файл уедет в корзину вместе с исходником из папки оригиналов.",
+	"modal.deletePhotoConfirm": "Удалить",
+	"modal.cancel": "Отмена",
 
 	"notice.cameraNotConnected": "Камера не подключена",
 	"notice.cameraBusy": "Камера не отвечает. Закрой приложения, которые могут её держать, и попробуй снова",
@@ -324,6 +348,12 @@ const RU: Dict = {
 	"notice.fillFailed": "В папке найдено снимков: {count}, но заметка не изменилась",
 	"notice.frameChanged": "Кадр: {name}",
 
+	"notice.photoRemoved": "Удалено: {name}",
+	"notice.photoRemovedWithRaw": "Удалено: {name} вместе с оригиналом",
+	"notice.photoFileMissing": "Файл снимка не найден: {path}",
+	"notice.removeFailed": "Не удалось убрать снимок из заметки: {path}",
+	"notice.trashFailed": "Заметка обновлена, но файл не удалось переместить в корзину: {error}",
+
 	"settings.storage": "Хранение",
 	"settings.photosFolder": "Корневая папка для фото",
 	"settings.photosFolderDesc": "Создаётся автоматически. Пустое значение — корень волта.",
@@ -338,6 +368,8 @@ const RU: Dict = {
 	"settings.formatJpeg": "JPEG (меньше, по умолчанию)",
 	"settings.formatWebp": "WebP (самый компактный)",
 	"settings.formatPng": "PNG (без сжатия, самый большой)",
+	"settings.imageQuality": "Качество сжатия JPEG / WebP",
+	"settings.imageQualityDesc": "Применяется к каждому снимку и перекрывает значение из пресета кадрирования. 95% на фото выглядит как без потерь; ниже 85% вес падает быстро, но на тексте и надписях появляются артефакты. PNG эту настройку игнорирует.",
 
 	"settings.insertion": "Вставка в заметку",
 	"settings.insertionMode": "Режим вставки",
@@ -434,8 +466,8 @@ export function translate(lang: Lang, key: string, vars?: Record<string, string 
 	let text = dict[key] ?? EN[key] ?? key;
 	if (vars) {
 		for (const name of Object.keys(vars)) {
-			text = text.split("{" + name + "}").join(String(vars[name]));
-		}
+			text = text.split("{" + name + "}").replace;
+				}
 	}
 	return text;
 }
