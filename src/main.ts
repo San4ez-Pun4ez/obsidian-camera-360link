@@ -1,9 +1,10 @@
-import { Notice, Plugin, WorkspaceLeaf } from "obsidian";
+import { Notice, Plugin, TFile, WorkspaceLeaf } from "obsidian";
 import { CameraView, VIEW_TYPE_CAMERA } from "./ui/CameraView";
 import { Camera360LinkSettingTab } from "./ui/SettingsTab";
 import { CollectionCameraSettings, DEFAULT_SETTINGS, migrateSettings } from "./settings";
 import { Lang, resolveLang, translate } from "./i18n";
 import { runDiagnostics } from "./diagnostics";
+import { matchesFolderList, normalizeFolderList } from "./folder-match";
 
 /** markdown block that renders the two inline buttons inside a note or template */
 export const ACTIONS_BLOCK = "camera-actions";
@@ -11,14 +12,17 @@ export const ACTIONS_BLOCK = "camera-actions";
 export default class Camera360LinkPlugin extends Plugin {
 	settings: CollectionCameraSettings = { ...DEFAULT_SETTINGS };
 	lang: Lang = "en";
+	/** last note the user worked in, kept so panel buttons can insert into it */
+	lastMarkdownFile: TFile | null = null;
 
 	async onload(): Promise<void> {
 		/*
-		 * Order matters. The ribbon icon and the view are registered before settings
-		 * are touched at all: a failing loadData used to abort the rest of onload,
-		 * which left the plugin with no ribbon icon until a command happened to
-		 * re-run it. A defaults fallback is enough to keep the icon alive.
+		 * The ribbon icon is registered before anything that can fail. A failing
+		 * loadData used to abort the rest of onload, which left the plugin with no
+		 * icon on the left ribbon until a command happened to re-run it.
 		 */
+		this.addRibbonIcon("camera", "Camera 360Link", () => void this.activateView());
+
 		try {
 			await this.loadSettings();
 		} catch (e) {
@@ -26,9 +30,9 @@ export default class Camera360LinkPlugin extends Plugin {
 			this.settings = { ...DEFAULT_SETTINGS };
 		}
 		this.lang = resolveLang(this.settings.language);
+		this.lastMarkdownFile = this.app.workspace.getActiveFile();
 
 		this.registerView(VIEW_TYPE_CAMERA, (leaf: WorkspaceLeaf) => new CameraView(leaf, this));
-		this.addRibbonIcon("camera", "Camera 360Link", () => void this.activateView());
 
 		this.addCommand({
 			id: "open-capture-panel",
@@ -49,6 +53,12 @@ export default class Camera360LinkPlugin extends Plugin {
 		});
 
 		this.addCommand({
+			id: "toggle-camera",
+			name: this.t("cmd.toggleCamera"),
+			callback: () => void this.toggleCameraNow(),
+		});
+
+		this.addCommand({
 			id: "diagnostics",
 			name: this.t("cmd.diagnostics"),
 			callback: async () => {
@@ -61,7 +71,46 @@ export default class Camera360LinkPlugin extends Plugin {
 			this.renderActionsBlock(el);
 		});
 
+		// track the last note, and apply the folder based autostart rules
+		this.registerEvent(
+			this.app.workspace.on("file-open", (file) => {
+				void this.onActiveFileChanged(file);
+			}),
+		);
+		this.registerEvent(
+			this.app.workspace.on("active-leaf-change", () => {
+				void this.onActiveFileChanged(this.app.workspace.getActiveFile());
+			}),
+		);
+
 		this.addSettingTab(new Camera360LinkSettingTab(this.app, this));
+	}
+
+	/**
+	 * Remembers the last note and applies the folder rules:
+	 *  - a note inside the configured folders opens the panel and starts the stream
+	 *  - a note outside them stops the stream, so the camera does not heat up
+	 */
+	private async onActiveFileChanged(file: TFile | null): Promise<void> {
+		if (file && file.extension === "md") this.lastMarkdownFile = file;
+		if (!file) return;
+
+		const folders = normalizeFolderList(this.settings.autoStartFolders);
+		if (!folders.length) return;
+
+		const inside = matchesFolderList(file.path, this.settings.autoStartFolders);
+
+		if (this.settings.autoStartOnFolder && inside) {
+			const view = await this.ensureView();
+			if (view) {
+				await view.ensureRunning();
+			}
+			return;
+		}
+
+		if (this.settings.autoStopOnLeave && !inside) {
+			this.getView()?.stopCamera();
+		}
 	}
 
 	/**
@@ -99,8 +148,7 @@ export default class Camera360LinkPlugin extends Plugin {
 
 	/**
 	 * One keystroke has to be enough: if the panel is closed, open it, wait until
-	 * the camera is actually ready, then shoot. Silently doing nothing (the old
-	 * behaviour) looked like a broken command.
+	 * the camera is actually ready, then shoot.
 	 */
 	async shootNow(): Promise<void> {
 		const view = await this.ensureView();
@@ -109,8 +157,9 @@ export default class Camera360LinkPlugin extends Plugin {
 			return;
 		}
 
+		await view.ensureRunning();
 		const ready = await view.waitForReady();
-		if (!ready) {
+		if (!ready || !view.running) {
 			new Notice(this.t("notice.cameraBusy"));
 			return;
 		}
@@ -126,8 +175,9 @@ export default class Camera360LinkPlugin extends Plugin {
 			return;
 		}
 
+		await view.ensureRunning();
 		const ready = await view.waitForReady();
-		if (!ready) {
+		if (!ready || !view.running) {
 			new Notice(this.t("notice.cameraBusy"));
 			return;
 		}
@@ -142,6 +192,16 @@ export default class Camera360LinkPlugin extends Plugin {
 			return;
 		}
 		await view.insertAll();
+	}
+
+	private async toggleCameraNow(): Promise<void> {
+		const view = await this.ensureView();
+		if (!view) {
+			new Notice(this.t("notice.panelNotReady"));
+			return;
+		}
+		if (view.running) view.stopCamera();
+		else await view.startCamera();
 	}
 
 	/** returns the panel, creating it when needed */
@@ -166,8 +226,6 @@ export default class Camera360LinkPlugin extends Plugin {
 	}
 
 	async loadSettings(): Promise<void> {
-		// migrateSettings repairs stored values that an older version wrote in a
-		// form the current code cannot honour, which Object.assign alone never did
 		this.settings = migrateSettings(await this.loadData());
 	}
 
