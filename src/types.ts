@@ -1,3 +1,6 @@
+/** image formats the plugin can write; the extension always follows the contents */
+export type ImageFormat = "jpeg" | "webp" | "png";
+
 export interface Shot {
 	/** stable id for the session strip */
 	id: string;
@@ -21,4 +24,25 @@ export interface Shot {
 export interface CameraDevice {
 	deviceId: string;
 	label: string;
+	/** true for OBS, NVIDIA Broadcast, Animaze, FaceRig and vendor virtual devices */
+	virtual?: boolean;
+}
+
+/**
+ * A named snapshot of the adjustable camera state, bound to a device label
+ * because deviceId changes between sessions.
+ */
+export interface CameraPreset {
+	id: string;
+	name: string;
+	deviceLabel: string;
+	pan?: number;
+	tilt?: number;
+	zoom?: number;
+	focusMode?: string;
+	focusDistance?: number;
+	whiteBalanceMode?: string;
+	colorTemperature?: number;
+	brightness?: number;
+	contrast?: number;
 }
