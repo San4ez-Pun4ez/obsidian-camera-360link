@@ -1,27 +1,29 @@
-import { App, TFile } from "obsidian";
 import { Preset, DEFAULT_PRESETS } from "./pipeline/preset";
-import { sanitizePathSegment } from "./naming";
+import type { LanguageSetting } from "./i18n";
 
 export type EmbedStyle = "wikilink" | "markdown";
+
+/** cursor: insert wherever the caret is; anchor: tag first, then heading */
+export type InsertionMode = "cursor" | "anchor";
 
 export interface CollectionCameraSettings {
 	/** root folder in the vault; an empty string means the vault root */
 	photosFolder: string;
 	/** untouched captures inside photosFolder, kept for re-rendering */
 	rawSubfolder: string;
-	/** group processed shots into per-platform subfolders */
-	groupByPlatform: boolean;
-	/** frontmatter property holding the platform name */
-	platformField: string;
-	/** fallback subfolder when the platform cannot be resolved */
-	fallbackPlatformFolder: string;
-	/** {title} {platform} {date} {time} */
+	/** mirror the note's parent folder inside the captures folder */
+	groupByParentFolder: boolean;
+	/** {note} {date} {time} {index} {tag} */
 	filenameTemplate: string;
-	/** heading the gallery is inserted under; matched with emoji stripped */
-	photoHeading: string;
+	insertionMode: InsertionMode;
+	/** marker such as <!-- camera-captures -->, inserted after it */
+	anchorTag: string;
+	/** section the photos are appended to when the tag is absent */
+	anchorHeading: string;
 	/** pixel width for embeds, 0 disables sizing */
 	embedWidth: number;
 	embedStyle: EmbedStyle;
+	language: LanguageSetting;
 	/** resolution requested from the camera (ideal, the driver may return less) */
 	requestWidth: number;
 	requestHeight: number;
@@ -30,8 +32,8 @@ export interface CollectionCameraSettings {
 	/** active framing preset id */
 	presetId: string;
 	presets: Preset[];
-	/** sides offered as chips, in shooting order */
-	sides: string[];
+	/** user defined quick tags, empty by default */
+	quickTags: string[];
 	/** warn when the sharpness score is below this value */
 	sharpnessThreshold: number;
 	/** optional local processing server, empty means fully offline */
@@ -39,41 +41,22 @@ export interface CollectionCameraSettings {
 }
 
 export const DEFAULT_SETTINGS: CollectionCameraSettings = {
-	photosFolder: "Фото коллекции",
+	photosFolder: "Camera Captures",
 	rawSubfolder: "_raw",
-	groupByPlatform: true,
-	platformField: "платформа",
-	fallbackPlatformFolder: "_без платформы",
-	filenameTemplate: "{title} ({date} {time})",
-	photoHeading: "Фотография моей копии",
+	groupByParentFolder: true,
+	filenameTemplate: "{note} ({date} {time}) #{index}",
+	insertionMode: "cursor",
+	anchorTag: "<!-- camera-captures -->",
+	anchorHeading: "## Camera Captures",
 	embedWidth: 400,
 	embedStyle: "wikilink",
+	language: "auto",
 	requestWidth: 3840,
 	requestHeight: 2160,
 	preferredDeviceLabel: "",
-	presetId: "box-flat",
+	presetId: "original",
 	presets: DEFAULT_PRESETS,
-	sides: ["коробка спереди", "коробка сзади", "корешок", "носитель", "вкладыш", "мануал"],
+	quickTags: [],
 	sharpnessThreshold: 12,
 	serverUrl: "",
 };
-
-/**
- * Platform name for the current note, in this order:
- *   1. the frontmatter field (your notes already carry `платформа: Nintendo 64`)
- *   2. the note's parent folder, which your vault already groups by platform
- *   3. a fallback folder
- */
-export function resolvePlatform(app: App, file: TFile | null, settings: CollectionCameraSettings): string {
-	if (!file) return sanitizePathSegment(settings.fallbackPlatformFolder);
-
-	const cache = app.metadataCache.getFileCache(file);
-	const raw = cache?.frontmatter?.[settings.platformField];
-	if (typeof raw === "string" && raw.trim()) return sanitizePathSegment(raw);
-
-	const parent = file.parent;
-	if (parent && parent.name && parent.path !== "/" && parent.path !== settings.photosFolder) {
-		return sanitizePathSegment(parent.name);
-	}
-	return sanitizePathSegment(settings.fallbackPlatformFolder);
-}
