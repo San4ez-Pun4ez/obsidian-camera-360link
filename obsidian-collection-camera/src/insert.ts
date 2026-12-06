@@ -69,9 +69,16 @@ export function buildGalleryBlock(shots: Shot[], settings: CollectionCameraSetti
 }
 
 /**
- * Where to write the block and what exactly to write, so that the result has
- * exactly one blank line of separation on both sides. Separated from the editor
- * call to keep the arithmetic testable.
+ * Where to write the block and what exactly to write, so the result has exactly
+ * one blank line of separation on both sides. Kept separate from the editor call
+ * so the arithmetic stays testable.
+ *
+ * Two facts drive the newline count. The block is inserted at the start of a line,
+ * and CodeMirror replaces that line's beginning, keeping whatever followed it:
+ *  - a blank line already follows: one trailing newline turns it into the
+ *    separator after the block, so the block does not swallow it
+ *  - a non-blank line follows (`* * *` directly after the last photo): two
+ *    trailing newlines are needed, otherwise the block would sit flush against it
  */
 export function planInsertion(
 	lines: string[],
@@ -79,16 +86,15 @@ export function planInsertion(
 	block: string,
 ): { line: number; ch: number; text: string } {
 	let insertIdx = section.end;
-	while (insertIdx > section.start + 1 && lines[insertIdx - 1].trim() === "") insertIdx--;
+	// step back over trailing blank lines: the block goes after the last content
+	while (insertIdx > section.start + 1 && lines[insertIdx - 1].trim() === "") insertIdx -= 1;
 
 	const needBlankBefore = insertIdx > 0 && lines[insertIdx - 1].trim() !== "";
 	const prefix = needBlankBefore ? "\n" : "";
 
 	if (insertIdx < lines.length) {
 		const followingBlank = lines[insertIdx].trim() === "";
-		// when a blank line already follows, the block ends without a trailing
-		// newline and merges with it instead of adding a second blank line
-		return { line: insertIdx, ch: 0, text: prefix + block + (followingBlank ? "" : "\n") };
+		return { line: insertIdx, ch: 0, text: prefix + block + (followingBlank ? "\n" : "\n\n") };
 	}
 
 	const lastLine = Math.max(0, lines.length - 1);
