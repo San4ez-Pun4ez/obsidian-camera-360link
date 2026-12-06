@@ -741,12 +741,15 @@ export class CameraView extends ItemView {
 			const shouldInsert = options.insertImmediately ?? this.plugin.settings.autoInsert;
 			let inserted = false;
 			if (shouldInsert) {
+				// the manifest version is public API; `app.plugins` is not, so the
+				// version is passed down instead of being looked up in the registry
 				inserted = await insertIntoGallery(
 					this.app,
 					shot,
 					this.plugin.settings,
 					this.plugin.lang,
 					activeFile,
+					this.plugin.manifest.version,
 				);
 				URL.revokeObjectURL(shot.url);
 			} else {
