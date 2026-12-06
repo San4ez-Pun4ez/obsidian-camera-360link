@@ -1,6 +1,14 @@
 # Roadmap
 
-## 0.6.4 — the note file is the only proof (current)
+## 0.7.0 — framing and recovery (current)
+
+- [x] Framing presets **crop** the capture instead of fitting it into a padded canvas
+- [x] The canvas takes the size of the cropped region: `4:3` on a 3840×2160 capture saves 2880×2160, with no bars
+- [x] Framing preset selector in the capture panel, under the preview, with a live frame overlay
+- [x] `Fill gallery from folder files` command: re-attaches photos already on disk, in `№N` order
+- [x] The insertion debug note is a setting, off by default
+
+## 0.6.4 — the note file is the only proof
 
 - [x] Insertion verified by reading the note **file**, never the editor buffer
 - [x] An editor change is given 1.2 s to reach the file, then the file is written directly
@@ -51,7 +59,7 @@
 
 - [x] Incremental diagnostics report with a `started:` stamp and a last-step marker
 
-## 0.7.0 — capture ergonomics
+## 0.7.1 — capture ergonomics
 
 - [ ] Live histogram and clipping warning in the preview
 - [ ] Optional overlay: custom aspect frame, safe-area markers
@@ -59,6 +67,7 @@
 - [ ] Reprocess existing raws with the current framing preset
 - [ ] Contact sheet for one note
 - [ ] Remember the last used framing preset per folder
+- [ ] Framing preset editor in the interface instead of defaults in code
 
 ## 0.8.0 — remote storage
 
@@ -79,5 +88,4 @@
 ## 1.0.0 — community release
 
 - [ ] Strict TypeScript across the codebase
-- [ ] Framing preset editor in the interface instead of defaults in code
 - [ ] Submission to the Obsidian community plugin list
