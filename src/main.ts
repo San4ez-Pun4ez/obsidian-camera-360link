@@ -6,15 +6,23 @@ import { Lang, resolveLang, translate } from "./i18n";
 import { runDiagnostics } from "./diagnostics";
 
 export default class Camera360LinkPlugin extends Plugin {
-	settings: CollectionCameraSettings;
+	settings: CollectionCameraSettings = { ...DEFAULT_SETTINGS };
 	lang: Lang = "en";
 
 	async onload(): Promise<void> {
-		await this.loadSettings();
+		// settings are loaded first because the ribbon tooltip uses the language,
+		// but a failure here must not stop the ribbon from being registered
+		try {
+			await this.loadSettings();
+		} catch (e) {
+			console.error("[camera-360link] could not load settings, using defaults", e);
+			this.settings = { ...DEFAULT_SETTINGS };
+		}
 		this.lang = resolveLang(this.settings.language);
 
+		// the ribbon icon and the view are registered before any command, so the
+		// icon is present on the left ribbon immediately at startup
 		this.registerView(VIEW_TYPE_CAMERA, (leaf: WorkspaceLeaf) => new CameraView(leaf, this));
-
 		this.addRibbonIcon("camera", this.t("plugin.name"), () => void this.activateView());
 
 		this.addCommand({
