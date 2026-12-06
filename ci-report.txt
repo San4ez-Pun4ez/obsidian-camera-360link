@@ -1,6 +1,6 @@
 === obsidian-camera-360link CI report ===
-commit: 7ecd20880680f84e8641faf261e9f755c30f954d
-date:   2026-12-06T17:53:39Z
+commit: 513e219d5f1b0fbcd39f7e28896d6054d1e80d34
+date:   2026-12-06T18:04:04Z
 node:   v20.20.2
 npm:    10.8.2
 
@@ -9,8 +9,6 @@ npm:    10.8.2
 > obsidian-camera-360link@0.3.3 typecheck
 > tsc -noEmit -skipLibCheck
 
-src/capture/stream.ts(61,3): error TS2345: Argument of type '(error: any) => { status: string; error: string; }' is not assignable to parameter of type '(reason: any) => PromiseLike<never>'.
-  Property 'then' is missing in type '{ status: string; error: string; }' but required in type 'PromiseLike<never>'.
 src/ui/CameraView.ts(446,55): error TS2339: Property 'deletePreset' does not exist on type 'CameraView'.
 TYPECHECK_EXIT=2
 
@@ -22,131 +20,131 @@ TYPECHECK_EXIT=2
 
   dist-test/insert-plan.test.cjs  9.8kb
 
-⚡ Done in 2ms
+⚡ Done in 3ms
 
   dist-test/settings-migration.test.cjs  5.7kb
 
-⚡ Done in 2ms
+⚡ Done in 3ms
 TAP version 13
 # Subtest: heading comparison ignores emoji, case and punctuation
 ok 1 - heading comparison ignores emoji, case and punctuation
   ---
-  duration_ms: 2.278177
+  duration_ms: 3.205302
   ...
 # Subtest: section with existing photos and a rule right after them
 ok 2 - section with existing photos and a rule right after them
   ---
-  duration_ms: 1.056043
+  duration_ms: 0.572813
   ...
 # Subtest: section without a blank line before the rule
 ok 3 - section without a blank line before the rule
   ---
-  duration_ms: 0.384126
+  duration_ms: 0.344529
   ...
 # Subtest: empty section
 ok 4 - empty section
   ---
-  duration_ms: 0.102093
+  duration_ms: 0.178479
   ...
 # Subtest: section bounded by the next heading
 ok 5 - section bounded by the next heading
   ---
-  duration_ms: 0.087281
+  duration_ms: 0.189646
   ...
 # Subtest: section at the end of the file
 ok 6 - section at the end of the file
   ---
-  duration_ms: 0.083986
+  duration_ms: 0.154893
   ...
 # Subtest: subsection inside the section does not cut it short
 ok 7 - subsection inside the section does not cut it short
   ---
-  duration_ms: 0.094312
+  duration_ms: 0.1861
   ...
 # Subtest: frontmatter does not end a section that starts after it
 ok 8 - frontmatter does not end a section that starts after it
   ---
-  duration_ms: 0.475984
+  duration_ms: 0.156697
   ...
 # Subtest: anchor tag is found by substring
 ok 9 - anchor tag is found by substring
   ---
-  duration_ms: 1.442053
+  duration_ms: 1.145947
   ...
 # Subtest: anchor with a blank line after it
 ok 10 - anchor with a blank line after it
   ---
-  duration_ms: 0.253941
+  duration_ms: 0.36524
   ...
 # Subtest: anchor followed immediately by text
 ok 11 - anchor followed immediately by text
   ---
-  duration_ms: 0.13336
+  duration_ms: 0.224208
   ...
 # Subtest: anchor at the end of the file
 ok 12 - anchor at the end of the file
   ---
-  duration_ms: 0.089304
+  duration_ms: 0.173071
   ...
 # Subtest: paths already in the note are filtered out
 ok 13 - paths already in the note are filtered out
   ---
-  duration_ms: 0.07326
+  duration_ms: 0.189035
   ...
 # Subtest: embed styles
 ok 14 - embed styles
   ---
-  duration_ms: 0.127711
+  duration_ms: 0.246542
   ...
 # Subtest: a stored template with a hash is repaired to the numero sign
 ok 15 - a stored template with a hash is repaired to the numero sign
   ---
-  duration_ms: 1.163405
+  duration_ms: 1.322183
   ...
 # Subtest: a stored template already using the numero sign is untouched
 ok 16 - a stored template already using the numero sign is untouched
   ---
-  duration_ms: 0.243405
+  duration_ms: 0.229576
   ...
 # Subtest: the sanitizer artifact -{index} is repaired as well
 ok 17 - the sanitizer artifact -{index} is repaired as well
   ---
-  duration_ms: 0.202133
+  duration_ms: 0.158509
   ...
 # Subtest: an empty or missing template falls back to the default
 ok 18 - an empty or missing template falls back to the default
   ---
-  duration_ms: 0.165408
+  duration_ms: 0.134423
   ...
 # Subtest: repair is idempotent
 ok 19 - repair is idempotent
   ---
-  duration_ms: 0.181032
+  duration_ms: 0.141574
   ...
 # Subtest: a custom template without an index is preserved
 ok 20 - a custom template without an index is preserved
   ---
-  duration_ms: 0.157827
+  duration_ms: 0.110496
   ...
 # Subtest: migrateSettings repairs the stored template instead of keeping it
 ok 21 - migrateSettings repairs the stored template instead of keeping it
   ---
-  duration_ms: 0.251878
+  duration_ms: 0.292161
   ...
 # Subtest: migrateSettings supplies defaults for missing fields
 ok 22 - migrateSettings supplies defaults for missing fields
   ---
-  duration_ms: 0.494582
+  duration_ms: 0.587125
   ...
 # Subtest: migrateSettings survives malformed stored arrays
 ok 23 - migrateSettings survives malformed stored arrays
   ---
-  duration_ms: 0.166009
+  duration_ms: 0.328675
   ...
 # Subtest: migrateSettings tolerates junk input
 ok 24 - migrateSettings tolerates junk input
   ---
-  duration_ms: 0.158177
+  duration_ms: 0.246111
   ...
 1..24
 # tests 24
@@ -156,7 +154,7 @@ ok 24 - migrateSettings tolerates junk input
 # cancelled 0
 # skipped 0
 # todo 0
-# duration_ms 48.5314
+# duration_ms 70.55754
 TEST_EXIT=0
 
 === build ===
@@ -164,12 +162,10 @@ TEST_EXIT=0
 > obsidian-camera-360link@0.3.3 build
 > tsc -noEmit -skipLibCheck && node esbuild.config.mjs production
 
-src/capture/stream.ts(61,3): error TS2345: Argument of type '(error: any) => { status: string; error: string; }' is not assignable to parameter of type '(reason: any) => PromiseLike<never>'.
-  Property 'then' is missing in type '{ status: string; error: string; }' but required in type 'PromiseLike<never>'.
 src/ui/CameraView.ts(446,55): error TS2339: Property 'deletePreset' does not exist on type 'CameraView'.
 BUILD_EXIT=2
 
 === artifacts ===
 ls: cannot access 'main.js': No such file or directory
--rw-r--r-- 1 runner runner  370 Dec  6 17:53 manifest.json
--rw-r--r-- 1 runner runner 3894 Dec  6 17:53 styles.css
+-rw-r--r-- 1 runner runner  370 Dec  6 18:03 manifest.json
+-rw-r--r-- 1 runner runner 3894 Dec  6 18:03 styles.css
