@@ -1,4 +1,4 @@
-import { Preset } from "./preset";
+import type { Preset } from "./preset";
 
 export interface RenderResult {
 	blob: Blob;
