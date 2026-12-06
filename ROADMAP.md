@@ -1,38 +1,28 @@
 # Roadmap
 
-## 0.3.5 — observability release (current)
+## 0.4.0 — interface release (current)
 
-- [x] Diagnostics report written incrementally: header first, then each camera block
-- [x] `started:` stamp at the top so a fresh run is distinguishable from a stale file
-- [x] In-progress marker recording the last step reached, so a hang is visible
-- [x] `Interrupted` section written if the run throws
-- [x] Marker format covered by unit tests
+- [x] Panel layout: preview pinned at the top, lower region scrolls on its own
+- [x] Preview capped so it cannot push the controls off a short window
+- [x] Ribbon icon registered before any command, so it is present at startup
+- [x] A failing settings load no longer prevents the ribbon and commands from registering
+- [x] Diagnostics: virtual cameras skipped by default, toggle in settings (~30 s saved)
+- [x] `renderControls` and `renderPresets` extracted into `ui/controls-panel.ts` and `ui/presets-panel.ts`
 
-## 0.3.4 — build fixes
+## 0.5.0 — inline blocks and gallery (next)
 
-- [x] Fixed the promise union typing in the timeout race
-- [x] Restored the lost `deletePreset` method
+- [ ] **Embeddable block with two buttons** inside a note or template:
+  - `📷 Быстрый снимок` / `📷 Quick Capture` — takes a photo immediately, without opening the side panel
+  - `🎛️ Настройка камеры` / `🎛️ Camera Setup` — opens the side panel for manual adjustment
+  - implemented as a code block (`camera-actions`) rendered by a `registerMarkdownCodeBlockProcessor`, so it works in templates
+- [ ] Setting **"insert the photo into the note immediately"** / «сразу вставлять снимок в заметку»
+  - when enabled, a capture writes the embed straight into the configured heading instead of the session strip
+- [ ] Configurable gallery heading, default `## Галерея` / `## Gallery`
+- [ ] Gallery output as a **two-column grid**: photos inserted in pairs plus plugin CSS so they render side by side
+  - must degrade safely: a single remaining photo occupies one cell, not half the width
 
-## 0.3.3 — resilience release
+## 0.6.0 — capture ergonomics
 
-- [x] Deadline on every camera open: a device held by another app is skipped instead of freezing Obsidian
-- [x] Per-camera progress in the diagnostics notification
-- [x] The capture panel no longer blocks the workspace while connecting
-- [x] Shoot command opens the panel, waits for readiness, then captures
-
-## 0.3.0 — camera control release
-
-- [x] Saved file extension always matches the real MIME type
-- [x] Image format setting: JPEG (default), WebP, PNG
-- [x] Virtual camera filtering with a "show virtual cameras" toggle
-- [x] Camera control panel generated from `getCapabilities()`
-- [x] Camera presets bound to the device label
-- [x] `StorageProvider` interface with `VaultStorageProvider`
-- [x] Localization for every control, notice and setting
-
-## 0.4.0 — capture ergonomics
-
-- [ ] Split `CameraView` into modules: controls, presets, capture flow
 - [ ] Live histogram and clipping warning in the preview
 - [ ] Optional overlay: rule of thirds, centre cross, custom aspect frame
 - [ ] Auto crop to subject bounds
@@ -40,7 +30,7 @@
 - [ ] Contact sheet for one note
 - [ ] Start-at-launch option so the panel is always ready
 
-## 0.5.0 — remote storage
+## 0.7.0 — remote storage
 
 - [ ] WebDAV provider (Yandex Disk, Mail.ru, NAS) implementing the same interface
 - [ ] S3-compatible provider
@@ -48,7 +38,7 @@
 - [ ] Background upload queue for raw originals
 - [ ] Offline queue with retry, so a dropped connection never loses a capture
 
-## 0.6.0 — optional local processing server
+## 0.8.0 — optional local processing server
 
 - [ ] FastAPI service reachable over localhost
 - [ ] Background removal for a uniform canvas
