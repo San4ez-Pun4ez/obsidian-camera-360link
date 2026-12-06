@@ -1,26 +1,56 @@
 import { App, PluginSettingTab, Setting } from "obsidian";
-import type CollectionCameraPlugin from "../main";
+import type Camera360LinkPlugin from "../main";
 import { DEFAULT_SETTINGS } from "../settings";
 import { getPreset } from "../pipeline/preset";
+import { LanguageSetting } from "../i18n";
 
-export class CollectionCameraSettingTab extends PluginSettingTab {
-	plugin: CollectionCameraPlugin;
+export class Camera360LinkSettingTab extends PluginSettingTab {
+	plugin: Camera360LinkPlugin;
 
-	constructor(app: App, plugin: CollectionCameraPlugin) {
+	constructor(app: App, plugin: Camera360LinkPlugin) {
 		super(app, plugin);
 		this.plugin = plugin;
+	}
+
+	private t(key: string, vars?: Record<string, string | number>): string {
+		return this.plugin.t(key, vars);
 	}
 
 	display(): void {
 		const { containerEl } = this;
 		containerEl.empty();
-		containerEl.createEl("h2", { text: "Collection Camera" });
+		containerEl.createEl("h2", { text: this.t("plugin.name") });
 
-		containerEl.createEl("h3", { text: "Хранение" });
+		this.renderLanguage(containerEl);
+		this.renderStorage(containerEl);
+		this.renderInsertion(containerEl);
+		this.renderCapture(containerEl);
+		this.renderProcessing(containerEl);
+	}
+
+	private renderLanguage(containerEl: HTMLElement): void {
+		new Setting(containerEl)
+			.setName(this.t("settings.language"))
+			.setDesc(this.t("settings.languageDesc"))
+			.addDropdown((dropdown) => {
+				dropdown.addOption("auto", this.t("settings.languageAuto"));
+				dropdown.addOption("en", "English");
+				dropdown.addOption("ru", "Русский");
+				dropdown.setValue(this.plugin.settings.language).onChange(async (value) => {
+					this.plugin.settings.language = value as LanguageSetting;
+					await this.plugin.saveSettings();
+					// the interface language changed, rebuild the tab
+					this.display();
+				});
+			});
+	}
+
+	private renderStorage(containerEl: HTMLElement): void {
+		containerEl.createEl("h3", { text: this.t("settings.storage") });
 
 		new Setting(containerEl)
-			.setName("Корневая папка для фото")
-			.setDesc("Создаётся автоматически. Пустое значение — корень волта.")
+			.setName(this.t("settings.photosFolder"))
+			.setDesc(this.t("settings.photosFolderDesc"))
 			.addText((text) =>
 				text
 					.setPlaceholder(DEFAULT_SETTINGS.photosFolder)
@@ -32,8 +62,8 @@ export class CollectionCameraSettingTab extends PluginSettingTab {
 			);
 
 		new Setting(containerEl)
-			.setName("Подпапка с оригиналами")
-			.setDesc("Необработанные снимки. Нужны, чтобы позже пересобрать всю коллекцию другим пресетом.")
+			.setName(this.t("settings.rawSubfolder"))
+			.setDesc(this.t("settings.rawSubfolderDesc"))
 			.addText((text) =>
 				text.setValue(this.plugin.settings.rawSubfolder).onChange(async (value) => {
 					this.plugin.settings.rawSubfolder = value.trim() || DEFAULT_SETTINGS.rawSubfolder;
@@ -42,59 +72,76 @@ export class CollectionCameraSettingTab extends PluginSettingTab {
 			);
 
 		new Setting(containerEl)
-			.setName("Раскладывать по платформам")
-			.setDesc("Создавать подпапку на каждую платформу внутри корневой папки.")
+			.setName(this.t("settings.groupByParentFolder"))
+			.setDesc(this.t("settings.groupByParentFolderDesc"))
 			.addToggle((toggle) =>
-				toggle.setValue(this.plugin.settings.groupByPlatform).onChange(async (value) => {
-					this.plugin.settings.groupByPlatform = value;
+				toggle.setValue(this.plugin.settings.groupByParentFolder).onChange(async (value) => {
+					this.plugin.settings.groupByParentFolder = value;
 					await this.plugin.saveSettings();
 				}),
 			);
 
 		new Setting(containerEl)
-			.setName("Поле платформы")
-			.setDesc("Свойство frontmatter с названием платформы. Если его нет — берётся папка заметки.")
+			.setName(this.t("settings.filenameTemplate"))
+			.setDesc(this.t("settings.filenameTemplateDesc"))
 			.addText((text) =>
-				text.setValue(this.plugin.settings.platformField).onChange(async (value) => {
-					this.plugin.settings.platformField = value.trim() || "платформа";
+				text.setValue(this.plugin.settings.filenameTemplate).onChange(async (value) => {
+					this.plugin.settings.filenameTemplate = value.trim() || DEFAULT_SETTINGS.filenameTemplate;
 					await this.plugin.saveSettings();
 				}),
 			);
+	}
+
+	private renderInsertion(containerEl: HTMLElement): void {
+		containerEl.createEl("h3", { text: this.t("settings.insertion") });
 
 		new Setting(containerEl)
-			.setName("Шаблон имени файла")
-			.setDesc("Доступно: {title} {platform} {date} {time}. Сторона добавляется в конец автоматически.")
-			.addText((text) =>
-				text
-					.setPlaceholder("{title} ({date} {time})")
-					.setValue(this.plugin.settings.filenameTemplate)
-					.onChange(async (value) => {
-						this.plugin.settings.filenameTemplate = value.trim() || DEFAULT_SETTINGS.filenameTemplate;
-						await this.plugin.saveSettings();
-					}),
-			);
-
-		containerEl.createEl("h3", { text: "Вставка в карточку" });
-
-		new Setting(containerEl)
-			.setName("Заголовок раздела с фото")
-			.setDesc("Снимки вставляются в конец этого раздела. Эмодзи и регистр не важны. Пустое значение — вставка в курсор.")
-			.addText((text) =>
-				text
-					.setPlaceholder(DEFAULT_SETTINGS.photoHeading)
-					.setValue(this.plugin.settings.photoHeading)
-					.onChange(async (value) => {
-						this.plugin.settings.photoHeading = value.trim();
-						await this.plugin.saveSettings();
-					}),
-			);
-
-		new Setting(containerEl)
-			.setName("Формат ссылки")
-			.setDesc("Wikilink понимает Obsidian и позволяет задавать размер. Markdown-ссылка переносима в другие редакторы.")
+			.setName(this.t("settings.insertionMode"))
+			.setDesc(this.t("settings.insertionModeDesc"))
 			.addDropdown((dropdown) => {
-				dropdown.addOption("wikilink", "![[файл|ширина]]");
-				dropdown.addOption("markdown", "![имя](путь)");
+				dropdown.addOption("cursor", this.t("settings.modeCursor"));
+				dropdown.addOption("anchor", this.t("settings.modeAnchor"));
+				dropdown.setValue(this.plugin.settings.insertionMode).onChange(async (value) => {
+					this.plugin.settings.insertionMode = value === "anchor" ? "anchor" : "cursor";
+					await this.plugin.saveSettings();
+					this.display();
+				});
+			});
+
+		if (this.plugin.settings.insertionMode === "anchor") {
+			new Setting(containerEl)
+				.setName(this.t("settings.anchorTag"))
+				.setDesc(this.t("settings.anchorTagDesc"))
+				.addText((text) =>
+					text
+						.setPlaceholder("<!-- camera-captures -->")
+						.setValue(this.plugin.settings.anchorTag)
+						.onChange(async (value) => {
+							this.plugin.settings.anchorTag = value.trim();
+							await this.plugin.saveSettings();
+						}),
+				);
+
+			new Setting(containerEl)
+				.setName(this.t("settings.anchorHeading"))
+				.setDesc(this.t("settings.anchorHeadingDesc"))
+				.addText((text) =>
+					text
+						.setPlaceholder("## Camera Captures")
+						.setValue(this.plugin.settings.anchorHeading)
+						.onChange(async (value) => {
+							this.plugin.settings.anchorHeading = value.trim();
+							await this.plugin.saveSettings();
+						}),
+				);
+		}
+
+		new Setting(containerEl)
+			.setName(this.t("settings.embedStyle"))
+			.setDesc(this.t("settings.embedStyleDesc"))
+			.addDropdown((dropdown) => {
+				dropdown.addOption("wikilink", "![[file|width]]");
+				dropdown.addOption("markdown", "![name](path)");
 				dropdown.setValue(this.plugin.settings.embedStyle).onChange(async (value) => {
 					this.plugin.settings.embedStyle = value === "markdown" ? "markdown" : "wikilink";
 					await this.plugin.saveSettings();
@@ -102,8 +149,8 @@ export class CollectionCameraSettingTab extends PluginSettingTab {
 			});
 
 		new Setting(containerEl)
-			.setName("Ширина вставки, px")
-			.setDesc("0 — без указания размера, картинка на всю ширину.")
+			.setName(this.t("settings.embedWidth"))
+			.setDesc(this.t("settings.embedWidthDesc"))
 			.addText((text) =>
 				text.setValue(String(this.plugin.settings.embedWidth)).onChange(async (value) => {
 					const parsed = Number(value);
@@ -111,12 +158,14 @@ export class CollectionCameraSettingTab extends PluginSettingTab {
 					await this.plugin.saveSettings();
 				}),
 			);
+	}
 
-		containerEl.createEl("h3", { text: "Съёмка" });
+	private renderCapture(containerEl: HTMLElement): void {
+		containerEl.createEl("h3", { text: this.t("settings.capture") });
 
 		new Setting(containerEl)
-			.setName("Запрашиваемое разрешение")
-			.setDesc("Ширина и высота через x, например 3840x2160. Драйвер может отдать меньше.")
+			.setName(this.t("settings.resolution"))
+			.setDesc(this.t("settings.resolutionDesc"))
 			.addText((text) =>
 				text
 					.setValue(this.plugin.settings.requestWidth + "x" + this.plugin.settings.requestHeight)
@@ -130,8 +179,8 @@ export class CollectionCameraSettingTab extends PluginSettingTab {
 			);
 
 		new Setting(containerEl)
-			.setName("Пресет кадрирования")
-			.setDesc("Применяется к каждому снимку: одинаковый холст, поля и фон для всей коллекции.")
+			.setName(this.t("settings.preset"))
+			.setDesc(this.t("settings.presetDesc"))
 			.addDropdown((dropdown) => {
 				for (const preset of this.plugin.settings.presets) dropdown.addOption(preset.id, preset.name);
 				dropdown.setValue(this.plugin.settings.presetId).onChange(async (value) => {
@@ -144,35 +193,21 @@ export class CollectionCameraSettingTab extends PluginSettingTab {
 		const active = getPreset(this.plugin.settings, this.plugin.settings.presetId);
 		containerEl.createEl("p", {
 			cls: "setting-item-description",
-			text:
-				"Активный пресет: " +
-				active.name +
-				" | аспект " +
-				active.aspect.toFixed(2) +
-				" | длинная сторона " +
-				active.longSide +
-				" px | качество " +
-				Math.round(active.quality * 100) +
-				"%",
+			text: active.aspect > 0
+				? this.t("settings.presetActive", {
+					name: active.name,
+					aspect: active.aspect.toFixed(2),
+					longSide: active.longSide,
+					quality: Math.round(active.quality * 100),
+				})
+				: active.name + " — " + this.t("settings.presetOriginal"),
 		});
 
-		new Setting(containerEl)
-			.setName("Стороны предмета")
-			.setDesc("Через запятую, в порядке съёмки. Эти кнопки появятся в панели.")
-			.addText((text) =>
-				text.setValue(this.plugin.settings.sides.join(", ")).onChange(async (value) => {
-					const sides = value
-						.split(",")
-						.map((s) => s.trim())
-						.filter((s) => !!s);
-					this.plugin.settings.sides = sides.length ? sides : DEFAULT_SETTINGS.sides;
-					await this.plugin.saveSettings();
-				}),
-			);
+		this.renderQuickTags(containerEl);
 
 		new Setting(containerEl)
-			.setName("Порог предупреждения о смазе")
-			.setDesc("Ниже этого значения плагин предложит переснять. 0 — отключить проверку.")
+			.setName(this.t("settings.sharpness"))
+			.setDesc(this.t("settings.sharpnessDesc"))
 			.addText((text) =>
 				text.setValue(String(this.plugin.settings.sharpnessThreshold)).onChange(async (value) => {
 					const parsed = Number(value);
@@ -182,12 +217,69 @@ export class CollectionCameraSettingTab extends PluginSettingTab {
 					}
 				}),
 			);
+	}
 
-		containerEl.createEl("h3", { text: "Локальный сервер обработки" });
+	/** add and remove buttons for the quick tags shown in the capture panel */
+	private renderQuickTags(containerEl: HTMLElement): void {
+		const wrapper = containerEl.createDiv({ cls: "cc-quicktags" });
+
+		new Setting(wrapper)
+			.setName(this.t("settings.quickTags"))
+			.setDesc(this.t("settings.quickTagsDesc"))
+			.addText((text) => {
+				text.setPlaceholder(this.t("settings.quickTagsPlaceholder"));
+				text.inputEl.addEventListener("keydown", (evt: KeyboardEvent) => {
+					evt.stopPropagation();
+					if (evt.key !== "Enter") return;
+					evt.preventDefault();
+					void this.addQuickTag(text.inputEl.value);
+				});
+			})
+			.addButton((button) =>
+				button.setButtonText(this.t("settings.quickTagsAdd")).setCta().onClick(async () => {
+					const input = wrapper.querySelector("input");
+					await this.addQuickTag(input ? input.value : "");
+				}),
+			);
+
+		const list = wrapper.createDiv({ cls: "cc-quicktags-list" });
+		const tags = this.plugin.settings.quickTags ?? [];
+		if (!tags.length) {
+			list.createDiv({ cls: "setting-item-description", text: this.t("settings.quickTagsEmpty") });
+			return;
+		}
+
+		for (const tag of tags) {
+			const chip = list.createDiv({ cls: "cc-quicktag-chip" });
+			chip.createSpan({ text: tag });
+			const remove = chip.createEl("button", {
+				text: "×",
+				attr: { "aria-label": this.t("settings.quickTagsRemove"), title: this.t("settings.quickTagsRemove") },
+			});
+			remove.addEventListener("click", async () => {
+				this.plugin.settings.quickTags = (this.plugin.settings.quickTags ?? []).filter((item) => item !== tag);
+				await this.plugin.saveSettings();
+				this.display();
+			});
+		}
+	}
+
+	private async addQuickTag(raw: string): Promise<void> {
+		const tag = (raw ?? "").trim();
+		if (!tag) return;
+		const tags = this.plugin.settings.quickTags ?? [];
+		if (tags.some((item) => item.toLowerCase() === tag.toLowerCase())) return;
+		this.plugin.settings.quickTags = [...tags, tag];
+		await this.plugin.saveSettings();
+		this.display();
+	}
+
+	private renderProcessing(containerEl: HTMLElement): void {
+		containerEl.createEl("h3", { text: this.t("settings.processing") });
 
 		new Setting(containerEl)
-			.setName("Адрес сервера")
-			.setDesc("Опционально: вырезание фона, теги, поиск дублей. Пустое значение — плагин работает полностью офлайн.")
+			.setName(this.t("settings.server"))
+			.setDesc(this.t("settings.serverDesc"))
 			.addText((text) =>
 				text
 					.setPlaceholder("http://127.0.0.1:8765")
