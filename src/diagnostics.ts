@@ -4,8 +4,9 @@ import { listCameras, warmUpPermissions } from "./capture/devices";
 import { openStream, stopStream, streamInfo, trackCapabilities } from "./capture/stream";
 import { captureStill, grabFrame } from "./capture/photo";
 import { CameraDevice } from "./types";
+import { Lang, translate } from "./i18n";
 
-export const REPORT_PATH = "Collection Camera Diagnostics.md";
+export const REPORT_PATH = "Camera 360Link Diagnostics.md";
 
 /** resolutions tested in addition to the configured one */
 const EXTRA_RESOLUTIONS: Array<[number, number]> = [
@@ -21,7 +22,7 @@ function safeJson(value: unknown): string {
 	try {
 		return JSON.stringify(value, null, 2);
 	} catch (e) {
-		return "не удалось сериализовать: " + String(e);
+		return "could not serialize: " + String(e);
 	}
 }
 
@@ -66,15 +67,15 @@ async function makeVideo(stream: MediaStream): Promise<HTMLVideoElement> {
 
 async function blobMeta(blob: Blob): Promise<string> {
 	const kb = (blob.size / 1024).toFixed(1);
-	let dims = "размер неизвестен";
+	let dims = "size unknown";
 	try {
 		const bitmap = await createImageBitmap(blob);
 		dims = bitmap.width + "×" + bitmap.height;
 		if (typeof (bitmap as any).close === "function") (bitmap as any).close();
 	} catch (e) {
-		dims = "не удалось прочитать: " + String(e);
+		dims = "could not read: " + String(e);
 	}
-	return kb + " КБ, " + (blob.type || "без типа") + ", " + dims;
+	return kb + " KB, " + (blob.type || "no type") + ", " + dims;
 }
 
 /** resolution negotiation only: what the driver actually grants */
@@ -83,9 +84,9 @@ async function probeResolution(device: CameraDevice, w: number, h: number): Prom
 	try {
 		stream = await openStream({ deviceId: device.deviceId, width: w, height: h });
 		const info = streamInfo(stream);
-		return "- запрос " + w + "×" + h + " → получено **" + info.width + "×" + info.height + "**";
+		return "- request " + w + "×" + h + " → got **" + info.width + "×" + info.height + "**";
 	} catch (e) {
-		return "- запрос " + w + "×" + h + " → ошибка: " + String(e);
+		return "- request " + w + "×" + h + " → error: " + String(e);
 	} finally {
 		stopStream(stream);
 	}
@@ -99,7 +100,7 @@ async function probeDevice(device: CameraDevice, settings: CollectionCameraSetti
 	out.push("- deviceId: `" + device.deviceId.slice(0, 16) + "…`");
 	out.push("");
 
-	out.push("### Согласование разрешения");
+	out.push("### Resolution negotiation");
 	out.push("");
 	const requests: Array<[number, number]> = [
 		[settings.requestWidth, settings.requestHeight],
@@ -124,14 +125,14 @@ async function probeDevice(device: CameraDevice, settings: CollectionCameraSetti
 		const track = stream.getVideoTracks()[0];
 		const info = streamInfo(stream);
 
-		out.push("### Живой поток");
+		out.push("### Live stream");
 		out.push("");
-		out.push("- фактическое разрешение: " + info.width + "×" + info.height);
-		out.push("- элемент видео: " + video.videoWidth + "×" + video.videoHeight);
-		out.push("- состояние трека: " + (track ? track.readyState : "нет трека"));
+		out.push("- actual resolution: " + info.width + "×" + info.height);
+		out.push("- video element: " + video.videoWidth + "×" + video.videoHeight);
+		out.push("- track state: " + (track ? track.readyState : "no track"));
 		out.push("");
 
-		out.push("### Настройки трека (getSettings)");
+		out.push("### Track settings (getSettings)");
 		out.push("");
 		out.push("```json");
 		out.push(safeJson(track && track.getSettings ? track.getSettings() : {}));
@@ -139,27 +140,27 @@ async function probeDevice(device: CameraDevice, settings: CollectionCameraSetti
 		out.push("");
 
 		const caps = trackCapabilities(stream);
-		out.push("### Возможности устройства (getCapabilities)");
+		out.push("### Device capabilities (getCapabilities)");
 		out.push("");
-		out.push(caps ? "```json\n" + safeJson(caps) + "\n```" : "устройство не отдаёт capabilities");
+		out.push(caps ? "```json\n" + safeJson(caps) + "\n```" : "device does not expose capabilities");
 		out.push("");
 
-		out.push("### Стилл против кадра из потока");
+		out.push("### Still versus video frame");
 		out.push("");
 		const ImageCaptureCtor = (window as any).ImageCapture;
-		out.push("- window.ImageCapture: " + (typeof ImageCaptureCtor === "function" ? "есть" : "отсутствует"));
+		out.push("- window.ImageCapture: " + (typeof ImageCaptureCtor === "function" ? "present" : "absent"));
 
 		if (track && typeof ImageCaptureCtor === "function") {
 			try {
 				const capture = new ImageCaptureCtor(track);
-				out.push("- takePhoto: " + (typeof capture.takePhoto === "function" ? "есть" : "отсутствует"));
+				out.push("- takePhoto: " + (typeof capture.takePhoto === "function" ? "present" : "absent"));
 
 				if (typeof capture.getPhotoCapabilities === "function") {
 					try {
 						const photoCaps = await capture.getPhotoCapabilities();
 						out.push("- getPhotoCapabilities: ```json\n" + safeJson(photoCaps) + "\n```");
 					} catch (e) {
-						out.push("- getPhotoCapabilities → ошибка: " + String(e));
+						out.push("- getPhotoCapabilities → error: " + String(e));
 					}
 				}
 
@@ -168,13 +169,13 @@ async function probeDevice(device: CameraDevice, settings: CollectionCameraSetti
 					try {
 						const still = await capture.takePhoto();
 						const ms = (performance.now() - t0).toFixed(0);
-						out.push("- takePhoto → " + (await blobMeta(still)) + " за " + ms + " мс");
+						out.push("- takePhoto → " + (await blobMeta(still)) + " in " + ms + " ms");
 					} catch (e) {
-						out.push("- takePhoto → ошибка: " + String(e));
+						out.push("- takePhoto → error: " + String(e));
 					}
 				}
 			} catch (e) {
-				out.push("- ImageCapture не создался: " + String(e));
+				out.push("- ImageCapture could not be created: " + String(e));
 			}
 		}
 
@@ -182,20 +183,20 @@ async function probeDevice(device: CameraDevice, settings: CollectionCameraSetti
 		try {
 			const frame = await grabFrame(video);
 			const ms = (performance.now() - t1).toFixed(0);
-			out.push("- кадр из потока → " + (await blobMeta(frame)) + " за " + ms + " мс");
+			out.push("- video frame → " + (await blobMeta(frame)) + " in " + ms + " ms");
 		} catch (e) {
-			out.push("- кадр из потока → ошибка: " + String(e));
+			out.push("- video frame → error: " + String(e));
 		}
 
 		try {
 			const used = await captureStill(stream, video);
-			out.push("- captureStill() выбирает → " + (await blobMeta(used)));
+			out.push("- captureStill() picks → " + (await blobMeta(used)));
 		} catch (e) {
-			out.push("- captureStill() → ошибка: " + String(e));
+			out.push("- captureStill() → error: " + String(e));
 		}
 		out.push("");
 	} catch (e) {
-		out.push("### Ошибка открытия потока");
+		out.push("### Stream could not be opened");
 		out.push("");
 		out.push("```\n" + String(e) + "\n```");
 		out.push("");
@@ -211,32 +212,40 @@ async function probeDevice(device: CameraDevice, settings: CollectionCameraSetti
 /**
  * Collects everything needed to reason about the camera without physical access:
  * what the device really delivers, which UVC controls it exposes, and whether a
- * full-resolution still is better than a frame from the video stream.
+ * full-resolution still beats a frame from the video stream.
+ *
+ * The report body is intentionally in English: it is a technical artifact meant
+ * to be pasted into an issue. Only the notices are localized.
  */
-export async function runDiagnostics(app: App, settings: CollectionCameraSettings): Promise<string> {
-	new Notice("Собираю диагностику камер, это займёт несколько секунд…");
+export async function runDiagnostics(
+	app: App,
+	settings: CollectionCameraSettings,
+	lang: Lang,
+): Promise<string> {
+	new Notice(translate(lang, "notice.diagRunning"));
 
 	const lines: string[] = [];
-	lines.push("# Диагностика Collection Camera");
+	lines.push("# Camera 360Link diagnostics");
 	lines.push("");
-	lines.push("- время: " + nowIso());
-	lines.push("- версия плагина: 0.1.1");
-	lines.push("- запрошенное разрешение: " + settings.requestWidth + "×" + settings.requestHeight);
-	lines.push("- пресет: " + settings.presetId);
+	lines.push("- time: " + nowIso());
+	lines.push("- plugin version: 0.2.0");
+	lines.push("- requested resolution: " + settings.requestWidth + "×" + settings.requestHeight);
+	lines.push("- preset: " + settings.presetId);
+	lines.push("- insertion mode: " + settings.insertionMode);
 	lines.push("");
 
 	const proc = (window as any).process;
 	if (proc && proc.versions) {
-		lines.push("## Окружение");
+		lines.push("## Environment");
 		lines.push("");
 		lines.push("- Electron: " + (proc.versions.electron ?? "?"));
 		lines.push("- Chromium: " + (proc.versions.chrome ?? "?"));
-		lines.push("- Node в рендерере: " + (proc.versions.node ?? "?"));
-		lines.push("- платформа: " + (proc.platform ?? "?") + " / " + (proc.arch ?? "?"));
+		lines.push("- Node in renderer: " + (proc.versions.node ?? "?"));
+		lines.push("- platform: " + (proc.platform ?? "?") + " / " + (proc.arch ?? "?"));
 		lines.push("");
 	}
 
-	lines.push("## Браузер");
+	lines.push("## Browser");
 	lines.push("");
 	lines.push("- userAgent: `" + navigator.userAgent + "`");
 	lines.push("- hardwareConcurrency: " + (navigator.hardwareConcurrency ?? "?"));
@@ -244,14 +253,14 @@ export async function runDiagnostics(app: App, settings: CollectionCameraSetting
 
 	try {
 		const supported = navigator.mediaDevices.getSupportedConstraints();
-		lines.push("## Поддерживаемые констрейнты");
+		lines.push("## Supported constraints");
 		lines.push("");
 		lines.push("```json");
 		lines.push(safeJson(supported));
 		lines.push("```");
 		lines.push("");
 	} catch (e) {
-		lines.push("Не удалось получить getSupportedConstraints: " + String(e));
+		lines.push("getSupportedConstraints failed: " + String(e));
 		lines.push("");
 	}
 
@@ -261,31 +270,30 @@ export async function runDiagnostics(app: App, settings: CollectionCameraSetting
 	try {
 		devices = await listCameras();
 	} catch (e) {
-		lines.push("## Ошибка перечисления камер");
+		lines.push("## Camera enumeration failed");
 		lines.push("");
 		lines.push("```\n" + String(e) + "\n```");
 	}
 
-	lines.push("## Найдено камер: " + devices.length);
+	lines.push("## Cameras found: " + devices.length);
 	lines.push("");
-	devices.forEach((device, i) => {
-		lines.push(i + 1 + ". " + device.label);
+	devices.forEach((device, index) => {
+		lines.push(index + 1 + ". " + device.label);
 	});
 	lines.push("");
 
 	for (const device of devices) {
-		const block = await probeDevice(device, settings);
-		lines.push(...block);
+		lines.push(...(await probeDevice(device, settings)));
 	}
 
 	const report = lines.join("\n");
 
 	try {
 		await app.vault.adapter.write(REPORT_PATH, report);
-		new Notice("Отчёт сохранён: " + REPORT_PATH);
+		new Notice(translate(lang, "notice.diagSaved", { path: REPORT_PATH }));
 	} catch (e) {
-		console.error("[collection-camera] failed to write diagnostics", e);
-		new Notice("Не удалось записать отчёт: " + String(e));
+		console.error("[camera-360link] failed to write diagnostics", e);
+		new Notice(translate(lang, "notice.diagFailed", { error: String(e) }));
 	}
 
 	return report;
