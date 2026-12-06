@@ -37,6 +37,8 @@ const EN: Dict = {
 	"panel.targetName": "File: {name}",
 	"panel.noActiveNote": "No active note",
 	"panel.vaultRoot": "vault root",
+	"panel.sourceStill": "full-resolution still",
+	"panel.sourceFrame": "video frame",
 
 	"panel.controls": "Camera controls",
 	"panel.controlsHint": "Values are applied to the live stream immediately",
@@ -66,7 +68,7 @@ const EN: Dict = {
 	"panel.noPresets": "No presets for this camera yet",
 
 	"notice.cameraNotConnected": "Camera is not connected",
-	"notice.saved": "Saved: {path}",
+	"notice.saved": "Saved: {path} ({source}, {device})",
 	"notice.blurry": "Looks blurry (score {score}), consider retaking",
 	"notice.captureFailed": "Capture failed: {error}",
 	"notice.noShots": "Session is empty",
@@ -92,7 +94,7 @@ const EN: Dict = {
 	"settings.groupByParentFolder": "Group by note folder",
 	"settings.groupByParentFolderDesc": "Save photos into a subfolder named after the folder the note lives in. Notes in the vault root go straight into the captures folder.",
 	"settings.filenameTemplate": "File name template",
-	"settings.filenameTemplateDesc": "Available placeholders: {note} {date} {time} {index} {tag}. The index is per note and per folder, so names never collide.",
+	"settings.filenameTemplateDesc": "Available placeholders: {note} {date} {time} {index} {tag}. The index is per note and per folder, so names never collide. The hash character cannot be used: it breaks wikilinks, which is why the default uses the numero sign.",
 	"settings.imageFormat": "Image format",
 	"settings.imageFormatDesc": "The saved file extension always matches the actual file contents. PNG keeps the untouched still at the largest size.",
 	"settings.formatJpeg": "JPEG (smaller, default)",
@@ -166,6 +168,8 @@ const RU: Dict = {
 	"panel.targetName": "Имя: {name}",
 	"panel.noActiveNote": "Активная заметка не найдена",
 	"panel.vaultRoot": "корень волта",
+	"panel.sourceStill": "полноразмерный стилл",
+	"panel.sourceFrame": "кадр из потока",
 
 	"panel.controls": "Управление камерой",
 	"panel.controlsHint": "Значения применяются к живому потоку сразу",
@@ -195,7 +199,7 @@ const RU: Dict = {
 	"panel.noPresets": "Для этой камеры пресетов пока нет",
 
 	"notice.cameraNotConnected": "Камера не подключена",
-	"notice.saved": "Сохранено: {path}",
+	"notice.saved": "Сохранено: {path} ({source}, {device})",
 	"notice.blurry": "Похоже на смаз (резкость {score}), стоит переснять",
 	"notice.captureFailed": "Ошибка съёмки: {error}",
 	"notice.noShots": "В сессии нет снимков",
@@ -221,7 +225,7 @@ const RU: Dict = {
 	"settings.groupByParentFolder": "Раскладывать по папке заметки",
 	"settings.groupByParentFolderDesc": "Сохранять снимки в подпапку с именем папки, где лежит заметка. Заметки в корне волта попадают прямо в корневую папку.",
 	"settings.filenameTemplate": "Шаблон имени файла",
-	"settings.filenameTemplateDesc": "Доступные подстановки: {note} {date} {time} {index} {tag}. Номер считается отдельно для каждой заметки и папки, поэтому имена не совпадают.",
+	"settings.filenameTemplateDesc": "Доступные подстановки: {note} {date} {time} {index} {tag}. Номер считается отдельно для каждой заметки и папки, поэтому имена не совпадают. Решётку использовать нельзя: она ломает wikilink, поэтому в шаблоне по умолчанию стоит знак номера.",
 	"settings.imageFormat": "Формат изображения",
 	"settings.imageFormatDesc": "Расширение сохранённого файла всегда совпадает с реальным содержимым. PNG сохраняет стилл без сжатия, но занимает больше всего места.",
 	"settings.formatJpeg": "JPEG (меньше, по умолчанию)",
