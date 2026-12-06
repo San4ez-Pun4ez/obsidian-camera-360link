@@ -1,46 +1,40 @@
 # Roadmap
 
-## 0.1.0 — ядро (текущая версия)
+## 0.2.0 — universal release (current)
 
-- [x] Панель съёмки в сайдбаре вместо модалки
-- [x] Список камер, профиль по `label`, две камеры
-- [x] 4K-констрейнты, `ImageCapture.takePhoto()` с откатом на кадр
-- [x] Пресеты кадрирования: аспект, поля, фон, длинная сторона, качество
-- [x] Оригинал в `_raw/` + обработанный файл
-- [x] Безопасные имена, защита от коллизий
-- [x] Лента сессии с удалением кадров
-- [x] Чипсы сторон и подсказка следующей стороны
-- [x] Вставка в конец раздела с фото, без дубликатов
-- [x] Предупреждение о смазе
-- [x] Строка предпросмотра: в какую папку и с каким именем уйдёт файл
-- [x] Юнит-тесты на разбор разделов и расстановку переводов строк
+- [x] Renamed to Camera 360Link, plugin id `obsidian-camera-360link`
+- [x] No domain assumptions: no platform field, no collection folders
+- [x] Captures folder `Camera Captures`, optional grouping by note folder
+- [x] File name template with `{note} {date} {time} {index} {tag}`
+- [x] Per-note index numbering derived from files on disk
+- [x] Two insertion modes: cursor and anchor (tag, then heading)
+- [x] Presets `Original`, `4:3`, `16:9`, `1:1`
+- [x] Quick tags, empty by default, managed in settings
+- [x] Full EN/RU localization with Auto detection
+- [x] Bilingual README
+- [x] Unit tests for section, anchor and spacing logic
 
-## 0.2.0 — измерение и единообразие
+## 0.3.0 — capture ergonomics
 
-- [ ] Шаблоны масштаба: контур jewel case, DVD-бокса, диаметра диска в оверлее
-- [ ] Гистограмма и предупреждение о выбитых бликах в реальном времени
-- [ ] Авто-кроп по границам предмета
-- [ ] Выравнивание перспективы коробки (deskew)
-- [ ] Пересборка всех оригиналов новым пресетом (команда)
-- [ ] Контактный лист по одному предмету
-- [ ] Чек-лист комплектности: `box`/`disc`/`inlay`/`manual` в frontmatter
-- [ ] Редактор пресетов в интерфейсе, а не в JSON
-- [ ] Панель управления камерой, построенная из `getCapabilities()`
-- [ ] Пересъёмка вместо добавления: заменять существующий файл с сохранением ссылки
+- [ ] Live histogram and clipping warning in the preview
+- [ ] Optional scale overlay (rule of thirds, centre cross)
+- [ ] Auto crop to subject bounds
+- [ ] Reprocess existing raws with the current preset
+- [ ] Contact sheet for one note
+- [ ] Device control panel generated from `getCapabilities()`
+- [ ] Per-camera profiles, not just a remembered label
 
-## 0.3.0 — локальный сервер обработки
+## 0.4.0 — optional local processing server
 
-- [ ] FastAPI-сервис на Ubuntu, обмен по localhost
-- [ ] Вырезание фона (rembg / BiRefNet) для по-настоящему однородного фона
-- [ ] Очередь пакетной обработки, чтобы Obsidian не блокировался
-- [ ] Перцептивные хеши и поиск дублей
-- [ ] OCR каталожных номеров и штрихкодов (zxing/pyzbar, не LLM)
-- [ ] Vision-модель для тегов и описания состояния (Qwen2.5-VL 3B в 8 ГБ VRAM)
-- [ ] Полная работоспособность без сервера: всё вышеописанное опционально
+- [ ] FastAPI service reachable over localhost
+- [ ] Background removal for a uniform canvas
+- [ ] Batch queue so Obsidian never blocks
+- [ ] Perceptual hashes and duplicate search
+- [ ] OCR for labels and barcodes
+- [ ] Full functionality without the server: everything above stays optional
 
-## 1.0.0 — публикация
+## 1.0.0 — community release
 
-- [ ] Строгий TypeScript, тесты на именование и пути
-- [ ] Проверка `sharpnessThreshold` на реальной серии снимков
-- [ ] Локализация (русский, английский)
-- [ ] Заявка в список сторонних плагинов Obsidian
+- [ ] Strict TypeScript across the codebase
+- [ ] Preset editor in the interface instead of defaults in code
+- [ ] Submission to the Obsidian community plugin list
