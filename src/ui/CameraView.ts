@@ -2,7 +2,13 @@ import { ItemView, Notice, WorkspaceLeaf } from "obsidian";
 import type Camera360LinkPlugin from "../main";
 import { CameraDevice, CameraPreset, Shot } from "../types";
 import { findDeviceByLabel, listCameras, warmUpPermissions } from "../capture/devices";
-import { describeCapabilities, openStream, stopStream, streamInfo } from "../capture/stream";
+import {
+	describeCapabilities,
+	OPEN_TIMEOUT_MS,
+	openStreamWithTimeout,
+	stopStream,
+	streamInfo,
+} from "../capture/stream";
 import { captureStill } from "../capture/photo";
 import {
 	applyCameraPreset,
@@ -43,6 +49,10 @@ export class CameraView extends ItemView {
 	private controlInputs: Record<string, HTMLInputElement> = {};
 	private applyTimer: number | null = null;
 
+	/** resolved once the first connection attempt has finished, success or not */
+	private readyPromise: Promise<void> | null = null;
+	private readyResolve: (() => void) | null = null;
+
 	constructor(leaf: WorkspaceLeaf, plugin: Camera360LinkPlugin) {
 		super(leaf);
 		this.plugin = plugin;
@@ -64,7 +74,35 @@ export class CameraView extends ItemView {
 		return this.plugin.t(key, vars);
 	}
 
+	/**
+	 * Resolves when the panel has finished its first connection attempt.
+	 * Callers that need a ready camera (the shoot command) await this instead of
+	 * guessing how long initialisation takes.
+	 */
+	async waitForReady(timeoutMs = OPEN_TIMEOUT_MS + 10000): Promise<boolean> {
+		if (!this.readyPromise) return true;
+		const ready = this.readyPromise.then(() => true);
+		const timeout = new Promise<boolean>((resolve) => setTimeout(() => resolve(false), timeoutMs));
+		return Promise.race([ready, timeout]);
+	}
+
+	private initReady(): void {
+		if (this.readyPromise) return;
+		this.readyPromise = new Promise<void>((resolve) => {
+			this.readyResolve = resolve;
+		});
+	}
+
+	private markReady(): void {
+		if (this.readyResolve) {
+			this.readyResolve();
+			this.readyResolve = null;
+		}
+	}
+
 	async onOpen(): Promise<void> {
+		this.initReady();
+
 		const root = this.contentEl;
 		root.empty();
 		root.addClass("cc-root");
@@ -121,13 +159,17 @@ export class CameraView extends ItemView {
 			}),
 		);
 
-		await this.refreshDevices(false);
+		// deliberately not awaited: the panel must appear immediately, the camera
+		// connects in the background. Awaiting here would block the workspace while
+		// getUserMedia is pending, which is exactly how the app used to freeze.
+		void this.refreshDevices(false);
 	}
 
 	async onClose(): Promise<void> {
 		stopStream(this.stream);
 		this.stream = null;
 		this.session.clear();
+		this.markReady();
 	}
 
 	/** shows where the next file will land, before a single photo is taken */
@@ -176,10 +218,15 @@ export class CameraView extends ItemView {
 			this.devices = await listCameras(this.plugin.settings.showVirtualCameras);
 		} catch (e) {
 			this.setStatus(this.t("panel.deviceListError", { error: String(e) }));
+			this.markReady();
 			return;
 		}
 
-		if (!this.deviceSelect) return;
+		if (!this.deviceSelect) {
+			this.markReady();
+			return;
+		}
+
 		this.deviceSelect.empty();
 		for (const device of this.devices) {
 			const option = this.deviceSelect.createEl("option", { text: device.label });
@@ -189,6 +236,7 @@ export class CameraView extends ItemView {
 		if (!this.devices.length) {
 			this.setStatus(this.t("panel.noPhysicalCameras"));
 			this.renderControls();
+			this.markReady();
 			return;
 		}
 
@@ -199,7 +247,16 @@ export class CameraView extends ItemView {
 		await this.connect();
 	}
 
+	/** always resolves the readiness promise, whatever path connect takes */
 	async connect(): Promise<void> {
+		try {
+			await this.connectInternal();
+		} finally {
+			this.markReady();
+		}
+	}
+
+	private async connectInternal(): Promise<void> {
 		if (!this.deviceSelect) return;
 		const deviceId = this.deviceSelect.value || undefined;
 		const label = this.devices.find((device) => device.deviceId === deviceId)?.label ?? "";
@@ -208,17 +265,30 @@ export class CameraView extends ItemView {
 		this.stream = null;
 		this.setStatus(this.t("panel.connecting"));
 
-		try {
-			this.stream = await openStream({
+		// a deadline here, not a bare getUserMedia: when another application holds
+		// the camera, the request may never settle and the whole app stops responding
+		const opened = await openStreamWithTimeout(
+			{
 				deviceId,
 				width: this.plugin.settings.requestWidth,
 				height: this.plugin.settings.requestHeight,
-			});
-		} catch (e) {
-			this.setStatus(this.t("panel.cameraError", { error: String(e) }));
+			},
+			OPEN_TIMEOUT_MS,
+		);
+
+		if (opened.status === "busy") {
+			this.setStatus(this.t("notice.cameraBusy"));
+			new Notice(this.t("notice.cameraBusy"));
 			this.renderControls();
 			return;
 		}
+		if (opened.status === "error") {
+			this.setStatus(this.t("panel.cameraError", { error: opened.error }));
+			this.renderControls();
+			return;
+		}
+
+		this.stream = opened.stream;
 
 		if (this.videoEl) {
 			this.videoEl.srcObject = this.stream;
@@ -425,16 +495,6 @@ export class CameraView extends ItemView {
 		this.renderControls();
 	}
 
-	private async deletePreset(presetId: string): Promise<void> {
-		const all = this.plugin.settings.cameraPresets ?? [];
-		const preset = all.find((item) => item.id === presetId);
-		if (!preset) return;
-		this.plugin.settings.cameraPresets = all.filter((item) => item.id !== presetId);
-		await this.plugin.saveSettings();
-		new Notice(this.t("notice.presetDeleted", { name: preset.name }));
-		this.renderControls();
-	}
-
 	async takeShot(): Promise<void> {
 		if (this.busy) return;
 		if (!this.stream) {
@@ -530,7 +590,6 @@ export class CameraView extends ItemView {
 			if (suggested && !this.activeTag) {
 				this.activeTag = suggested;
 				this.renderTags();
-				this.renderTarget();
 			}
 			this.renderTarget();
 		} catch (e) {
