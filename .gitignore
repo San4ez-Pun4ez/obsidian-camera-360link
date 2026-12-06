@@ -1,7 +1,7 @@
 node_modules/
 main.js
 *.map
-.test/
+dist-test/
 .DS_Store
 data.json
 Thumbs.db
