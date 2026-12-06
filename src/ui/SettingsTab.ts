@@ -3,6 +3,7 @@ import type Camera360LinkPlugin from "../main";
 import { DEFAULT_SETTINGS } from "../settings";
 import { getPreset } from "../pipeline/preset";
 import { LanguageSetting } from "../i18n";
+import type { ImageFormat } from "../types";
 
 export class Camera360LinkSettingTab extends PluginSettingTab {
 	plugin: Camera360LinkPlugin;
@@ -90,6 +91,19 @@ export class Camera360LinkSettingTab extends PluginSettingTab {
 					await this.plugin.saveSettings();
 				}),
 			);
+
+		new Setting(containerEl)
+			.setName(this.t("settings.imageFormat"))
+			.setDesc(this.t("settings.imageFormatDesc"))
+			.addDropdown((dropdown) => {
+				dropdown.addOption("jpeg", this.t("settings.formatJpeg"));
+				dropdown.addOption("webp", this.t("settings.formatWebp"));
+				dropdown.addOption("png", this.t("settings.formatPng"));
+				dropdown.setValue(this.plugin.settings.imageFormat).onChange(async (value) => {
+					this.plugin.settings.imageFormat = value as ImageFormat;
+					await this.plugin.saveSettings();
+				});
+			});
 	}
 
 	private renderInsertion(containerEl: HTMLElement): void {
@@ -176,6 +190,16 @@ export class Camera360LinkSettingTab extends PluginSettingTab {
 						this.plugin.settings.requestHeight = Number(match[2]);
 						await this.plugin.saveSettings();
 					}),
+			);
+
+		new Setting(containerEl)
+			.setName(this.t("settings.showVirtualCameras"))
+			.setDesc(this.t("settings.showVirtualCamerasDesc"))
+			.addToggle((toggle) =>
+				toggle.setValue(this.plugin.settings.showVirtualCameras).onChange(async (value) => {
+					this.plugin.settings.showVirtualCameras = value;
+					await this.plugin.saveSettings();
+				}),
 			);
 
 		new Setting(containerEl)
