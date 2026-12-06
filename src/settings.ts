@@ -40,6 +40,14 @@ export interface CollectionCameraSettings {
 	autoInsert: boolean;
 	/** gallery section heading; "auto" resolves to the interface language */
 	galleryHeading: string;
+	/** open the stream as soon as the panel opens */
+	autoStartCamera: boolean;
+	/** open the panel and start the stream for notes inside the listed folders */
+	autoStartOnFolder: boolean;
+	/** newline separated folder list, nested subfolders included */
+	autoStartFolders: string;
+	/** stop the stream when the active note leaves the listed folders */
+	autoStopOnLeave: boolean;
 	/** remembered camera, matched by label: deviceId is not stable between sessions */
 	preferredDeviceLabel: string;
 	/** active framing preset id */
@@ -78,6 +86,10 @@ export const DEFAULT_SETTINGS: CollectionCameraSettings = {
 	autoInsert: false,
 	// sentinel: the real heading depends on the interface language
 	galleryHeading: "auto",
+	autoStartCamera: true,
+	autoStartOnFolder: false,
+	autoStartFolders: "",
+	autoStopOnLeave: false,
 	preferredDeviceLabel: "",
 	presetId: "original",
 	presets: DEFAULT_PRESETS,
@@ -128,6 +140,17 @@ export function repairTemplate(template: string): string {
 	return out;
 }
 
+const BOOLEAN_DEFAULTS: Array<keyof CollectionCameraSettings> = [
+	"diagnosticsIncludeVirtual",
+	"showVirtualCameras",
+	"showGridOverlay",
+	"autoInsert",
+	"autoStartCamera",
+	"autoStartOnFolder",
+	"autoStopOnLeave",
+	"groupByParentFolder",
+];
+
 /**
  * Merges stored data over the defaults and repairs values that an earlier
  * version wrote in a form the current code cannot honour.
@@ -147,21 +170,16 @@ export function migrateSettings(stored: unknown): CollectionCameraSettings {
 	if (!Array.isArray(merged.presets) || !merged.presets.length) merged.presets = DEFAULT_PRESETS;
 
 	// booleans added in later versions must be real booleans, not undefined or strings
-	if (typeof merged.diagnosticsIncludeVirtual !== "boolean") {
-		merged.diagnosticsIncludeVirtual = DEFAULT_SETTINGS.diagnosticsIncludeVirtual;
+	for (const key of BOOLEAN_DEFAULTS) {
+		const current = merged[key] as unknown;
+		if (typeof current !== "boolean") {
+			(merged as any)[key] = DEFAULT_SETTINGS[key];
+		}
 	}
-	if (typeof merged.showVirtualCameras !== "boolean") {
-		merged.showVirtualCameras = DEFAULT_SETTINGS.showVirtualCameras;
-	}
-	if (typeof merged.showGridOverlay !== "boolean") {
-		merged.showGridOverlay = DEFAULT_SETTINGS.showGridOverlay;
-	}
-	if (typeof merged.autoInsert !== "boolean") {
-		merged.autoInsert = DEFAULT_SETTINGS.autoInsert;
-	}
-	if (typeof merged.galleryHeading !== "string") {
-		merged.galleryHeading = DEFAULT_SETTINGS.galleryHeading;
-	}
+
+	// strings added in later versions must be strings
+	if (typeof merged.galleryHeading !== "string") merged.galleryHeading = DEFAULT_SETTINGS.galleryHeading;
+	if (typeof merged.autoStartFolders !== "string") merged.autoStartFolders = DEFAULT_SETTINGS.autoStartFolders;
 
 	return merged;
 }
