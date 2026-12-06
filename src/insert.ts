@@ -20,7 +20,8 @@ export { buildEmbed, buildGalleryBlock, findSection, normalizeHeading, planInser
  *    section
  *
  * The target is resolved through `resolveInsertTarget()`, so insertion works even
- * when the focus is in the side panel rather than in the editor.
+ * when the focus is in the side panel rather than in the editor, and the result is
+ * verified so a failed write cannot look like a success.
  *
  * Paths already present in the note are skipped, so a repeated insert cannot
  * produce duplicate embeds.
@@ -61,13 +62,11 @@ export async function insertShots(
 	if (settings.insertionMode === "anchor") {
 		const anchorLine = findAnchorTag(lines, settings.anchorTag);
 		if (anchorLine >= 0) {
-			await target.apply(planInsertAfterLine(lines, anchorLine, block));
-			applied = true;
+			applied = await target.apply(planInsertAfterLine(lines, anchorLine, block));
 		} else {
 			const section = findSection(lines, settings.anchorHeading);
 			if (section) {
-				await target.apply(planInsertion(lines, section, block));
-				applied = true;
+				applied = await target.apply(planInsertion(lines, section, block));
 			} else {
 				new Notice(t("notice.anchorMissing"));
 			}
@@ -78,16 +77,29 @@ export async function insertShots(
 		// cursor mode, or an anchor that could not be found
 		const view = findMarkdownView(app, preferredFile);
 		if (view && target.kind === "editor") {
-			view.editor.replaceRange("\n" + block + "\n", view.editor.getCursor());
-		} else {
+			const before = view.editor.getValue();
+			try {
+				view.editor.replaceRange("\n" + block + "\n", view.editor.getCursor());
+			} catch (e) {
+				console.warn("[camera-360link] cursor insertion failed", e);
+			}
+			applied = view.editor.getValue() !== before;
+		}
+
+		if (!applied) {
 			// no caret to honour: append to the end instead of doing nothing
 			const lastLine = Math.max(0, lines.length - 1);
-			await target.apply({
+			applied = await target.apply({
 				line: lastLine,
 				ch: (lines[lastLine] ?? "").length,
 				text: "\n\n" + block + "\n",
 			});
 		}
+	}
+
+	if (!applied) {
+		new Notice(t("notice.insertFailed", { error: target.file.basename }));
+		return { ok: false, inserted: 0 };
 	}
 
 	new Notice(
