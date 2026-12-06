@@ -1,12 +1,7 @@
 import { test } from "node:test";
 import { strict as assert } from "node:assert";
-import {
-	FolderFile,
-	isImageFile,
-	missingPhotos,
-	notePhotos,
-	photoIndex,
-} from "../src/gallery-fill";
+import type { FolderFile } from "../src/gallery-fill";
+import { isImageFile, missingPhotos, notePhotos, photoIndex } from "../src/gallery-fill";
 
 const FOLDER = "Camera Captures/PlayStation 1";
 
