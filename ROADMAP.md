@@ -1,37 +1,36 @@
 # Roadmap
 
-## 0.6.0 — reliability and camera power (current)
+## 0.6.1 — insertion reliability patch (current)
 
-- [x] Insertion works from the side panel: target resolved via active view, `workspace.activeEditor`, the last note and a direct file write
-- [x] Camera on/off button in the panel header, releasing the device when idle
-- [x] Autostart on panel open (toggle)
-- [x] Autostart for notes inside a configurable folder list, nested subfolders included
-- [x] Automatic stop when leaving those folders
-- [x] Quick zoom `−` / `+` with the current value over the preview
+- [x] Insertion result is verified: a `true` return means the note really changed
+- [x] A failed write reports "saved but not inserted" instead of a false success
+- [x] `camera-actions` block passes its own note path, so quick capture targets the right file
+- [x] A no-op plan (photo already present) is no longer reported as success
+- [x] Gallery photos are separated by a bare `>` so Obsidian renders them as distinct paragraphs
+- [x] Grid CSS hardened for embeds wrapped in a paragraph
+
+## 0.6.0 — reliability and camera power
+
+- [x] Insertion works from the side panel: active view, `workspace.activeEditor`, last note, direct file write
+- [x] Camera on/off button in the panel header
+- [x] Autostart on panel open, autostart and auto-stop for a folder list
+- [x] Quick zoom `−` / `+` over the preview
 - [x] Ribbon icon registered before anything that can fail
-- [x] Folder matching covered by unit tests
 
 ## 0.5.0 — inline actions and gallery
 
-- [x] Rule-of-thirds grid and centre cross, toggle in the panel and in settings
-- [x] `camera-actions` markdown block with **Quick Capture** and **Camera Setup**
-- [x] Auto-insert capture into note, configurable gallery heading
-- [x] Gallery body kept in a callout, laid out as a two column grid
+- [x] Rule-of-thirds grid and centre cross
+- [x] `camera-actions` block with **Quick Capture** and **Camera Setup**
+- [x] Auto-insert, configurable gallery heading, two column grid
 
 ## 0.4.0 — interface release
 
-- [x] Panel layout: preview pinned at the top, lower region scrolls on its own
-- [x] Diagnostics: virtual cameras skipped by default
-- [x] Controls and presets extracted into their own modules
+- [x] Preview pinned at the top, lower region scrolls on its own
+- [x] Diagnostics skipping virtual cameras by default
 
 ## 0.3.5 — observability release
 
-- [x] Diagnostics report written incrementally with a `started:` stamp and a last-step marker
-
-## 0.3.3 — resilience release
-
-- [x] Deadline on every camera open, busy devices skipped instead of freezing Obsidian
-- [x] Per-camera progress in the diagnostics notification
+- [x] Incremental diagnostics report with a `started:` stamp and a last-step marker
 
 ## 0.7.0 — capture ergonomics
 
