@@ -17,12 +17,19 @@ const EMBEDS = [
 	"![[Camera Captures/Note №1.jpg|400]]",
 	"![[Camera Captures/Note №2.jpg|400]]",
 ];
+const MORE = [
+	"![[Camera Captures/Note №3.jpg|400]]",
+	"![[Camera Captures/Note №4.jpg|400]]",
+];
 
 function insertInto(source: string, embeds: string[] = EMBEDS): { text: string; mode: string } {
 	const lines = source.split("\n");
 	const { plan, mode } = planGalleryInsertion(lines, HEADING, embeds);
 	return { text: applyGalleryPlan(lines, plan).join("\n"), mode };
 }
+
+const gapCount = (text: string): number => text.split("\n").filter((line) => line === QUOTE_GAP).length;
+const photoCount = (text: string): number => text.split("\n").filter((line) => line.startsWith("> ![[")).length;
 
 test("an existing callout receives new embeds as quoted lines", () => {
 	const source = [
@@ -82,8 +89,20 @@ test("a callout that already ends with a gap does not gain a second one", () => 
 	const callout = findGalleryCallout(lines, section!);
 	assert.ok(callout);
 	const plan = planAppendToCallout(lines, callout!, [EMBEDS[0]]);
-	// no leading gap, because the callout already ends with one
+	// the trailing gap already separates the new photo, so no leading gap is added
 	assert.equal(plan.text, "\n" + quoteLine(EMBEDS[0]));
+});
+
+test("appending two photos after a trailing gap adds only one separator", () => {
+	const source = ["## Gallery", "", "> [!cc-gallery]", "> ![[old.jpg]]", QUOTE_GAP, ""].join("\n");
+	const lines = source.split("\n");
+	const section = findSection(lines, HEADING);
+	assert.ok(section);
+	const callout = findGalleryCallout(lines, section!);
+	assert.ok(callout);
+	const plan = planAppendToCallout(lines, callout!, [EMBEDS[0], EMBEDS[1]]);
+	// no leading gap, one gap between the two new photos
+	assert.equal(plan.text, "\n" + quoteLine(EMBEDS[0]) + "\n" + QUOTE_GAP + "\n" + quoteLine(EMBEDS[1]));
 });
 
 test("a heading without a callout gains one, separated by a blank line", () => {
@@ -171,8 +190,8 @@ test("no embeds means no change", () => {
 
 test("repeated insertions do not accumulate blank lines", () => {
 	const first = insertInto(["# Note", "", "## Gallery", "", "## After"].join("\n")).text;
-	const second = insertInto(first).text;
-	const third = insertInto(second).text;
+	const second = insertInto(first, MORE).text;
+	const third = insertInto(second, ["![[c.jpg]]"]).text;
 
 	assert.equal(third.split("\n").filter((line) => line === "> [!cc-gallery]").length, 1);
 	assert.ok(!/\n\n\n/.test(third), "no triple newlines anywhere");
@@ -183,12 +202,19 @@ test("repeated insertions do not accumulate blank lines", () => {
 	assert.equal(lines[4], "> [!cc-gallery]");
 });
 
-test("repeated insertions do not double the paragraph separators", () => {
-	const once = insertInto(["## Gallery", ""].join("\n")).text;
-	const twice = insertInto(once).text;
-	// two separators for two photos, and no run of ">" lines
-	assert.equal(twice.split("\n").filter((line) => line === QUOTE_GAP).length, 2);
-	assert.ok(!new RegExp("^" + QUOTE_GAP + "\\n" + QUOTE_GAP, "m").test(twice), "no doubled gap");
+test("each additional photo adds exactly one separator", () => {
+	let text = insertInto(["## Gallery", ""].join("\n"), EMBEDS).text;
+	assert.equal(photoCount(text), 2);
+	assert.equal(gapCount(text), 1);
+
+	text = insertInto(text, MORE).text;
+	assert.equal(photoCount(text), 4, "four photos after the second insert");
+	assert.equal(gapCount(text), 3, "one separator between each pair");
+	assert.ok(!new RegExp("^" + QUOTE_GAP + "\\n" + QUOTE_GAP, "m").test(text), "no doubled gap");
+
+	text = insertInto(text, ["![[e.jpg]]"]).text;
+	assert.equal(photoCount(text), 5);
+	assert.equal(gapCount(text), 4, "still exactly one separator between neighbours");
 });
 
 test("calloutLines puts a gap only between photos", () => {
