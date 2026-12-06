@@ -18,9 +18,17 @@ import { buildBaseName, nextIndex, sanitizeName, stampOf, uniquePath } from "../
 import { rawFolder, shotFolder } from "../storage";
 import { getStorageProvider } from "../storage-provider";
 import { insertShots } from "../insert";
+import { insertIntoGallery } from "../gallery-insert";
+import { resolveGalleryHeading } from "../settings";
 import { renderControlsPanel } from "./controls-panel";
 
 export const VIEW_TYPE_CAMERA = "camera-360link-view";
+
+/** options for a capture, used by the inline quick-capture button */
+export interface CaptureOptions {
+	/** write the photo into the note right away, regardless of the setting */
+	insertImmediately?: boolean;
+}
 
 export class CameraView extends ItemView {
 	plugin: Camera360LinkPlugin;
@@ -39,6 +47,8 @@ export class CameraView extends ItemView {
 	private deviceSelect: HTMLSelectElement | null = null;
 	private tagRow: HTMLElement | null = null;
 	private shootBtn: HTMLButtonElement | null = null;
+	private gridBtn: HTMLButtonElement | null = null;
+	private stageEl: HTMLElement | null = null;
 	private applyTimer: number | null = null;
 
 	/** resolved once the first connection attempt has finished, success or not */
@@ -111,14 +121,25 @@ export class CameraView extends ItemView {
 		const refreshBtn = header.createEl("button", { text: this.t("panel.refresh") });
 		refreshBtn.addEventListener("click", () => void this.refreshDevices(true));
 
+		this.gridBtn = header.createEl("button", {
+			text: this.t("panel.grid"),
+			cls: "cc-grid-toggle",
+			attr: { "aria-label": this.t("panel.gridTooltip"), title: this.t("panel.gridTooltip") },
+		});
+		this.gridBtn.addEventListener("click", () => void this.toggleGrid());
+
 		this.statusEl = top.createDiv({ cls: "cc-status", text: this.t("panel.starting") });
 
-		const stage = top.createDiv({ cls: "cc-stage" });
-		this.videoEl = stage.createEl("video", { cls: "cc-video" });
+		this.stageEl = top.createDiv({ cls: "cc-stage" });
+		this.videoEl = this.stageEl.createEl("video", { cls: "cc-video" });
 		this.videoEl.autoplay = true;
 		this.videoEl.muted = true;
 		this.videoEl.playsInline = true;
-		stage.createDiv({ cls: "cc-guide" });
+
+		this.stageEl.createDiv({ cls: "cc-guide" });
+		// rule of thirds plus a centre cross, hidden by the class on the stage
+		this.stageEl.createDiv({ cls: "cc-thirds" });
+		this.stageEl.createDiv({ cls: "cc-crosshair" });
 
 		this.targetEl = scroll.createDiv({ cls: "cc-target" });
 
@@ -142,6 +163,7 @@ export class CameraView extends ItemView {
 
 		this.stripEl = scroll.createDiv({ cls: "cc-strip" });
 		this.renderStrip();
+		this.applyGridState();
 
 		this.registerDomEvent(root, "keydown", (evt: KeyboardEvent) => {
 			if (evt.key === " " && !this.busy) {
@@ -167,6 +189,23 @@ export class CameraView extends ItemView {
 		this.stream = null;
 		this.session.clear();
 		this.markReady();
+	}
+
+	private applyGridState(): void {
+		if (!this.stageEl) return;
+		if (this.plugin.settings.showGridOverlay) this.stageEl.addClass("cc-grid-on");
+		else this.stageEl.removeClass("cc-grid-on");
+
+		if (this.gridBtn) {
+			if (this.plugin.settings.showGridOverlay) this.gridBtn.addClass("is-active");
+			else this.gridBtn.removeClass("is-active");
+		}
+	}
+
+	private async toggleGrid(): Promise<void> {
+		this.plugin.settings.showGridOverlay = !this.plugin.settings.showGridOverlay;
+		await this.plugin.saveSettings();
+		this.applyGridState();
 	}
 
 	/** shows where the next file will land, before a single photo is taken */
@@ -380,7 +419,7 @@ export class CameraView extends ItemView {
 		this.renderControls();
 	}
 
-	async takeShot(): Promise<void> {
+	async takeShot(options: CaptureOptions = {}): Promise<void> {
 		if (this.busy) return;
 		if (!this.stream) {
 			new Notice(this.t("notice.cameraNotConnected"));
@@ -453,14 +492,31 @@ export class CameraView extends ItemView {
 				width,
 				height,
 			};
-			this.session.add(shot);
-			this.renderStrip();
+
+			// the inline button and the auto-insert setting both write straight into
+			// the note; only the manual flow keeps photos in the strip
+			const shouldInsert = options.insertImmediately ?? this.plugin.settings.autoInsert;
+			let inserted = false;
+			if (shouldInsert) {
+				inserted = await insertIntoGallery(this.app, shot, this.plugin.settings, this.plugin.lang);
+				URL.revokeObjectURL(shot.url);
+			} else {
+				this.session.add(shot);
+				this.renderStrip();
+			}
 
 			const sourceLabel =
 				captured.source === "still" ? this.t("panel.sourceStill") : this.t("panel.sourceFrame");
 			const score = await sharpnessScore(framed).catch(() => -1);
 			if (score >= 0 && score < this.plugin.settings.sharpnessThreshold) {
 				new Notice(this.t("notice.blurry", { score: score.toFixed(1) }));
+			} else if (inserted) {
+				new Notice(
+					this.t("notice.savedAndInserted", {
+						heading: resolveGalleryHeading(this.plugin.settings, this.plugin.lang),
+						path: finalPath,
+					}),
+				);
 			} else {
 				new Notice(
 					this.t("notice.saved", {
