@@ -15,6 +15,7 @@ in one action.
 ## Features
 
 - **Side panel, not a modal**: shoot the whole series, then insert once
+- **Pinned preview**: the live view stays at the top while the gimbal sliders scroll below it
 - **Session strip**: thumbnails, per-photo removal, quick tag buttons
 - **Multiple cameras** with label-based profiles; `deviceId` is not stable between sessions
 - **Virtual device filtering**: OBS, NVIDIA Broadcast, Animaze, FaceRig and vendor virtual cameras are hidden unless you ask for them
@@ -28,10 +29,10 @@ in one action.
 - **Full vault paths in links**, so duplicate file names elsewhere in the vault cannot break an embed
 - **Two insertion modes**: at the cursor, or at an anchor tag or heading
 - **Blur warning** based on the variance of a Laplacian
-- **Target preview** before a single photo is taken: folder, name and extension
+- **Ribbon icon at startup**, no need to run a command first
 - **Interface in English and Russian**, switched automatically or manually
 - **Never freezes**: every camera access has a deadline, a busy device is skipped with a message instead of hanging Obsidian
-- **Camera diagnostics** that writes a technical report to the vault, updated after every camera so a stall is visible
+- **Fast diagnostics** that skip virtual drivers by default
 
 ## Installation
 
@@ -76,9 +77,20 @@ npm run dev       # watch build
 | Run camera diagnostics (report to note) | writes a technical report to the vault |
 
 `Take a photo` is designed to be bound to a single key: one press is enough even when
-the panel has never been opened.
+the panel has never been opened. Inside the panel, `Space` takes a photo.
 
-Inside the panel, `Space` takes a photo.
+## Panel layout
+
+The panel is split in two regions:
+
+- **top, fixed**: camera selector, status line and the live preview. It never scrolls
+  and never shrinks, so you can keep an eye on the frame while dragging the gimbal
+  sliders
+- **bottom, scrolling**: target file info, camera controls, presets, action buttons and
+  the session strip
+
+The preview is also capped at roughly a third of the panel height, so a short window
+cannot push the controls out of reach.
 
 ## Daily workflow
 
@@ -90,8 +102,7 @@ Inside the panel, `Space` takes a photo.
 
 The target line under the preview always shows the folder, file name and extension the
 next photo will get. The saved-file notice also reports which device was used and
-whether the image came from a full-resolution still or from a video frame, so a silent
-fallback never goes unnoticed.
+whether the image came from a full-resolution still or from a video frame.
 
 ## Where files go
 
@@ -123,9 +134,9 @@ Default: `{note} ({date} {time}) №{index}`
 | `{index}` | next free number for this note in this folder, starting at 1 |
 | `{tag}` | the quick tag selected at capture time, if any |
 
-The index is derived from the files already on disk, not from a stored counter, so it
-survives restarts, manual renames and sync between machines. A name collision still
-gets a `-2` suffix rather than overwriting anything.
+The index is derived from the files already on disk, so it survives restarts, manual
+renames and sync between machines. A collision still gets a `-2` suffix rather than
+overwriting anything.
 
 **Do not use `#` before the index.** It is legal on disk but breaks every wikilink
 embed, because Obsidian reads `![[file#1.jpg]]` as "file, heading 1.jpg". The plugin
@@ -207,9 +218,8 @@ editor. Predictable and stateless.
    ## Camera Captures
    ```
 
-   Headings are compared without emoji, punctuation or case, so `## 📷 Camera Captures`
-   also matches. A section ends at the next heading of the same or higher level, at a
-   horizontal rule, or at the end of the note.
+   Headings are compared without emoji, punctuation or case. A section ends at the next
+   heading of the same or higher level, at a horizontal rule, or at the end of the note.
 
 If neither is found, the plugin falls back to the cursor and says so. Paths already
 present in the note are skipped, so pressing insert twice cannot duplicate embeds.
@@ -234,6 +244,7 @@ present in the note are skipped, so pressing insert twice cannot duplicate embed
 | Framing preset | Original | `Original`, `4:3`, `16:9`, `1:1` |
 | Quick tags | empty | your own buttons shown in the panel |
 | Blur warning threshold | 12 | 0 disables the check |
+| Probe virtual cameras during diagnostics | off | measuring virtual drivers adds ~30 s |
 | Server URL | empty | optional local processing server |
 
 ### Quick tags
@@ -285,14 +296,17 @@ browser exposes works. For a fixed desk or overhead setup:
 ## Diagnostics
 
 `Run camera diagnostics (report to note)` writes **Camera 360Link Diagnostics.md** to
-the vault. For every camera it records the resolution actually granted for three
-requests, `getSettings()`, `getCapabilities()`, whether `ImageCapture.takePhoto()` is
-available, and the size, format, dimensions and timing of a still versus a frame from
+the vault. For every probeable camera it records the resolution actually granted for
+three requests, `getSettings()`, `getCapabilities()`, whether `ImageCapture.takePhoto()`
+is available, and the size, format, dimensions and timing of a still versus a frame from
 the video stream, including which of the two `captureStill()` would pick.
 
-### The report is written as the run goes
+**Virtual cameras are skipped by default.** A typical desktop with OBS, NVIDIA Broadcast
+and a vendor utility has six of them, and each costs several seconds; measuring them
+roughly doubles the run. Enable *Probe virtual cameras during diagnostics* when the
+report needs to describe the whole environment, for example when filing an issue.
 
-This matters for troubleshooting. The file is **not** written once at the end:
+### The report is written as the run goes
 
 1. the header lands on disk before the first camera is touched, with a `started:` stamp
 2. the device list is flushed as soon as enumeration finishes
@@ -307,17 +321,15 @@ While the run is still going, the file ends with a marker:
 _[run in progress, started 2026-12-06T18:30:00.000Z, last step: camera 3 of 8: Insta360 Link 2 Pro]_
 ```
 
-So even a run that hangs or is killed leaves a readable answer to two questions: was this
-the run I just started (`started:`), and where did it stop (`last step:`). If the run
-throws, an `Interrupted` section records the step and the error.
+So even a run that hangs or is killed answers two questions: was this the run I just
+started (`started:`), and where did it stop (`last step:`). If the run throws, an
+`Interrupted` section records the step and the error.
 
-Progress is also shown in a persistent notification (`Camera 3 of 8: …`), and every device
-access has a **5 second deadline**. A camera that does not answer is recorded as
+Progress is also shown in a persistent notification, and every device access has a
+**5 second deadline**. A camera that does not answer is recorded as
 `device busy, skipped` and the run continues.
 
-Virtual cameras are always probed here regardless of the display setting, because the
-report is meant to describe the whole environment. The report body is in English by
-design; only the notifications are localized.
+The report body is in English by design; only the notifications are localized.
 
 ## Licence
 
@@ -339,6 +351,7 @@ MIT
 ## Возможности
 
 - **Панель в сайдбаре, а не модалка**: снимаешь серию, вставляешь одной кнопкой
+- **Закреплённое превью**: живой кадр остаётся сверху, а ползунки подвеса прокручиваются под ним
 - **Лента сессии**: превью, удаление отдельного кадра, кнопки быстрых меток
 - **Несколько камер** с профилями по `label`; `deviceId` между сессиями меняется
 - **Фильтр виртуальных устройств**: OBS, NVIDIA Broadcast, Animaze, FaceRig и виртуальные камеры производителей скрыты, пока их не включить
@@ -352,10 +365,10 @@ MIT
 - **Полные пути в ссылках**, поэтому одинаковые имена файлов в других папках волта не ломают вставку
 - **Два режима вставки**: в курсор или по якорю — тегу либо заголовку
 - **Предупреждение о смазе** по дисперсии лапласиана
-- **Предпросмотр цели** до первого снимка: папка, имя и расширение
+- **Иконка на ленте при запуске**, не нужно сначала вызывать команду
 - **Интерфейс на английском и русском**, переключается автоматически или вручную
-- **Не зависает**: у каждого обращения к камере есть таймаут, занятое устройство пропускается с сообщением, а не подвешивает Obsidian
-- **Диагностика камеры**, которая пишет технический отчёт в волт и обновляет его после каждой камеры, поэтому зависание видно
+- **Не зависает**: у каждого обращения к камере есть таймаут, занятое устройство пропускается с сообщением
+- **Быстрая диагностика**: виртуальные драйверы по умолчанию не опрашиваются
 
 ## Установка
 
@@ -400,9 +413,19 @@ npm run dev       # сборка на лету
 | Диагностика камеры (отчёт в заметку) | пишет технический отчёт в волт |
 
 «Сделать снимок» рассчитана на одну горячую клавишу: одного нажатия достаточно, даже
-если панель ни разу не открывалась.
+если панель ни разу не открывалась. Внутри панели `Space` делает снимок.
 
-Внутри панели `Space` делает снимок.
+## Компоновка панели
+
+Панель разделена на две области:
+
+- **верхняя, закреплённая**: выбор камеры, строка состояния и живое превью. Она не
+  прокручивается и не сжимается, поэтому кадр видно, пока крутишь ползунки подвеса
+- **нижняя, прокручиваемая**: информация о файле, управление камерой, пресеты, кнопки
+  действий и лента сессии
+
+Превью дополнительно ограничено примерно третью высоты панели, чтобы в невысоком окне
+элементы управления не уезжали за край.
 
 ## Ежедневный сценарий
 
@@ -430,8 +453,7 @@ Camera Captures/
 
 - Корневая папка настраивается, по умолчанию `Camera Captures`
 - **Раскладывать по папке заметки** включено по умолчанию: если заметка лежит
-  в `Проекты/Альфа`, снимки уйдут в `Camera Captures/Проекты/Альфа`. Заметка
-  в корне волта попадёт прямо в `Camera Captures`
+  в `Проекты/Альфа`, снимки уйдут в `Camera Captures/Проекты/Альфа`
 - `_raw/` повторяет ту же структуру и хранит необработанные кадры
 
 ### Шаблон имени файла
@@ -448,7 +470,7 @@ Camera Captures/
 
 Номер вычисляется по файлам на диске, а не по счётчику в настройках, поэтому
 переживает перезапуски, ручные переименования и синхронизацию между машинами.
-При совпадении имени всё равно добавляется суффикс `-2`, ничего не перезаписывается.
+При совпадении имени всё равно добавляется суффикс `-2`.
 
 **Не ставь `#` перед номером.** На диске он допустим, но ломает каждую wikilink-вставку:
 Obsidian читает `![[файл#1.jpg]]` как «файл, заголовок 1.jpg». Плагин вырезает решётку,
@@ -531,10 +553,9 @@ Obsidian читает `![[файл#1.jpg]]` как «файл, заголово�
    ## Camera Captures
    ```
 
-   Заголовки сравниваются без эмодзи, пунктуации и учёта регистра, поэтому
-   `## 📷 Camera Captures` тоже подойдёт. Раздел заканчивается на следующем
-   заголовке того же или более высокого уровня, на горизонтальной линии или
-   в конце заметки.
+   Заголовки сравниваются без эмодзи, пунктуации и учёта регистра. Раздел
+   заканчивается на следующем заголовке того же или более высокого уровня,
+   на горизонтальной линии или в конце заметки.
 
 Если не найдено ни то ни другое, плагин вставляет в курсор и сообщает об этом.
 Пути, которые уже есть в заметке, пропускаются, поэтому повторное нажатие
@@ -560,6 +581,7 @@ Obsidian читает `![[файл#1.jpg]]` как «файл, заголово�
 | Пресет кадрирования | Original | `Original`, `4:3`, `16:9`, `1:1` |
 | Быстрые метки | пусто | свои кнопки в панели |
 | Порог предупреждения о смазе | 12 | 0 — отключить проверку |
+| Опрашивать виртуальные камеры при диагностике | выкл | измерение виртуальных драйверов добавляет ~30 с |
 | Адрес сервера | пусто | опциональный локальный сервер обработки |
 
 ### Быстрые метки
@@ -610,15 +632,18 @@ Obsidian читает `![[файл#1.jpg]]` как «файл, заголово�
 ## Диагностика
 
 Команда `Диагностика камеры (отчёт в заметку)` создаёт в волте файл
-**Camera 360Link Diagnostics.md**. Для каждой камеры в нём записано, какое
-разрешение реально выдаётся на три запроса, `getSettings()`, `getCapabilities()`,
+**Camera 360Link Diagnostics.md**. Для каждой проверяемой камеры в нём записано,
+какое разрешение реально выдаётся на три запроса, `getSettings()`, `getCapabilities()`,
 доступен ли `ImageCapture.takePhoto()`, а также размер, формат, разрешение и время
 стилла против кадра из видеопотока, включая то, какой из двух вариантов выберет
 `captureStill()`.
 
-### Отчёт пишется по ходу прогона
+**Виртуальные камеры по умолчанию не опрашиваются.** На типичном рабочем столе с OBS,
+NVIDIA Broadcast и утилитой производителя их шесть, и каждая стоит несколько секунд —
+это примерно удваивает время прогона. Включи «Опрашивать виртуальные камеры при
+диагностике», когда отчёт должен описывать всё окружение, например при создании issue.
 
-Это важно для разбора проблем. Файл **не** пишется один раз в конце:
+### Отчёт пишется по ходу прогона
 
 1. шапка попадает на диск до первого обращения к камере, со строкой `started:`
 2. список устройств записывается сразу после перечисления
@@ -637,13 +662,11 @@ _[run in progress, started 2026-12-06T18:30:00.000Z, last step: camera 3 of 8: I
 который я только что начал (`started:`), и где он остановился (`last step:`). Если прогон
 упал с ошибкой, раздел `Interrupted` фиксирует шаг и текст ошибки.
 
-Ход выполнения также виден в постоянном уведомлении (`Камера 3 из 8: …`), а у каждого
-обращения к камере есть **таймаут 5 секунд**. Камера, которая не ответила, помечается
-как `device busy, skipped`, и проверка продолжается.
+Ход выполнения также виден в постоянном уведомлении, а у каждого обращения к камере есть
+**таймаут 5 секунд**. Камера, которая не ответила, помечается как `device busy, skipped`,
+и проверка продолжается.
 
-Виртуальные камеры здесь опрашиваются всегда, независимо от настройки показа, потому
-что отчёт должен описывать всё окружение. Тело отчёта намеренно на английском,
-локализованы только уведомления.
+Тело отчёта намеренно на английском, локализованы только уведомления.
 
 ## Лицензия
 
