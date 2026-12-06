@@ -7,7 +7,7 @@
 		"dev": "node esbuild.config.mjs",
 		"build": "tsc -noEmit -skipLibCheck && node esbuild.config.mjs production",
 		"typecheck": "tsc -noEmit -skipLibCheck",
-		"test": "esbuild test/insert-plan.test.ts --bundle --platform=node --format=cjs --outfile=.test/insert-plan.test.cjs && node --test .test"
+		"test": "node -e \"require('fs').mkdirSync('dist-test',{recursive:true})\" && esbuild test/insert-plan.test.ts --bundle --platform=node --format=cjs --outfile=dist-test/insert-plan.test.cjs && node --test dist-test/insert-plan.test.cjs"
 	},
 	"keywords": [
 		"obsidian",
