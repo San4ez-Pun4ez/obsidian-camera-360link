@@ -1,7 +1,14 @@
 import { App, Notice } from "obsidian";
 import { CollectionCameraSettings } from "./settings";
 import { listCameras, warmUpPermissions } from "./capture/devices";
-import { openStream, stopStream, streamInfo, trackCapabilities } from "./capture/stream";
+import {
+	OPEN_TIMEOUT_MS,
+	OpenOutcome,
+	openStreamWithTimeout,
+	stopStream,
+	streamInfo,
+	trackCapabilities,
+} from "./capture/stream";
 import { captureStill, grabFrame } from "./capture/photo";
 import { CameraDevice } from "./types";
 import { Lang, translate } from "./i18n";
@@ -78,21 +85,37 @@ async function blobMeta(blob: Blob): Promise<string> {
 	return kb + " KB, " + (blob.type || "no type") + ", " + dims;
 }
 
+function describeOutcome(outcome: OpenOutcome): string {
+	if (outcome.status === "ok") return "opened";
+	if (outcome.status === "busy") return "device busy, skipped (no answer in " + outcome.afterMs + " ms)";
+	return "error: " + outcome.error;
+}
+
 /** resolution negotiation only: what the driver actually grants */
-async function probeResolution(device: CameraDevice, w: number, h: number): Promise<string> {
-	let stream: MediaStream | null = null;
+async function probeResolution(device: CameraDevice, w: number, h: number): Promise<{ line: string; outcome: OpenOutcome }> {
+	const outcome = await openStreamWithTimeout({ deviceId: device.deviceId, width: w, height: h }, OPEN_TIMEOUT_MS);
+
+	if (outcome.status === "busy") {
+		return { line: "- request " + w + "×" + h + " → **device busy, skipped**", outcome };
+	}
+	if (outcome.status === "error") {
+		return { line: "- request " + w + "×" + h + " → error: " + outcome.error, outcome };
+	}
+
 	try {
-		stream = await openStream({ deviceId: device.deviceId, width: w, height: h });
-		const info = streamInfo(stream);
-		return "- request " + w + "×" + h + " → got **" + info.width + "×" + info.height + "**";
-	} catch (e) {
-		return "- request " + w + "×" + h + " → error: " + String(e);
+		const info = streamInfo(outcome.stream);
+		return { line: "- request " + w + "×" + h + " → got **" + info.width + "×" + info.height + "**", outcome };
 	} finally {
-		stopStream(stream);
+		stopStream(outcome.stream);
 	}
 }
 
-/** one camera: sizes, capabilities, still versus frame from the stream */
+/**
+ * One camera: sizes, capabilities, still versus frame.
+ *
+ * A device that does not answer within the deadline is skipped entirely: it is
+ * held by another application, and probing it further would stall the whole run.
+ */
 async function probeDevice(device: CameraDevice, settings: CollectionCameraSettings): Promise<string[]> {
 	const out: string[] = [];
 	out.push("## " + device.label + (device.virtual ? " (virtual)" : ""));
@@ -100,26 +123,57 @@ async function probeDevice(device: CameraDevice, settings: CollectionCameraSetti
 	out.push("- deviceId: `" + device.deviceId.slice(0, 16) + "…`");
 	out.push("");
 
-	out.push("### Resolution negotiation");
-	out.push("");
 	const requests: Array<[number, number]> = [
 		[settings.requestWidth, settings.requestHeight],
 		...EXTRA_RESOLUTIONS,
 	];
-	for (const [w, h] of requests) {
-		out.push(await probeResolution(device, w, h));
-		await sleep(150);
+
+	out.push("### Resolution negotiation");
+	out.push("");
+
+	let blocked = false;
+	for (let i = 0; i < requests.length; i++) {
+		const [w, h] = requests[i];
+		const result = await probeResolution(device, w, h);
+		out.push(result.line);
+		// the configured resolution is tried first: if the device is occupied,
+		// trying the others would only add three more timeouts
+		if (i === 0 && result.outcome.status === "busy") {
+			blocked = true;
+			break;
+		}
+		if (i > 0 && result.outcome.status === "ok") await sleep(150);
 	}
 	out.push("");
+
+	if (blocked) {
+		out.push("### Skipped");
+		out.push("");
+		out.push(
+			"Device did not answer within " +
+				OPEN_TIMEOUT_MS +
+				" ms. Another application is holding the camera, typically the capture panel of this plugin. Close it and run diagnostics again.",
+		);
+		out.push("");
+		return out;
+	}
 
 	let stream: MediaStream | null = null;
 	let video: HTMLVideoElement | null = null;
 	try {
-		stream = await openStream({
-			deviceId: device.deviceId,
-			width: settings.requestWidth,
-			height: settings.requestHeight,
-		});
+		const opened = await openStreamWithTimeout(
+			{ deviceId: device.deviceId, width: settings.requestWidth, height: settings.requestHeight },
+			OPEN_TIMEOUT_MS,
+		);
+		if (opened.status !== "ok") {
+			out.push("### Stream could not be opened");
+			out.push("");
+			out.push(describeOutcome(opened));
+			out.push("");
+			return out;
+		}
+
+		stream = opened.stream;
 		video = await makeVideo(stream);
 
 		const track = stream.getVideoTracks()[0];
@@ -215,29 +269,30 @@ async function probeDevice(device: CameraDevice, settings: CollectionCameraSetti
  * what the device really delivers, which UVC controls it exposes, and whether a
  * full-resolution still beats a frame from the video stream.
  *
- * Virtual cameras are always probed here, regardless of the display setting: the
- * point of the report is a complete picture of the environment.
+ * Every open has a deadline, and a busy device is skipped instead of blocking the
+ * run, so the report is always produced. Progress is reported per camera.
  *
  * The report body is intentionally in English: it is a technical artifact meant
- * to be pasted into an issue. Only the notices are localized.
+ * to be pasted into an issue. Only the notifications are localized.
  */
 export async function runDiagnostics(
 	app: App,
 	settings: CollectionCameraSettings,
 	lang: Lang,
 ): Promise<string> {
-	new Notice(translate(lang, "notice.diagRunning"));
+	const progress = new Notice(translate(lang, "notice.diagRunning"), 0);
 
 	const lines: string[] = [];
 	lines.push("# Camera 360Link diagnostics");
 	lines.push("");
 	lines.push("- time: " + nowIso());
-	lines.push("- plugin version: 0.3.2");
+	lines.push("- plugin version: 0.3.3");
 	lines.push("- requested resolution: " + settings.requestWidth + "×" + settings.requestHeight);
 	lines.push("- preset: " + settings.presetId);
 	lines.push("- image format: " + settings.imageFormat);
 	lines.push("- insertion mode: " + settings.insertionMode);
 	lines.push("- filename template: " + settings.filenameTemplate);
+	lines.push("- open timeout per device: " + OPEN_TIMEOUT_MS + " ms");
 	lines.push("- virtual cameras listed: yes (always probed)");
 	lines.push("");
 
@@ -271,6 +326,7 @@ export async function runDiagnostics(
 		lines.push("");
 	}
 
+	progress.setMessage(translate(lang, "notice.diagWarmup"));
 	await warmUpPermissions();
 
 	let devices: CameraDevice[] = [];
@@ -289,16 +345,27 @@ export async function runDiagnostics(
 	});
 	lines.push("");
 
-	for (const device of devices) {
+	for (let i = 0; i < devices.length; i++) {
+		const device = devices[i];
+		progress.setMessage(
+			translate(lang, "notice.diagProgress", {
+				current: i + 1,
+				total: devices.length,
+				label: device.label,
+			}),
+		);
 		lines.push(...(await probeDevice(device, settings)));
 	}
 
+	progress.setMessage(translate(lang, "notice.diagWriting"));
 	const report = lines.join("\n");
 
 	try {
 		await app.vault.adapter.write(REPORT_PATH, report);
+		progress.hide();
 		new Notice(translate(lang, "notice.diagSaved", { path: REPORT_PATH }));
 	} catch (e) {
+		progress.hide();
 		console.error("[camera-360link] failed to write diagnostics", e);
 		new Notice(translate(lang, "notice.diagFailed", { error: String(e) }));
 	}
