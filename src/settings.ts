@@ -37,6 +37,12 @@ export interface CollectionCameraSettings {
 	quickTags: string[];
 	sharpnessThreshold: number;
 	serverUrl: string;
+	/**
+	 * Writes `Camera 360Link Insert Debug.md` into the vault root on every capture
+	 * that tries to reach a note. Off by default: it is a debugging aid, not part
+	 * of normal use, and it litters the vault root.
+	 */
+	writeInsertDebug: boolean;
 }
 
 export const DEFAULT_SETTINGS: CollectionCameraSettings = {
@@ -73,6 +79,7 @@ export const DEFAULT_SETTINGS: CollectionCameraSettings = {
 	quickTags: [],
 	sharpnessThreshold: 12,
 	serverUrl: "",
+	writeInsertDebug: false,
 };
 
 const GALLERY_DEFAULT: Record<Lang, string> = {
@@ -115,6 +122,7 @@ const BOOLEAN_DEFAULTS: Array<keyof CollectionCameraSettings> = [
 	"autoStartOnFolder",
 	"autoStopOnLeave",
 	"groupByParentFolder",
+	"writeInsertDebug",
 ];
 
 /**
