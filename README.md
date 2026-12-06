@@ -12,24 +12,6 @@ The plugin keeps a persistent capture panel open, so a series of photos can be t
 without reopening a dialog, reviewed in a thumbnail strip, and inserted into the note
 in one action.
 
-## Why not fork the existing camera plugin
-
-The well-known community camera plugin is roughly 270 lines with the whole camera
-lifecycle inside a single `onOpen()` closure. Reusing it would have meant carrying
-its problems:
-
-| Issue in the original | Consequence |
-|---|---|
-| `audio: true` when taking a photo | an extra microphone permission prompt and a slower stream start |
-| no resolution constraints | a 4K camera delivers 640×480 or 720p |
-| photo is a PNG frame of the preview | tens of megabytes per file instead of a normal JPEG |
-| the modal closes after every shot | a subject is photographed in five or six passes |
-| `if (!fileExists) createBinary(...)` | on a name collision the file is **not written**, but the link is still inserted |
-| inline `![name](path)` links | no wikilink sizing and no navigation |
-| the single setting is a folder | no presets, no device profile, no naming control |
-
-Camera 360Link is a rewrite, not a fork.
-
 ## Features
 
 - **Side panel, not a modal**: shoot the whole series, then insert once
@@ -244,23 +226,6 @@ MIT
 
 Панель съёмки остаётся открытой, поэтому серию снимков можно сделать без повторного
 открытия окна, просмотреть в ленте превью и вставить в заметку одним действием.
-
-## Зачем свой плагин, а не форк существующего
-
-Известный плагин для съёмки — около 270 строк, весь жизненный цикл камеры внутри одной
-функции `onOpen()`. Форк означал бы перенос его проблем:
-
-| Проблема в оригинале | Последствие |
-|---|---|
-| `audio: true` при съёмке фото | лишний запрос доступа к микрофону, медленный старт потока |
-| нет ограничений разрешения | 4K-камера отдаёт 640×480 или 720p |
-| снимок — PNG-кадр превью | десятки мегабайт на файл вместо нормального JPEG |
-| модалка закрывается после каждого снимка | серия снимается в пять-шесть заходов |
-| `if (!fileExists) createBinary(...)` | при совпадении имени файл **не создаётся**, а ссылка вставляется |
-| инлайн-ссылки `![имя](путь)` | не работают wikilink-размеры и навигация |
-| единственная настройка — папка | нет пресетов, профиля камеры и управления именами |
-
-Camera 360Link — переписывание с нуля, а не форк.
 
 ## Возможности
 
