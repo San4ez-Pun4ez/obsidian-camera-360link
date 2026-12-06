@@ -1,4 +1,4 @@
-import { Plugin, WorkspaceLeaf } from "obsidian";
+import { Notice, Plugin, WorkspaceLeaf } from "obsidian";
 import { CameraView, VIEW_TYPE_CAMERA } from "./ui/CameraView";
 import { Camera360LinkSettingTab } from "./ui/SettingsTab";
 import { CollectionCameraSettings, DEFAULT_SETTINGS, migrateSettings } from "./settings";
@@ -26,19 +26,13 @@ export default class Camera360LinkPlugin extends Plugin {
 		this.addCommand({
 			id: "shoot",
 			name: this.t("cmd.shoot"),
-			callback: () => {
-				const view = this.getView();
-				if (view) void view.takeShot();
-			},
+			callback: () => void this.shootNow(),
 		});
 
 		this.addCommand({
 			id: "insert-session",
 			name: this.t("cmd.insert"),
-			callback: () => {
-				const view = this.getView();
-				if (view) void view.insertAll();
-			},
+			callback: () => void this.insertNow(),
 		});
 
 		this.addCommand({
@@ -62,6 +56,44 @@ export default class Camera360LinkPlugin extends Plugin {
 		const leaves = this.app.workspace.getLeavesOfType(VIEW_TYPE_CAMERA);
 		const view = leaves[0]?.view;
 		return view instanceof CameraView ? view : null;
+	}
+
+	/**
+	 * One keystroke has to be enough: if the panel is closed, open it, wait until
+	 * the camera is actually ready, then shoot. Silently doing nothing (the old
+	 * behaviour) looked like a broken command.
+	 */
+	async shootNow(): Promise<void> {
+		const view = await this.ensureView();
+		if (!view) {
+			new Notice(this.t("notice.panelNotReady"));
+			return;
+		}
+
+		const ready = await view.waitForReady();
+		if (!ready) {
+			new Notice(this.t("notice.cameraBusy"));
+			return;
+		}
+
+		await view.takeShot();
+	}
+
+	async insertNow(): Promise<void> {
+		const view = this.getView();
+		if (!view) {
+			new Notice(this.t("notice.noShots"));
+			return;
+		}
+		await view.insertAll();
+	}
+
+	/** returns the panel, creating it when needed */
+	private async ensureView(): Promise<CameraView | null> {
+		const existing = this.getView();
+		if (existing) return existing;
+		await this.activateView();
+		return this.getView();
 	}
 
 	async activateView(): Promise<void> {
