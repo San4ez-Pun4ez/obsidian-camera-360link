@@ -1,6 +1,13 @@
 # Roadmap
 
-## 0.6.2 — insertion rewrite (current)
+## 0.6.3 — insertion diagnostics (current)
+
+- [x] Every capture that tries to reach a note records its decisions
+- [x] The chosen note, the resolved heading, the plan, the applied method and the verified result are written to `Camera 360Link Insert Debug.md`
+- [x] Only the latest attempt is kept, so one photo reproduces the failure
+- [x] The report format is a pure module with tests, not console output
+
+## 0.6.2 — insertion rewrite
 
 - [x] Insertion expressed as a text transform, so line numbers are computed at write time
 - [x] Minimal diff applied to the editor, keeping the cursor and the undo history
