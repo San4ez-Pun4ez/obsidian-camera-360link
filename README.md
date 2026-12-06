@@ -17,14 +17,18 @@ in one action.
 - **Side panel, not a modal**: shoot the whole series, then insert once
 - **Session strip**: thumbnails, per-photo removal, quick tag buttons
 - **Multiple cameras** with label-based profiles; `deviceId` is not stable between sessions
+- **Virtual device filtering**: OBS, NVIDIA Broadcast, Animaze, FaceRig and vendor virtual cameras are hidden unless you ask for them
 - **`ImageCapture.takePhoto()`** for a full-resolution still, with a fallback to a frame from the video stream
+- **Camera controls** in the panel, built strictly from `getCapabilities()`: pan, tilt, zoom, focus, white balance, brightness, contrast
+- **Camera presets**: save the current PTZ, focus and white balance state under a name and restore it in one click
+- **Image format**: JPEG, WebP or PNG, and the saved extension always matches the real file contents
 - **Framing presets**: `Original`, `4:3`, `16:9`, `1:1`
 - **Raw plus processed**: originals kept in `_raw/`, so photos can be re-rendered with another preset later
 - **Safe file names**: characters illegal on Windows are replaced, emoji stripped, index numbering per note
 - **Full vault paths in links**, so duplicate file names elsewhere in the vault cannot break an embed
 - **Two insertion modes**: at the cursor, or at an anchor tag or heading
 - **Blur warning** based on the variance of a Laplacian
-- **Target preview** before a single photo is taken: folder, name and index
+- **Target preview** before a single photo is taken: folder, name and extension
 - **Interface in English and Russian**, switched automatically or manually
 - **Camera diagnostics** command that writes a technical report to the vault
 
@@ -80,7 +84,7 @@ Inside the panel, `Space` takes a photo.
 4. Review the strip, remove anything you do not want
 5. Press **Insert into note**
 
-The target line under the preview always shows the folder, file name and index the
+The target line under the preview always shows the folder, file name and extension the
 next photo will get.
 
 ## Where files go
@@ -92,7 +96,7 @@ Camera Captures/
     Note title (2026-01-01 10-00-05) #2.jpg
   _raw/
     My Project/
-      Note title (2026-01-01 10-00-00) #1.jpg
+      Note title (2026-01-01 10-00-00) #1.png
 ```
 
 - The captures folder is configurable and defaults to `Camera Captures`
@@ -116,6 +120,57 @@ Default: `{note} ({date} {time}) #{index}`
 The index is derived from the files already on disk, not from a stored counter, so it
 survives restarts, manual renames and sync between machines. A name collision still
 gets a `-2` suffix rather than overwriting anything.
+
+### Image format
+
+| Format | Behaviour |
+|---|---|
+| JPEG (default) | quality from the active framing preset, roughly 0.92–0.95 |
+| WebP | smaller for the same visual quality, capped at 0.95 |
+| PNG | lossless and the largest by far; a 4K still can reach several megabytes |
+
+The extension is taken from the bytes that were actually written, never hardcoded. A
+camera that returns `image/png` from `takePhoto()` produces a `.png` file even when the
+setting says JPEG, and the file is re-encoded to the chosen format first.
+
+The raw file keeps the camera's own format, so `_raw/` may contain a different
+extension than the processed folder. That is intentional: the original is preserved
+exactly as delivered.
+
+## Camera controls
+
+Expand **Camera controls** under the preview. The panel is generated from what the
+connected track actually reports, so a camera without PTZ simply shows no PTZ sliders.
+
+| Control | Notes |
+|---|---|
+| Pan, tilt | gimbal position, applied through `applyConstraints` |
+| Zoom | reported in device units; on many cameras this is a sensor crop |
+| Focus mode | Auto / Manual, only when the device offers both |
+| Focus distance | percentage of the camera's own range, not centimetres |
+| White balance mode | Auto / Manual |
+| Color temperature | in kelvin, within the range the device reports |
+| Brightness, contrast | when exposed |
+
+Exposure time and ISO are deliberately absent: browsers do not expose them for UVC
+cameras, even on hardware whose vendor software can set them. Use the vendor
+application for those, and keep the values stable so a series of photos matches.
+
+Switching focus or white balance to Manual applies the current slider value at the
+same moment, otherwise the camera keeps whatever auto had chosen.
+
+### Camera presets
+
+Below the sliders, saved states for the current camera:
+
+- type a name and press **Save current** to snapshot pan, tilt, zoom, focus mode and
+  distance, white balance mode and temperature, brightness and contrast
+- pick a preset and press **Apply** to restore all of it at once
+- press **Delete** to remove the selected preset
+
+Presets are bound to the camera **label**, not to a device id, because ids change
+between sessions and after a replug. Only values the device actually reports are
+stored, so a preset taken on one camera carries nothing meaningless to another.
 
 ## Insertion modes
 
@@ -152,17 +207,19 @@ present in the note are skipped, so pressing insert twice cannot duplicate embed
 
 | Setting | Default | Purpose |
 |---|---|---|
-| Language | Auto | Interface language: Auto, English, Русский. Auto follows the Obsidian language |
+| Language | Auto | Interface language: Auto, English, Русский |
 | Captures folder | `Camera Captures` | root folder, created automatically |
 | Raw subfolder | `_raw` | untouched captures |
 | Group by note folder | on | mirror the note's parent folder |
 | File name template | `{note} ({date} {time}) #{index}` | naming |
+| Image format | JPEG | JPEG, WebP or PNG |
 | Insertion mode | At the cursor | cursor or anchor |
 | Anchor tag | `<!-- camera-captures -->` | marker inserted after |
 | Anchor heading | `## Camera Captures` | fallback section |
 | Link format | wikilink | `![[file|width]]` or `![name](path)` |
 | Embed width | 400 | 0 inserts links with no size |
 | Requested resolution | `3840x2160` | ideal constraints, the driver may return less |
+| Show virtual cameras | off | list OBS, NVIDIA Broadcast, Animaze and similar |
 | Framing preset | Original | `Original`, `4:3`, `16:9`, `1:1` |
 | Quick tags | empty | your own buttons shown in the panel |
 | Blur warning threshold | 12 | 0 disables the check |
@@ -172,8 +229,7 @@ present in the note are skipped, so pressing insert twice cannot duplicate embed
 
 An empty list by default. Add any number of labels in the settings; each becomes a
 button in the capture panel. The selected tag is appended to the file name and shown
-under the thumbnail. Useful for `front`, `back`, `macro`, `detail`, or anything else
-you photograph repeatedly.
+under the thumbnail. Useful for `front`, `back`, `macro`, `detail`.
 
 ## Presets
 
@@ -181,7 +237,7 @@ Applied at capture time to every photo, so a gallery stays visually consistent.
 
 | Preset | Behaviour |
 |---|---|
-| `Original` | no resize, no re-encode; the still is saved as delivered |
+| `Original` | no resize; re-encoded only if the format differs |
 | `4:3` | 2400 px long side, uniform margins on a dark background |
 | `16:9` | 2560 px long side, uniform margins on a dark background |
 | `1:1` | 2000 px square, uniform margins on a dark background |
@@ -189,17 +245,29 @@ Applied at capture time to every photo, so a gallery stays visually consistent.
 Because the raw capture is always kept, changing the preset later does not lose
 anything: photos can be re-rendered from `_raw/`.
 
+## Storage providers
+
+Saving is routed through a `StorageProvider` interface. The shipped implementation,
+`VaultStorageProvider`, writes into the vault. The interface exposes only what the
+capture pipeline needs — create a folder chain, check existence, list base names,
+write bytes — and takes plain `/`-separated paths, so a future WebDAV or S3 provider
+can mirror the same folder structure without touching the capture code.
+
+This is groundwork, not a finished feature: there is no remote provider yet, and no
+interface for choosing one. It exists so that adding one later does not require a
+rewrite of the pipeline.
+
 ## Camera notes
 
 The plugin drives cameras only through standard Chromium media APIs, so any camera the
-browser exposes works. For a fixed desk or overhead setup, a few practical points:
+browser exposes works. For a fixed desk or overhead setup:
 
 - Turn off vendor auto-framing and tracking while shooting a series. If the frame moves
   between shots, the preset margins no longer line up
 - Lock exposure and white balance, otherwise colour drifts between photos
 - Avoid digital zoom: it crops the sensor, and detail is usually the point
-- Vendor-specific features implemented as proprietary XU controls are not reachable
-  from a browser context, so they have to be configured in the vendor application
+- Vendor features implemented as proprietary XU controls are not reachable from a
+  browser context, so they have to be configured in the vendor application
 
 ## Diagnostics
 
@@ -207,8 +275,10 @@ browser exposes works. For a fixed desk or overhead setup, a few practical point
 the vault. For every camera it records the resolution actually granted for three
 requests, `getSettings()`, `getCapabilities()`, whether `ImageCapture.takePhoto()` is
 available, and the size, format, dimensions and timing of a still versus a frame from
-the video stream. Useful when filing an issue. The report body is in English by design;
-only the notices are localized.
+the video stream. Virtual cameras are always probed here regardless of the display
+setting, because the report is meant to describe the whole environment.
+
+The report body is in English by design; only the notices are localized.
 
 ## Licence
 
@@ -232,14 +302,18 @@ MIT
 - **Панель в сайдбаре, а не модалка**: снимаешь серию, вставляешь одной кнопкой
 - **Лента сессии**: превью, удаление отдельного кадра, кнопки быстрых меток
 - **Несколько камер** с профилями по `label`; `deviceId` между сессиями меняется
+- **Фильтр виртуальных устройств**: OBS, NVIDIA Broadcast, Animaze, FaceRig и виртуальные камеры производителей скрыты, пока их не включить
 - **`ImageCapture.takePhoto()`** для полноразмерного стилла, с откатом на кадр из видеопотока
+- **Управление камерой** в панели, построенное строго по `getCapabilities()`: поворот, наклон, зум, фокус, баланс белого, яркость, контраст
+- **Пресеты камеры**: сохранить текущее положение подвеса, фокус и баланс белого под именем и вернуть одним нажатием
+- **Формат изображения**: JPEG, WebP или PNG, причём расширение файла всегда совпадает с реальным содержимым
 - **Пресеты кадрирования**: `Original`, `4:3`, `16:9`, `1:1`
 - **Оригинал плюс обработанный файл**: сырьё в `_raw/`, чтобы позже пересобрать фото другим пресетом
 - **Безопасные имена**: запрещённые Windows символы заменяются, эмодзи вырезаются, нумерация по заметке
 - **Полные пути в ссылках**, поэтому одинаковые имена файлов в других папках волта не ломают вставку
 - **Два режима вставки**: в курсор или по якорю — тегу либо заголовку
 - **Предупреждение о смазе** по дисперсии лапласиана
-- **Предпросмотр цели** до первого снимка: папка, имя и номер
+- **Предпросмотр цели** до первого снимка: папка, имя и расширение
 - **Интерфейс на английском и русском**, переключается автоматически или вручную
 - **Команда диагностики**, которая пишет технический отчёт в волт
 
@@ -295,7 +369,7 @@ npm run dev       # сборка на лету
 4. Просмотри ленту, удали лишнее
 5. Нажми **Вставить в заметку**
 
-Строка под превью всегда показывает папку, имя файла и номер, которые получит
+Строка под превью всегда показывает папку, имя файла и расширение, которые получит
 следующий снимок.
 
 ## Куда попадают файлы
@@ -307,7 +381,7 @@ Camera Captures/
     Заголовок заметки (2026-01-01 10-00-05) #2.jpg
   _raw/
     Мой проект/
-      Заголовок заметки (2026-01-01 10-00-00) #1.jpg
+      Заголовок заметки (2026-01-01 10-00-00) #1.png
 ```
 
 - Корневая папка настраивается, по умолчанию `Camera Captures`
@@ -331,6 +405,57 @@ Camera Captures/
 Номер вычисляется по файлам на диске, а не по счётчику в настройках, поэтому
 переживает перезапуски, ручные переименования и синхронизацию между машинами.
 При совпадении имени всё равно добавляется суффикс `-2`, ничего не перезаписывается.
+
+### Формат изображения
+
+| Формат | Поведение |
+|---|---|
+| JPEG (по умолчанию) | качество из активного пресета, примерно 0.92–0.95 |
+| WebP | меньше при том же визуальном качестве, ограничение 0.95 |
+| PNG | без сжатия и самый большой; 4K-стилл может занимать несколько мегабайт |
+
+Расширение берётся из реально записанных байт и никогда не задаётся жёстко. Если
+камера отдаёт `image/png` из `takePhoto()`, файл получит `.png` даже когда в настройках
+выбран JPEG, но перед записью он будет перекодирован в выбранный формат.
+
+Файл в `_raw/` сохраняет собственный формат камеры, поэтому расширение там может
+отличаться от обработанной папки. Так и задумано: оригинал сохраняется ровно таким,
+каким его отдала камера.
+
+## Управление камерой
+
+Разверни блок **Управление камерой** под превью. Панель строится по тому, что реально
+сообщает подключённый трек, поэтому камера без подвеса просто не покажет ползунков PTZ.
+
+| Параметр | Замечания |
+|---|---|
+| Поворот, наклон | положение подвеса, применяется через `applyConstraints` |
+| Зум | в единицах устройства; на многих камерах это кроп сенсора |
+| Режим фокуса | Авто / Вручную, только если устройство отдаёт оба |
+| Дистанция фокуса | процент диапазона камеры, не сантиметры |
+| Режим баланса белого | Авто / Вручную |
+| Цветовая температура | в кельвинах, в пределах диапазона устройства |
+| Яркость, контраст | если отдаются |
+
+Выдержки и ISO здесь намеренно нет: браузеры не отдают их для UVC-камер, даже если
+фирменный софт умеет их менять. Для них используй приложение производителя и держи
+значения неизменными, чтобы серия снимков выглядела одинаково.
+
+При переключении фокуса или баланса белого в «Вручную» сразу применяется текущее
+значение ползунка, иначе камера сохранит то, что выбрал авторежим.
+
+### Пресеты камеры
+
+Под ползунками — сохранённые состояния для текущей камеры:
+
+- введи название и нажми **Сохранить текущие**, чтобы запомнить поворот, наклон, зум,
+  режим и дистанцию фокуса, режим и температуру баланса белого, яркость и контраст
+- выбери пресет и нажми **Применить**, чтобы вернуть всё сразу
+- нажми **Удалить**, чтобы убрать выбранный пресет
+
+Пресеты привязаны к **метке** камеры, а не к её id, потому что id меняется между
+сессиями и после переподключения. Сохраняются только те значения, которые устройство
+реально отдаёт, поэтому пресет с одной камеры не несёт бессмысленных полей для другой.
 
 ## Режимы вставки
 
@@ -369,17 +494,19 @@ Camera Captures/
 
 | Настройка | По умолчанию | Назначение |
 |---|---|---|
-| Язык | Авто | Язык интерфейса: Авто, English, Русский. Авто следует языку Obsidian |
+| Язык | Авто | Язык интерфейса: Авто, English, Русский |
 | Корневая папка для фото | `Camera Captures` | создаётся автоматически |
 | Подпапка с оригиналами | `_raw` | необработанные снимки |
 | Раскладывать по папке заметки | вкл | повторять папку заметки |
 | Шаблон имени файла | `{note} ({date} {time}) #{index}` | именование |
+| Формат изображения | JPEG | JPEG, WebP или PNG |
 | Режим вставки | В позицию курсора | курсор или якорь |
 | Тег-якорь | `<!-- camera-captures -->` | маркер, после которого вставлять |
 | Заголовок-якорь | `## Camera Captures` | раздел-запасной вариант |
 | Формат ссылки | wikilink | `![[файл|ширина]]` или `![имя](путь)` |
 | Ширина вставки | 400 | 0 — ссылки без размера |
 | Запрашиваемое разрешение | `3840x2160` | ideal-ограничения, драйвер может отдать меньше |
+| Показывать виртуальные камеры | выкл | показывать OBS, NVIDIA Broadcast, Animaze и подобные |
 | Пресет кадрирования | Original | `Original`, `4:3`, `16:9`, `1:1` |
 | Быстрые метки | пусто | свои кнопки в панели |
 | Порог предупреждения о смазе | 12 | 0 — отключить проверку |
@@ -389,8 +516,7 @@ Camera Captures/
 
 По умолчанию список пуст. Добавь любое количество меток в настройках — каждая
 станет кнопкой в панели съёмки. Выбранная метка дописывается в имя файла и
-показывается под превью. Удобно для `спереди`, `сзади`, `макро`, `деталь`
-и любых других повторяющихся подписей.
+показывается под превью. Удобно для `спереди`, `сзади`, `макро`, `деталь`.
 
 ## Пресеты
 
@@ -398,7 +524,7 @@ Camera Captures/
 
 | Пресет | Поведение |
 |---|---|
-| `Original` | без изменения размера и перекодирования; стилл сохраняется как получен |
+| `Original` | без изменения размера; перекодируется только при смене формата |
 | `4:3` | длинная сторона 2400 px, одинаковые поля на тёмном фоне |
 | `16:9` | длинная сторона 2560 px, одинаковые поля на тёмном фоне |
 | `1:1` | квадрат 2000 px, одинаковые поля на тёмном фоне |
@@ -406,11 +532,22 @@ Camera Captures/
 Необработанный кадр сохраняется всегда, поэтому смена пресета ничего не теряет:
 фото можно пересобрать из `_raw/`.
 
+## Провайдеры хранения
+
+Сохранение идёт через интерфейс `StorageProvider`. Реализация по умолчанию,
+`VaultStorageProvider`, пишет в волт. Интерфейс отдаёт только то, что нужно конвейеру
+съёмки — создать цепочку папок, проверить существование, перечислить имена файлов,
+записать байты — и принимает обычные пути через `/`, поэтому будущий провайдер WebDAV
+или S3 сможет повторять ту же структуру папок без правок в коде съёмки.
+
+Это задел, а не готовая функция: удалённого провайдера пока нет, и выбирать его в
+интерфейсе тоже нельзя. Смысл в том, чтобы добавление такого провайдера позже не
+требовало переписать конвейер.
+
 ## Замечания по камерам
 
 Плагин управляет камерой только штатными Chromium media API, поэтому работает
-с любой камерой, которую видит браузер. Для стационарной настольной съёмки есть
-несколько практических моментов:
+с любой камерой, которую видит браузер. Для стационарной настольной съёмки:
 
 - Отключи фирменное авто-кадрирование и трекинг при съёмке серии. Если кадр
   смещается между снимками, поля пресета уже не совпадают
@@ -425,8 +562,10 @@ Camera Captures/
 **Camera 360Link Diagnostics.md**. Для каждой камеры в нём записано, какое
 разрешение реально выдаётся на три запроса, `getSettings()`, `getCapabilities()`,
 доступен ли `ImageCapture.takePhoto()`, а также размер, формат, разрешение и время
-стилла против кадра из видеопотока. Полезно при создании issue. Тело отчёта
-намеренно на английском, локализованы только уведомления.
+стилла против кадра из видеопотока. Виртуальные камеры здесь опрашиваются всегда,
+независимо от настройки показа, потому что отчёт должен описывать всё окружение.
+
+Тело отчёта намеренно на английском, локализованы только уведомления.
 
 ## Лицензия
 
