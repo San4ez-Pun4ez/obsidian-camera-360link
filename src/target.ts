@@ -14,16 +14,37 @@ export type TextTransform = (source: string) => string | null;
 /** used everywhere a trace is optional, so callers that do not care stay simple */
 const silent: TraceFn = () => {};
 
+/**
+ * How long an editor change is given to reach the file before the plugin writes
+ * the file itself. Obsidian saves on a debounce, so an immediate read is usually
+ * stale by a few hundred milliseconds; waiting a moment avoids a redundant write
+ * in the normal case without ever accepting a buffer-only change.
+ */
+const PERSIST_TIMEOUT_MS = 1200;
+const PERSIST_STEP_MS = 150;
+
+function sleep(ms: number): Promise<void> {
+	return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 export interface InsertTarget {
 	file: TFile;
 	/** "editor" keeps the cursor and undo history, "file" works without a view */
 	kind: "editor" | "file";
-	/** current content, from the editor when one is attached */
+	/** current content: the editor buffer when a live editor is attached */
 	read(): Promise<string>;
 	/**
-	 * Runs the transform against the live content and reports whether the text
-	 * really changed. A `true` result means the stored note now contains the
-	 * insertion, verified by comparing the resulting text.
+	 * Content stored in the note file itself, never the editor buffer.
+	 *
+	 * This distinction is the whole reason the insertion used to "succeed" while
+	 * the note stayed empty: a buffer can accept a change that the file never
+	 * receives, so only this reading proves an insertion happened.
+	 */
+	readPersisted(): Promise<string>;
+	/**
+	 * Runs the transform against the live content and reports whether the note
+	 * really changed. A `true` result means the note file contains the insertion,
+	 * verified by reading it back, not merely by asking the editor.
 	 */
 	applyTransform(transform: TextTransform, trace?: TraceFn): Promise<boolean>;
 }
@@ -33,6 +54,16 @@ function markdownViews(app: App): MarkdownView[] {
 		.getLeavesOfType("markdown")
 		.map((leaf) => leaf.view)
 		.filter((view): view is MarkdownView => view instanceof MarkdownView);
+}
+
+/** "source" covers live preview and source mode, "preview" is reading view */
+function viewMode(view: MarkdownView): string {
+	try {
+		const mode = (view as any).getMode?.();
+		return typeof mode === "string" ? mode : "unknown";
+	} catch (e) {
+		return "unknown";
+	}
 }
 
 /**
@@ -119,20 +150,69 @@ async function writeThroughVault(
 	}
 }
 
+/**
+ * Waits for the editor change to land in the file. Obsidian saves on a debounce,
+ * so the first read is normally stale; polling avoids writing a file that is
+ * about to be saved anyway, while still refusing to accept a buffer-only change.
+ */
+async function waitForFile(
+	app: App,
+	file: TFile,
+	expected: string,
+	trace: TraceFn = silent,
+): Promise<{ ok: boolean; content: string }> {
+	const deadline = Date.now() + PERSIST_TIMEOUT_MS;
+	let content = "";
+
+	for (;;) {
+		try {
+			content = await app.vault.read(file);
+		} catch (e) {
+			trace("file read", "FAILED: " + String(e));
+			return { ok: false, content: "" };
+		}
+		if (content === expected) {
+			trace("file verified", "the note on disk contains the expected text");
+			return { ok: true, content };
+		}
+		if (Date.now() >= deadline) break;
+		await sleep(PERSIST_STEP_MS);
+	}
+
+	trace(
+		"file did not change",
+		"the file still holds " +
+			content.length +
+			" chars, the editor wanted " +
+			expected.length +
+			" — the change never left the buffer",
+	);
+	return { ok: false, content };
+}
+
 export async function resolveInsertTarget(
 	app: App,
 	preferred: TFile | null,
 	trace: TraceFn = silent,
 ): Promise<InsertTarget | null> {
 	const view = findMarkdownView(app, preferred, trace);
+	const mode = view ? viewMode(view) : "none";
+	if (view) trace("view mode", mode + (mode === "preview" ? " — reading view, no editor buffer to save" : ""));
 
-	if (view && view.file) {
+	/*
+	 * A leaf in reading view has no live editor: `replaceRange` writes into a text
+	 * object that Obsidian never flushes, so the buffer appears to change while the
+	 * file keeps its old content. That is exactly how an insertion reported success
+	 * on a note that stayed empty. Such a leaf is written as a file instead.
+	 */
+	if (view && view.file && mode !== "preview") {
 		const file = view.file;
 		const editor = view.editor;
 		return {
 			file,
 			kind: "editor",
 			read: async () => editor.getValue(),
+			readPersisted: async () => app.vault.read(file),
 			applyTransform: async (transform: TextTransform, inner: TraceFn = silent) => {
 				const before = editor.getValue();
 				inner("read through", "editor.getValue(), " + before.length + " chars");
@@ -164,63 +244,69 @@ export async function resolveInsertTarget(
 						" chars",
 				);
 
+				let bufferOk = false;
 				try {
 					// a minimal replacement keeps the cursor and the undo history
 					editor.replaceRange(range.text, range.from, range.to);
+					bufferOk = editor.getValue() === next;
 				} catch (e) {
 					inner("editor replaceRange", "threw: " + String(e));
 					console.warn("[camera-360link] editor replacement failed", e);
 				}
+				inner(
+					"editor buffer",
+					bufferOk
+						? "holds the expected text, but that is not proof the note was saved"
+						: "does not hold the expected text",
+				);
 
-				if (editor.getValue() === next) {
-					inner("editor verified", "the editor content matches the expected text");
-					return true;
+				// the buffer is a claim, the file is the evidence
+				if (bufferOk) {
+					const persisted = await waitForFile(app, file, next, inner);
+					if (persisted.ok) return true;
 				}
 
 				/*
-				 * The editor accepted the call but its content did not change. That
-				 * happens for a leaf in preview mode or a detached view. Writing the
-				 * file alone is not enough: the editor keeps its stale buffer and can
-				 * save it over the file later, which is exactly how an insertion used
-				 * to report success while the note stayed untouched. So the editor is
-				 * forced to the same text as well, and only both together count.
+				 * The buffer took the change and the file never got it. Writing the
+				 * file alone would leave the editor holding text that can be saved over
+				 * it later, so the buffer is forced to the same text as well, and then
+				 * the file is read back: only a file that really contains the insertion
+				 * counts as success.
 				 */
-				inner(
-					"editor did not change",
-					"content stayed at " +
-						editor.getValue().length +
-						" chars instead of " +
-						next.length +
-						" — writing the file and syncing the view",
-				);
-				console.warn("[camera-360link] editor did not change, writing the file and syncing the view");
-
+				inner("vault write required", "the note file has to be written directly");
 				const written = await writeThroughVault(app, file, next, inner);
-				let synced = false;
-				try {
-					editor.setValue(next);
-					synced = editor.getValue() === next;
-				} catch (e) {
-					inner("editor setValue", "threw: " + String(e));
-					console.warn("[camera-360link] could not sync the editor buffer", e);
+
+				let synced = bufferOk;
+				if (!synced) {
+					try {
+						editor.setValue(next);
+						synced = editor.getValue() === next;
+					} catch (e) {
+						inner("editor setValue", "threw: " + String(e));
+						console.warn("[camera-360link] could not sync the editor buffer", e);
+					}
+					inner("editor buffer synced", synced ? "yes" : "no — the editor still holds other text");
 				}
-				inner("editor buffer synced", synced ? "yes" : "no — the editor still holds other text");
-				return written && synced;
+
+				const verified = await waitForFile(app, file, next, inner);
+				if (!written && !verified.ok) return false;
+				return synced && verified.ok;
 			},
 		};
 	}
 
-	const file = preferred ?? app.workspace.getActiveFile();
+	const file = view?.file ?? preferred ?? app.workspace.getActiveFile();
 	if (!file) {
 		trace("target file", "none — no preferred note, no active file, nothing to write into");
 		return null;
 	}
-	trace("target file", file.path + " — written as a file, no view involved");
+	trace("target file", file.path + " — written as a file, no editor buffer involved");
 
 	return {
 		file,
 		kind: "file",
 		read: async () => app.vault.read(file),
+		readPersisted: async () => app.vault.read(file),
 		applyTransform: async (transform: TextTransform, inner: TraceFn = silent) => {
 			const before = await app.vault.read(file);
 			inner("read through", "vault.read, " + before.length + " chars");
@@ -236,7 +322,12 @@ export async function resolveInsertTarget(
 			}
 			inner("transform", "produced " + next.length + " chars");
 
-			return writeThroughVault(app, file, next, inner);
+			const written = await writeThroughVault(app, file, next, inner);
+			if (!written) return false;
+
+			// a write that reports success is still only a claim until it is read back
+			const verified = await waitForFile(app, file, next, inner);
+			return verified.ok;
 		},
 	};
 }
