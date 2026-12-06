@@ -3,8 +3,9 @@ import { Shot } from "./types";
 import { CollectionCameraSettings, resolveGalleryHeading } from "./settings";
 import { Lang } from "./i18n";
 import { buildEmbed } from "./insert-plan";
-import { applyGalleryPlan, planGalleryInsertion } from "./gallery-plan";
+import { applyGalleryPlan, findSection, planGalleryInsertion } from "./gallery-plan";
 import { resolveInsertTarget } from "./target";
+import { buildDebugReport, createTrace, DEBUG_FILE, DebugPlanInfo } from "./insert-debug";
 
 /**
  * Writes a single freshly captured photo straight into the gallery section.
@@ -16,6 +17,11 @@ import { resolveInsertTarget } from "./target";
  *
  * No user-facing message is shown here on purpose: the caller already knows the
  * file was saved and reports "saved but not inserted" in one place.
+ *
+ * Every attempt also writes its decisions to `Camera 360Link Insert Debug.md` in
+ * the vault root. There are several ways for the insertion to end without
+ * touching the note, and from the outside they are indistinguishable; the note
+ * says which one happened without needing a debugger.
  */
 export async function insertIntoGallery(
 	app: App,
@@ -24,27 +30,139 @@ export async function insertIntoGallery(
 	lang: Lang,
 	preferredFile: TFile | null = null,
 ): Promise<boolean> {
-	const target = await resolveInsertTarget(app, preferredFile);
-	if (!target) return false;
-
+	const trace = createTrace();
 	const heading = resolveGalleryHeading(settings, lang);
 	const embed = buildEmbed(shot.finalPath, settings);
-	if (!embed || !embed.trim()) return false;
 
-	const changed = await target.applyTransform((current) => {
-		// the note may already carry this photo, for example after a retry
-		if (current.includes(shot.finalPath)) return null;
+	let plan: DebugPlanInfo | null = null;
+	let before = "";
+	let expected: string | null = null;
+	let after = "";
+	let inserted = false;
 
-		const lines = current.split("\n");
-		const { plan } = planGalleryInsertion(lines, heading, [embed]);
-		if (!plan.text) return null;
+	trace("shot", shot.finalPath);
+	trace("embed", embed || "(empty — the embed could not be built)");
+	trace(
+		"gallery heading",
+		"stored " +
+			JSON.stringify(settings.galleryHeading) +
+			", resolved " +
+			JSON.stringify(heading) +
+			", language " +
+			lang,
+	);
 
-		return applyGalleryPlan(lines, plan).join("\n");
-	});
+	const target = await resolveInsertTarget(app, preferredFile, trace.add);
 
-	if (!changed) return false;
+	if (!target) {
+		trace("outcome", "no note to write into");
+	} else if (!embed || !embed.trim()) {
+		trace("outcome", "the embed is empty, so nothing could be inserted");
+	} else {
+		trace("target file", target.file.path + " (insertion through the " + target.kind + ")");
 
-	// trust only what the note actually contains afterwards
-	const after = await target.read();
-	return after.includes(shot.finalPath);
+		const changed = await target.applyTransform((current) => {
+			before = current;
+			const lines = current.split("\n");
+
+			if (current.includes(shot.finalPath)) {
+				trace("transform", "the note already contains " + shot.finalPath + ", nothing to insert");
+				return null;
+			}
+
+			const section = findSection(lines, heading);
+			trace(
+				"gallery section",
+				section
+					? "heading found on line " + section.start + ", the section ends on line " + section.end
+					: "no heading in the note matches " + JSON.stringify(heading),
+			);
+
+			const decision = planGalleryInsertion(lines, heading, [embed]);
+			plan = {
+				mode: decision.mode,
+				line: decision.plan.line,
+				ch: decision.plan.ch,
+				text: decision.plan.text,
+			};
+
+			if (!decision.plan.text) {
+				trace("transform", "the plan came back empty, nothing to insert");
+				return null;
+			}
+
+			const result = applyGalleryPlan(lines, decision.plan).join("\n");
+			expected = result;
+			trace(
+				"expected text",
+				result.length + " chars, " + (result.length - current.length) + " more than the note",
+			);
+			return result;
+		}, trace.add);
+
+		trace("apply", changed ? "the target reported a change" : "the target reported NO change");
+
+		try {
+			after = await target.read();
+		} catch (e) {
+			trace("read back", "FAILED: " + String(e));
+		}
+
+		inserted = after.includes(shot.finalPath);
+		trace(
+			"verify",
+			inserted
+				? "the note contains " + shot.finalPath
+				: "the note does NOT contain " + shot.finalPath + " (" + after.length + " chars after the write)",
+		);
+		trace("outcome", inserted ? "inserted" : "not inserted");
+	}
+
+	await writeDebugNote(
+		app,
+		buildDebugReport({
+			version: pluginVersion(app),
+			at: new Date().toISOString(),
+			outcome: inserted ? "inserted" : "not inserted",
+			shot: {
+				finalPath: shot.finalPath,
+				rawPath: shot.rawPath,
+				noteTitle: shot.noteTitle,
+				folder: shot.folder,
+			},
+			embed,
+			headingStored: settings.galleryHeading,
+			headingResolved: heading,
+			lang,
+			plan,
+			before,
+			after,
+			expected,
+			entries: trace.entries,
+		}),
+	);
+
+	return inserted;
+}
+
+/**
+ * The plugin's own manifest version, read through the plugin registry so the
+ * report cannot drift from the release that wrote it. Falls back to "unknown"
+ * instead of throwing when the registry shape changes.
+ */
+function pluginVersion(app: App): string {
+	const registry = (app as any).plugins?.plugins;
+	const plugin = registry ? registry["obsidian-camera-360link"] : null;
+	return plugin?.manifest?.version ?? "unknown";
+}
+
+/** last attempt wins: the note is overwritten, so one capture reproduces the state */
+async function writeDebugNote(app: App, content: string): Promise<void> {
+	try {
+		const existing = app.vault.getAbstractFileByPath(DEBUG_FILE);
+		if (existing instanceof TFile) await app.vault.modify(existing, content);
+		else await app.vault.create(DEBUG_FILE, content);
+	} catch (e) {
+		console.warn("[camera-360link] could not write the insert debug note", e);
+	}
 }
