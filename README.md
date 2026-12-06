@@ -18,7 +18,7 @@ in one action.
 - **Session strip**: thumbnails, per-photo removal, quick tag buttons
 - **Multiple cameras** with label-based profiles; `deviceId` is not stable between sessions
 - **Virtual device filtering**: OBS, NVIDIA Broadcast, Animaze, FaceRig and vendor virtual cameras are hidden unless you ask for them
-- **`ImageCapture.takePhoto()`** for a full-resolution still, with a fallback to a frame from the video stream
+- **`ImageCapture.takePhoto()`** for a full-resolution still, with a visible fallback to a frame from the video stream
 - **Camera controls** in the panel, built strictly from `getCapabilities()`: pan, tilt, zoom, focus, white balance, brightness, contrast
 - **Camera presets**: save the current PTZ, focus and white balance state under a name and restore it in one click
 - **Image format**: JPEG, WebP or PNG, and the saved extension always matches the real file contents
@@ -85,18 +85,20 @@ Inside the panel, `Space` takes a photo.
 5. Press **Insert into note**
 
 The target line under the preview always shows the folder, file name and extension the
-next photo will get.
+next photo will get. The saved-file notice also reports which device was used and
+whether the image came from a full-resolution still or from a video frame, so a silent
+fallback never goes unnoticed.
 
 ## Where files go
 
 ```
 Camera Captures/
   My Project/
-    Note title (2026-01-01 10-00-00) #1.jpg
-    Note title (2026-01-01 10-00-05) #2.jpg
+    Note title (2026-01-01 10-00-00) №1.jpg
+    Note title (2026-01-01 10-00-05) №2.jpg
   _raw/
     My Project/
-      Note title (2026-01-01 10-00-00) #1.png
+      Note title (2026-01-01 10-00-00) №1.png
 ```
 
 - The captures folder is configurable and defaults to `Camera Captures`
@@ -107,7 +109,7 @@ Camera Captures/
 
 ### File name template
 
-Default: `{note} ({date} {time}) #{index}`
+Default: `{note} ({date} {time}) №{index}`
 
 | Placeholder | Value |
 |---|---|
@@ -120,6 +122,11 @@ Default: `{note} ({date} {time}) #{index}`
 The index is derived from the files already on disk, not from a stored counter, so it
 survives restarts, manual renames and sync between machines. A name collision still
 gets a `-2` suffix rather than overwriting anything.
+
+**Do not use `#` before the index.** It is legal on disk but breaks every wikilink
+embed, because Obsidian reads `![[file#1.jpg]]` as "file, heading 1.jpg". The plugin
+strips it, which silently destroyed the numbering, so the default uses the numero sign
+`№` instead. Recognized index markers are `№N`, `#N` and `(N)`.
 
 ### Image format
 
@@ -211,7 +218,7 @@ present in the note are skipped, so pressing insert twice cannot duplicate embed
 | Captures folder | `Camera Captures` | root folder, created automatically |
 | Raw subfolder | `_raw` | untouched captures |
 | Group by note folder | on | mirror the note's parent folder |
-| File name template | `{note} ({date} {time}) #{index}` | naming |
+| File name template | `{note} ({date} {time}) №{index}` | naming |
 | Image format | JPEG | JPEG, WebP or PNG |
 | Insertion mode | At the cursor | cursor or anchor |
 | Anchor tag | `<!-- camera-captures -->` | marker inserted after |
@@ -275,8 +282,9 @@ browser exposes works. For a fixed desk or overhead setup:
 the vault. For every camera it records the resolution actually granted for three
 requests, `getSettings()`, `getCapabilities()`, whether `ImageCapture.takePhoto()` is
 available, and the size, format, dimensions and timing of a still versus a frame from
-the video stream. Virtual cameras are always probed here regardless of the display
-setting, because the report is meant to describe the whole environment.
+the video stream, including which of the two `captureStill()` would pick. Virtual
+cameras are always probed here regardless of the display setting, because the report is
+meant to describe the whole environment.
 
 The report body is in English by design; only the notices are localized.
 
@@ -303,7 +311,7 @@ MIT
 - **Лента сессии**: превью, удаление отдельного кадра, кнопки быстрых меток
 - **Несколько камер** с профилями по `label`; `deviceId` между сессиями меняется
 - **Фильтр виртуальных устройств**: OBS, NVIDIA Broadcast, Animaze, FaceRig и виртуальные камеры производителей скрыты, пока их не включить
-- **`ImageCapture.takePhoto()`** для полноразмерного стилла, с откатом на кадр из видеопотока
+- **`ImageCapture.takePhoto()`** для полноразмерного стилла, с видимым откатом на кадр из видеопотока
 - **Управление камерой** в панели, построенное строго по `getCapabilities()`: поворот, наклон, зум, фокус, баланс белого, яркость, контраст
 - **Пресеты камеры**: сохранить текущее положение подвеса, фокус и баланс белого под именем и вернуть одним нажатием
 - **Формат изображения**: JPEG, WebP или PNG, причём расширение файла всегда совпадает с реальным содержимым
@@ -370,18 +378,20 @@ npm run dev       # сборка на лету
 5. Нажми **Вставить в заметку**
 
 Строка под превью всегда показывает папку, имя файла и расширение, которые получит
-следующий снимок.
+следующий снимок. Уведомление о сохранении дополнительно сообщает, какое устройство
+использовалось и пришёл ли кадр полноразмерным стиллом или откатом на кадр из потока,
+поэтому тихий откат не останется незамеченным.
 
 ## Куда попадают файлы
 
 ```
 Camera Captures/
   Мой проект/
-    Заголовок заметки (2026-01-01 10-00-00) #1.jpg
-    Заголовок заметки (2026-01-01 10-00-05) #2.jpg
+    Заголовок заметки (2026-01-01 10-00-00) №1.jpg
+    Заголовок заметки (2026-01-01 10-00-05) №2.jpg
   _raw/
     Мой проект/
-      Заголовок заметки (2026-01-01 10-00-00) #1.png
+      Заголовок заметки (2026-01-01 10-00-00) №1.png
 ```
 
 - Корневая папка настраивается, по умолчанию `Camera Captures`
@@ -392,7 +402,7 @@ Camera Captures/
 
 ### Шаблон имени файла
 
-По умолчанию: `{note} ({date} {time}) #{index}`
+По умолчанию: `{note} ({date} {time}) №{index}`
 
 | Подстановка | Значение |
 |---|---|
@@ -405,6 +415,11 @@ Camera Captures/
 Номер вычисляется по файлам на диске, а не по счётчику в настройках, поэтому
 переживает перезапуски, ручные переименования и синхронизацию между машинами.
 При совпадении имени всё равно добавляется суффикс `-2`, ничего не перезаписывается.
+
+**Не ставь `#` перед номером.** На диске он допустим, но ломает каждую wikilink-вставку:
+Obsidian читает `![[файл#1.jpg]]` как «файл, заголовок 1.jpg». Плагин вырезает решётку,
+и нумерация при этом тихо ломалась, поэтому в шаблоне по умолчанию стоит знак номера `№`.
+Распознаются маркеры `№N`, `#N` и `(N)`.
 
 ### Формат изображения
 
@@ -498,7 +513,7 @@ Camera Captures/
 | Корневая папка для фото | `Camera Captures` | создаётся автоматически |
 | Подпапка с оригиналами | `_raw` | необработанные снимки |
 | Раскладывать по папке заметки | вкл | повторять папку заметки |
-| Шаблон имени файла | `{note} ({date} {time}) #{index}` | именование |
+| Шаблон имени файла | `{note} ({date} {time}) №{index}` | именование |
 | Формат изображения | JPEG | JPEG, WebP или PNG |
 | Режим вставки | В позицию курсора | курсор или якорь |
 | Тег-якорь | `<!-- camera-captures -->` | маркер, после которого вставлять |
@@ -562,8 +577,9 @@ Camera Captures/
 **Camera 360Link Diagnostics.md**. Для каждой камеры в нём записано, какое
 разрешение реально выдаётся на три запроса, `getSettings()`, `getCapabilities()`,
 доступен ли `ImageCapture.takePhoto()`, а также размер, формат, разрешение и время
-стилла против кадра из видеопотока. Виртуальные камеры здесь опрашиваются всегда,
-независимо от настройки показа, потому что отчёт должен описывать всё окружение.
+стилла против кадра из видеопотока, включая то, какой из двух вариантов выберет
+`captureStill()`. Виртуальные камеры здесь опрашиваются всегда, независимо от
+настройки показа, потому что отчёт должен описывать всё окружение.
 
 Тело отчёта намеренно на английском, локализованы только уведомления.
 
