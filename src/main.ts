@@ -1,10 +1,20 @@
 import { Notice, Plugin, TFile, WorkspaceLeaf } from "obsidian";
 import { CameraView, VIEW_TYPE_CAMERA } from "./ui/CameraView";
 import { Camera360LinkSettingTab } from "./ui/SettingsTab";
-import { CollectionCameraSettings, DEFAULT_SETTINGS, migrateSettings } from "./settings";
+import {
+	CollectionCameraSettings,
+	DEFAULT_SETTINGS,
+	migrateSettings,
+	resolveGalleryHeading,
+} from "./settings";
 import { Lang, resolveLang, translate } from "./i18n";
 import { runDiagnostics } from "./diagnostics";
 import { matchesFolderList, normalizeFolderList } from "./folder-match";
+import { getStorageProvider } from "./storage-provider";
+import { shotFolder } from "./storage";
+import { sanitizeName } from "./naming";
+import { missingPhotos, notePhotos } from "./gallery-fill";
+import { insertFilesIntoGallery } from "./gallery-insert";
 
 /** markdown block that renders the two inline buttons inside a note or template */
 export const ACTIONS_BLOCK = "camera-actions";
@@ -50,6 +60,17 @@ export default class Camera360LinkPlugin extends Plugin {
 			id: "insert-session",
 			name: this.t("cmd.insert"),
 			callback: () => void this.insertNow(),
+		});
+
+		/*
+		 * The recovery path for photos that are already on disk: a broken insertion
+		 * left whole shoots unattached, and re-shooting a physical collection is not
+		 * an option. The command re-attaches them by scanning the captures folder.
+		 */
+		this.addCommand({
+			id: "fill-gallery",
+			name: this.t("cmd.fillGallery"),
+			callback: () => void this.fillGalleryNow(),
 		});
 
 		this.addCommand({
@@ -212,6 +233,62 @@ export default class Camera360LinkPlugin extends Plugin {
 			return;
 		}
 		await view.insertAll();
+	}
+
+	/**
+	 * Re-attaches every capture of the active note that the gallery does not
+	 * mention yet, ordered by the `№N` index rather than by file name.
+	 *
+	 * Nothing is guessed from the file system alone: a file counts as a photo of
+	 * this note only when the note title is part of its name, because the captures
+	 * folder is shared with the other notes of the same platform.
+	 */
+	async fillGalleryNow(): Promise<void> {
+		const file = this.app.workspace.getActiveFile() ?? this.lastMarkdownFile;
+		if (!file) {
+			new Notice(this.t("notice.noActiveNote"));
+			return;
+		}
+		this.lastMarkdownFile = file;
+
+		const folder = shotFolder(this.settings, file);
+		const files = getStorageProvider(this.app).listFiles(folder);
+		if (!files.length) {
+			new Notice(this.t("notice.fillNoFolder", { folder: folder || this.t("panel.vaultRoot") }));
+			return;
+		}
+
+		const noteBase = sanitizeName(file.basename);
+		if (!notePhotos(files, noteBase).length) {
+			new Notice(this.t("notice.fillNoPhotos", { note: file.basename, folder }));
+			return;
+		}
+
+		let text = "";
+		try {
+			text = await this.app.vault.read(file);
+		} catch (e) {
+			new Notice(this.t("notice.insertFailed", { error: String(e) }));
+			return;
+		}
+
+		const waiting = missingPhotos(files, text, noteBase);
+		if (!waiting.length) {
+			new Notice(this.t("notice.fillNothing"));
+			return;
+		}
+
+		const result = await insertFilesIntoGallery(this.app, waiting, this.settings, this.lang, file);
+		if (result.ok) {
+			new Notice(
+				this.t("notice.fillAdded", {
+					count: result.inserted || waiting.length,
+					heading: resolveGalleryHeading(this.settings, this.lang),
+				}),
+			);
+			return;
+		}
+		new Notice(this.t("notice.fillFailed", { count: waiting.length }));
 	}
 
 	private async toggleCameraNow(): Promise<void> {
