@@ -1,6 +1,6 @@
 === collection-camera CI report ===
-commit: 2f33f28f01525bbee424b784b85eb40683fc035d
-date:   2026-12-06T15:29:49Z
+commit: e003319f3271e463c29bc50ef0822f5c1fd52256
+date:   2026-12-06T15:31:11Z
 node:   v20.20.2
 npm:    10.8.2
 
@@ -9,7 +9,20 @@ npm:    10.8.2
 > obsidian-camera-360link@0.2.0 typecheck
 > tsc -noEmit -skipLibCheck
 
-TYPECHECK_EXIT=0
+src/ui/CameraView.ts(42,22): error TS2339: Property 't' does not exist on type 'CollectionCameraPlugin'.
+src/ui/CameraView.ts(50,22): error TS2339: Property 't' does not exist on type 'CollectionCameraPlugin'.
+src/ui/CameraView.ts(311,100): error TS2339: Property 'lang' does not exist on type 'CollectionCameraPlugin'.
+src/ui/SettingsTab.ts(48,42): error TS2339: Property 'groupByPlatform' does not exist on type 'CollectionCameraSettings'.
+src/ui/SettingsTab.ts(49,27): error TS2339: Property 'groupByPlatform' does not exist on type 'CollectionCameraSettings'.
+src/ui/SettingsTab.ts(58,40): error TS2339: Property 'platformField' does not exist on type 'CollectionCameraSettings'.
+src/ui/SettingsTab.ts(59,27): error TS2339: Property 'platformField' does not exist on type 'CollectionCameraSettings'.
+src/ui/SettingsTab.ts(84,39): error TS2339: Property 'photoHeading' does not exist on type 'CollectionCameraSettings'.
+src/ui/SettingsTab.ts(85,37): error TS2339: Property 'photoHeading' does not exist on type 'CollectionCameraSettings'.
+src/ui/SettingsTab.ts(87,28): error TS2339: Property 'photoHeading' does not exist on type 'CollectionCameraSettings'.
+src/ui/SettingsTab.ts(163,40): error TS2339: Property 'sides' does not exist on type 'CollectionCameraSettings'.
+src/ui/SettingsTab.ts(168,27): error TS2339: Property 'sides' does not exist on type 'CollectionCameraSettings'.
+src/ui/SettingsTab.ts(168,75): error TS2339: Property 'sides' does not exist on type 'CollectionCameraSettings'.
+TYPECHECK_EXIT=2
 
 === tests ===
 
@@ -19,67 +32,67 @@ TYPECHECK_EXIT=0
 
   dist-test/insert-plan.test.cjs  12.2kb
 
-⚡ Done in 2ms
+⚡ Done in 3ms
 TAP version 13
 # Subtest: heading comparison ignores emoji, case and punctuation
 ok 1 - heading comparison ignores emoji, case and punctuation
   ---
-  duration_ms: 2.304329
+  duration_ms: 2.355205
   ...
 # Subtest: real note without blank lines, --- right after the photos
 ok 2 - real note without blank lines, --- right after the photos
   ---
-  duration_ms: 0.397976
+  duration_ms: 0.406101
   ...
 # Subtest: real note with frontmatter above the heading
 ok 3 - real note with frontmatter above the heading
   ---
-  duration_ms: 0.210849
+  duration_ms: 0.24579
   ...
 # Subtest: content, blank line and * * * separator
 ok 4 - content, blank line and * * * separator
   ---
-  duration_ms: 0.149408
+  duration_ms: 0.227493
   ...
 # Subtest: no blank line before the rule
 ok 5 - no blank line before the rule
   ---
-  duration_ms: 0.157811
+  duration_ms: 0.19915
   ...
 # Subtest: empty section
 ok 6 - empty section
   ---
-  duration_ms: 0.097094
+  duration_ms: 0.127412
   ...
 # Subtest: section bounded by the next heading
 ok 7 - section bounded by the next heading
   ---
-  duration_ms: 0.164333
+  duration_ms: 0.187422
   ...
 # Subtest: section at the end of the file
 ok 8 - section at the end of the file
   ---
-  duration_ms: 0.106579
+  duration_ms: 0.137737
   ...
 # Subtest: subsection inside the photo section does not cut it short
 ok 9 - subsection inside the photo section does not cut it short
   ---
-  duration_ms: 0.74737
+  duration_ms: 0.870099
   ...
 # Subtest: frontmatter --- does not end a section that starts after it
 ok 10 - frontmatter --- does not end a section that starts after it
   ---
-  duration_ms: 0.170775
+  duration_ms: 0.235004
   ...
 # Subtest: paths already in the note are filtered out
 ok 11 - paths already in the note are filtered out
   ---
-  duration_ms: 0.122264
+  duration_ms: 0.147281
   ...
 # Subtest: embed styles
 ok 12 - embed styles
   ---
-  duration_ms: 0.108308
+  duration_ms: 0.150386
   ...
 1..12
 # tests 12
@@ -89,7 +102,7 @@ ok 12 - embed styles
 # cancelled 0
 # skipped 0
 # todo 0
-# duration_ms 43.657412
+# duration_ms 58.137811
 TEST_EXIT=0
 
 === build ===
@@ -97,9 +110,22 @@ TEST_EXIT=0
 > obsidian-camera-360link@0.2.0 build
 > tsc -noEmit -skipLibCheck && node esbuild.config.mjs production
 
-BUILD_EXIT=0
+src/ui/CameraView.ts(42,22): error TS2339: Property 't' does not exist on type 'CollectionCameraPlugin'.
+src/ui/CameraView.ts(50,22): error TS2339: Property 't' does not exist on type 'CollectionCameraPlugin'.
+src/ui/CameraView.ts(311,100): error TS2339: Property 'lang' does not exist on type 'CollectionCameraPlugin'.
+src/ui/SettingsTab.ts(48,42): error TS2339: Property 'groupByPlatform' does not exist on type 'CollectionCameraSettings'.
+src/ui/SettingsTab.ts(49,27): error TS2339: Property 'groupByPlatform' does not exist on type 'CollectionCameraSettings'.
+src/ui/SettingsTab.ts(58,40): error TS2339: Property 'platformField' does not exist on type 'CollectionCameraSettings'.
+src/ui/SettingsTab.ts(59,27): error TS2339: Property 'platformField' does not exist on type 'CollectionCameraSettings'.
+src/ui/SettingsTab.ts(84,39): error TS2339: Property 'photoHeading' does not exist on type 'CollectionCameraSettings'.
+src/ui/SettingsTab.ts(85,37): error TS2339: Property 'photoHeading' does not exist on type 'CollectionCameraSettings'.
+src/ui/SettingsTab.ts(87,28): error TS2339: Property 'photoHeading' does not exist on type 'CollectionCameraSettings'.
+src/ui/SettingsTab.ts(163,40): error TS2339: Property 'sides' does not exist on type 'CollectionCameraSettings'.
+src/ui/SettingsTab.ts(168,27): error TS2339: Property 'sides' does not exist on type 'CollectionCameraSettings'.
+src/ui/SettingsTab.ts(168,75): error TS2339: Property 'sides' does not exist on type 'CollectionCameraSettings'.
+BUILD_EXIT=2
 
 === artifacts ===
--rw-r--r-- 1 runner runner 40015 Dec  6 15:29 main.js
--rw-r--r-- 1 runner runner   370 Dec  6 15:29 manifest.json
--rw-r--r-- 1 runner runner  1964 Dec  6 15:29 styles.css
+ls: cannot access 'main.js': No such file or directory
+-rw-r--r-- 1 runner runner  370 Dec  6 15:31 manifest.json
+-rw-r--r-- 1 runner runner 1964 Dec  6 15:31 styles.css
