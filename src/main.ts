@@ -1,6 +1,7 @@
 import { Notice, Plugin, TFile, WorkspaceLeaf } from "obsidian";
 import { CameraView, VIEW_TYPE_CAMERA } from "./ui/CameraView";
 import { Camera360LinkSettingTab } from "./ui/SettingsTab";
+import { decorateGalleryPhotos } from "./ui/gallery-photos";
 import {
 	CollectionCameraSettings,
 	DEFAULT_SETTINGS,
@@ -95,6 +96,16 @@ export default class Camera360LinkPlugin extends Plugin {
 		 */
 		this.registerMarkdownCodeBlockProcessor(ACTIONS_BLOCK, (_source, el, ctx) => {
 			this.renderActionsBlock(el, ctx.sourcePath);
+		});
+
+		/*
+		 * Photos in the gallery get a remove button on hover. A markdown post
+		 * processor is the only place where the rendered embed is reachable together
+		 * with the path of the note it belongs to, and `ctx.sourcePath` is what makes
+		 * the deletion target unambiguous.
+		 */
+		this.registerMarkdownPostProcessor((el, ctx) => {
+			decorateGalleryPhotos(el, this, ctx.sourcePath);
 		});
 
 		// track the last note, and apply the folder based autostart rules
