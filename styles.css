@@ -417,9 +417,20 @@
 }
 
 /*
- * Gallery grid. The gallery section keeps its photos inside a callout, so this
- * single selector turns the callout body into two equal columns. An odd last
- * photo simply stays in one column instead of stretching across the row.
+ * Gallery grid.
+ *
+ * The photos live inside a callout, so `.callout-content` becomes the grid
+ * container. Two details make this work in practice:
+ *
+ * 1. Obsidian wraps each callout line in its own block element only when the
+ *    lines are separated in the source, which is why the plugin writes a bare
+ *    ">" between photos. Without it the whole body would be one paragraph with
+ *    <br> separators and no grid could place the images.
+ * 2. `minmax(0, 1fr)` rather than `1fr`: a grid item defaults to
+ *    `min-width: auto`, so a wide image would push its column past its share.
+ *
+ * `align-items: start` keeps an odd last photo in its own cell instead of
+ * stretching it across the row.
  */
 .callout[data-callout="cc-gallery"] .callout-content {
 	display: grid;
@@ -433,8 +444,15 @@
 	min-width: 0;
 }
 
+/* a photo may arrive wrapped in a paragraph, an embed span or a bare image */
+.callout[data-callout="cc-gallery"] .callout-content p {
+	margin: 0;
+	min-width: 0;
+}
+
 .callout[data-callout="cc-gallery"] .callout-content img,
-.callout[data-callout="cc-gallery"] .callout-content .internal-embed {
+.callout[data-callout="cc-gallery"] .callout-content .internal-embed,
+.callout[data-callout="cc-gallery"] .callout-content .image-embed {
 	width: 100%;
 	max-width: 100%;
 	height: auto;
