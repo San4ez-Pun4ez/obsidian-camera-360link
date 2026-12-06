@@ -35,35 +35,77 @@ test("heading comparison ignores emoji, case and punctuation", () => {
 	assert.equal(normalizeHeading("### 📸 ФОТОГРАФИЯ   моей копии!"), normalizeHeading(HEADING));
 });
 
-test("real note: content, blank line and * * * separator", () => {
+/**
+ * Verbatim shape of a real note: no blank line after the heading, bare
+ * filenames as embeds, and `---` immediately after the last photo.
+ */
+test("real note without blank lines, --- right after the photos", () => {
+	const source = [
+		"## 📸 Фотография моей копии",
+		"![[IMG_20260614_163349.jpg]]",
+		"![[IMG_20260614_165330.jpg]]",
+		"---",
+		"## 📝 Заметки по изданию",
+		"* **Код картриджа:** NUS-NMGJ-JPN",
+	].join("\n");
+
+	const result = insertInto(source);
+	const lines = result.split("\n");
+
+	assert.equal(lines[0], "## 📸 Фотография моей копии");
+	assert.equal(lines[1], "![[IMG_20260614_163349.jpg]]", "existing photo kept in place");
+	assert.equal(lines[2], "![[IMG_20260614_165330.jpg]]", "existing photo kept in place");
+	assert.equal(lines[3], "", "blank line separates old and new photos");
+	assert.ok(lines[4].includes("коробка спереди"));
+	assert.ok(lines[5].includes("картридж"));
+	assert.equal(lines[6], "", "blank line before the rule");
+	assert.equal(lines[7], "---", "rule not swallowed");
+	assert.equal(lines[8], "## 📝 Заметки по изданию", "next section untouched");
+	assert.ok(result.includes("* **Код картриджа:** NUS-NMGJ-JPN"));
+});
+
+test("real note with frontmatter above the heading", () => {
 	const source = [
 		"---",
 		"tags:",
 		"  - my-collection/games",
 		"платформа: Nintendo 64",
+		"регион: NTSC-J (Япония)",
 		"---",
 		"",
 		"# 💿 Mario Golf 64 (マリオゴルフ64)",
 		"",
 		"## 📸 Фотография моей копии",
-		"",
-		"IMG_20260614_163349.jpg  ",
-		"IMG_20260614_165330.jpg",
-		"",
-		"* * *",
-		"",
+		"![[IMG_20260614_163349.jpg]]",
+		"![[IMG_20260614_165330.jpg]]",
+		"---",
 		"## 📝 Заметки по изданию",
-		"",
-		"*   текст",
 		"",
 	].join("\n");
 
 	const result = insertInto(source);
 	assertSpaced(result);
-	assert.ok(result.includes("IMG_20260614_165330.jpg"), "existing photos kept");
+	assert.ok(result.startsWith("---\ntags:"), "frontmatter untouched");
+	assert.ok(result.includes("* * *") === false);
+});
+
+test("content, blank line and * * * separator", () => {
+	const source = [
+		"# Заголовок",
+		"",
+		"## 📸 Фотография моей копии",
+		"",
+		"старое фото",
+		"",
+		"* * *",
+		"",
+		"## 📝 Заметки по изданию",
+		"",
+	].join("\n");
+	const result = insertInto(source);
+	assertSpaced(result);
 	assert.ok(result.includes("* * *"), "separator kept");
 	assert.ok(result.indexOf("|400]]") < result.indexOf("* * *"), "block before separator");
-	assert.ok(result.includes("## 📝 Заметки по изданию"), "next section kept");
 });
 
 test("no blank line before the rule", () => {
