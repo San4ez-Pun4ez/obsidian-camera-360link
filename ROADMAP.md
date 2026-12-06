@@ -1,6 +1,16 @@
 # Roadmap
 
-## 0.7.0 — framing and recovery (current)
+## 0.7.1 — gallery polish and capture quality (current)
+
+- [x] The gallery callout lost its title bar, background, border and padding: only photos remain
+- [x] A hover `×` on every gallery photo, with a confirmation dialog
+- [x] Deleting a photo removes the embed without leaving stray separators, and trashes the file **and** its raw original
+- [x] Eight framing aspects: `Original`, `16:9`, `9:16`, `4:3`, `3:4`, `3:2`, `2:3`, `1:1`
+- [x] Stored preset lists migrate to the full set, and padding-era values are dropped
+- [x] Global JPEG/WebP quality slider, 70–100%, default 95%, overriding the preset value
+- [x] **Reset to defaults** button in the camera controls: no digital zoom, gimbal centred, focus and white balance automatic
+
+## 0.7.0 — framing and recovery
 
 - [x] Framing presets **crop** the capture instead of fitting it into a padded canvas
 - [x] The canvas takes the size of the cropped region: `4:3` on a 3840×2160 capture saves 2880×2160, with no bars
@@ -20,13 +30,12 @@
 - [x] Every capture that tries to reach a note records its decisions
 - [x] The chosen note, the resolved heading, the plan, the applied method and the verified result are written to `Camera 360Link Insert Debug.md`
 - [x] Only the latest attempt is kept, so one photo reproduces the failure
-- [x] The report format is a pure module with tests, not console output
 
 ## 0.6.2 — insertion rewrite
 
 - [x] Insertion expressed as a text transform, so line numbers are computed at write time
 - [x] Minimal diff applied to the editor, keeping the cursor and the undo history
-- [x] Fallback path writes the file **and** syncs the editor buffer, so stale content cannot overwrite it
+- [x] Fallback path writes the file **and** syncs the editor buffer
 - [x] The result is verified against the note content before success is reported
 - [x] The preferred note (from `ctx.sourcePath`) wins over the focused leaf
 - [x] `src/text-diff.ts` extracted as a pure module with round-trip tests
@@ -59,31 +68,45 @@
 
 - [x] Incremental diagnostics report with a `started:` stamp and a last-step marker
 
-## 0.7.1 — capture ergonomics
+## 0.8.0 — local processing server on Ubuntu (next)
+
+The plugin stays fully usable offline; the server is an optional accelerator that
+runs on the home NAS or a small Ubuntu box on the same LAN.
+
+### Server
+
+- [ ] FastAPI service, Docker image, `docker compose` for a one-command start
+- [ ] `GET /health` and a settings field for the base URL, with a connection test
+- [ ] Token auth over plain HTTP for the LAN, so the endpoint is not open to everything
+- [ ] Job queue with progress polling, so a batch of forty photos does not block the UI
+- [ ] Idempotent jobs: the same file sent twice is processed once
+
+### Photo improvement
+
+- [ ] Auto crop to subject bounds, replacing the manual framing guess
+- [ ] Background removal for a uniform canvas, with a transparent or white result
+- [ ] Perspective and glare correction for shiny boxes and disc cases
+- [ ] White balance and exposure normalisation across a whole shoot, so a note looks uniform
+- [ ] Automatic sharpness and noise pass for the 1/1.3″ sensor at close range
+
+### Recognition and note building
+
+- [ ] OCR for labels, spines and barcode text (PaddleOCR or Tesseract as a baseline)
+- [ ] Barcode and QR reading for disc codes such as `SLPS-00222`
+- [ ] VLM recognition of the platform, edition, region and completeness
+- [ ] Auto-fill of the note frontmatter fields (`платформа`, `регион`, `комплектация`, `состояние`)
+- [ ] Renaming the file from the recognised title, with a dry-run preview before anything is renamed
+- [ ] Perceptual hashes and duplicate search across the collection
+- [ ] Everything above degrades gracefully: a missing server changes nothing in the capture path
+
+## 0.9.0 — capture ergonomics
 
 - [ ] Live histogram and clipping warning in the preview
 - [ ] Optional overlay: custom aspect frame, safe-area markers
-- [ ] Auto crop to subject bounds
 - [ ] Reprocess existing raws with the current framing preset
 - [ ] Contact sheet for one note
 - [ ] Remember the last used framing preset per folder
 - [ ] Framing preset editor in the interface instead of defaults in code
-
-## 0.8.0 — remote storage
-
-- [ ] WebDAV provider (Yandex Disk, Mail.ru, NAS) implementing the same interface
-- [ ] S3-compatible provider
-- [ ] Provider picker in the settings
-- [ ] Background upload queue for raw originals
-- [ ] Offline queue with retry, so a dropped connection never loses a capture
-
-## 0.9.0 — optional local processing server
-
-- [ ] FastAPI service reachable over localhost
-- [ ] Background removal for a uniform canvas
-- [ ] Perceptual hashes and duplicate search
-- [ ] OCR for labels and barcodes
-- [ ] Full functionality without the server: everything above stays optional
 
 ## 1.0.0 — community release
 
