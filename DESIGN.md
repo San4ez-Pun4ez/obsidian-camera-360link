@@ -1,5 +1,53 @@
 # Design notes
 
+## Gallery as a callout, and why the blank quote line matters
+
+Plain embeds in a section cannot be turned into a grid reliably: Obsidian renders each
+`![[...]]` as its own paragraph with no shared container. A callout keeps the body parsed
+as markdown, so embeds still render, and gives one stable element for the grid.
+
+```markdown
+## Gallery
+
+> [!cc-gallery]
+> ![[Camera Captures/Note №1.jpg|400]]
+>
+> ![[Camera Captures/Note №2.jpg|400]]
+```
+
+The bare `>` between photos is not cosmetic. **Obsidian joins consecutive quoted lines
+into one paragraph**, so:
+
+```markdown
+> ![[a.jpg]]
+> ![[b.jpg]]
+```
+
+renders as a single `<p>` with a `<br>` inside it. A CSS grid can place only one item
+there, so the two column layout silently degrades to a single stacked column. Inserting
+a bare `>` breaks the paragraph and produces two grid items.
+
+### Separator rules
+
+`needsGapBeforeAppend()` walks backwards from the end of the callout:
+
+| Last non-empty line | Result |
+|---|---|
+| bare `>` | no separator, it is already there |
+| a photo embed | one separator |
+| the callout header, or nothing | no separator, the photo goes straight underneath |
+
+The first row is the subtle one. An earlier version skipped over the gap line and then
+found the embed above it, concluding a separator was needed and producing a doubled `>`.
+Returning early on a bare `>` is what keeps repeated captures from growing the file.
+
+`calloutLines()` applies the same rule for a freshly created callout: separator between
+photos, nothing before the first one.
+
+Spacing outside the callout is uniform too: one blank line between the heading, the
+callout and whatever follows. `trailingFor()` reuses an existing blank line instead of
+adding a second one.
+
 ## Insertion target resolution
 
 Clicking a button in the side panel moves focus out of the editor, so
@@ -15,8 +63,24 @@ error while the note was visibly open next door.
 4. a direct write through `vault.process()`, which needs no view at all
 
 The first three go through `editor.replaceRange`, preserving the cursor and the undo
-history. Only the fourth rewrites the file, and it is the reason insertion cannot fail
-just because the focus moved.
+history.
+
+### The result is verified, not assumed
+
+`apply()` returns `boolean` and the caller trusts only that. An editor can accept
+`replaceRange` and change nothing — a detached or read-only view does exactly that — and
+an append into an empty callout can produce an empty payload. Both used to end with a
+success notice while the note stayed untouched, which is precisely the report that came
+back from the first live test: "saved and inserted" with an unchanged 506-byte file.
+
+So the editor path compares `getValue()` before and after, and falls back to a vault write
+if nothing moved. `insertIntoGallery()` returns `false` on an empty plan or a failed write,
+and `takeShot()` then shows "saved to …, but the note was not changed" instead. A photo
+that exists on disk but did not reach the note must never look like success.
+
+For the inline `camera-actions` block the target is not guessed at all:
+`registerMarkdownCodeBlockProcessor` provides `ctx.sourcePath`, so the block passes the
+path of the note it lives in straight into `quickCapture → takeShot({ targetFile })`.
 
 ## Camera power
 
@@ -34,10 +98,10 @@ open: a fixed overhead camera left streaming for hours gets warm for no benefit.
 ## Folder autostart rules
 
 `src/folder-match.ts` is pure and covered by tests. The list is normalized: trimmed,
-`\r\n` and `\n` both accepted, backslashes converted, leading and trailing slashes
-removed. A note matches a folder when the path equals it or starts with `folder + "/"`,
-so subfolders are included but a sibling with a shared prefix is not: `ProjectsOld` does
-not match `Projects`.
+`\r\n` and `\n` accepted, backslashes converted, doubled slashes collapsed, leading and
+trailing slashes removed. A note matches a folder when the path equals it or starts with
+`folder + "/"`, so subfolders are included but a sibling with a shared prefix is not:
+`ProjectsOld` does not match `Projects`.
 
 Two rules consume it, both in `main.ts` on `file-open` and `active-leaf-change`:
 
@@ -81,32 +145,10 @@ engage and the whole panel would scroll instead.
 
 ## Ribbon registration
 
-`addRibbonIcon` is now the **first** statement in `onload`, before settings are read at
-all. A failing `loadData` used to abort the rest of `onload`, leaving no icon and no
-commands until something re-ran the plugin. Nothing in the ribbon callback needs settings,
-so it is safe to register that early.
-
-## Inline `camera-actions` block
-
-Registered through `registerMarkdownCodeBlockProcessor`, two native buttons, no
-parameters. **Quick Capture** ensures the panel exists, calls `ensureRunning()`, then
-takes a shot with `insertImmediately: true`, which overrides the `autoInsert` setting on
-purpose: the button exists to put the photo into the note.
-
-## Gallery as a callout
-
-Plain embeds in a section cannot be turned into a grid reliably: Obsidian renders each
-`![[...]]` as its own paragraph with no shared container. A callout keeps the body parsed
-as markdown, so embeds still render, and gives one stable element for the grid.
-
-`minmax(0, 1fr)` rather than `1fr` is deliberate: grid items default to `min-width: auto`,
-which lets a wide image push a column past its share. `align-items: start` keeps an odd
-last photo in its own cell.
-
-Planning lives in `src/gallery-plan.ts` with three modes (`callout`, `section`, `created`),
-covered by tests. Spacing is uniform: one blank line between heading, callout and whatever
-follows, so repeated insertions do not accumulate whitespace. `trailingFor()` reuses an
-existing blank line instead of adding a second one.
+`addRibbonIcon` is the **first** statement in `onload`, before settings are read at all. A
+failing `loadData` used to abort the rest of `onload`, leaving no icon and no commands
+until something re-ran the plugin. Nothing in the ribbon callback needs settings, so it is
+safe to register that early.
 
 ## Capture pipeline
 
@@ -123,12 +165,12 @@ getUserMedia, raced against a 5 s deadline
 ## Deadlines
 
 `getUserMedia` has no cancellation and no timeout. When another application holds a
-camera, Windows often neither grants nor rejects the request, so the promise never
-settles and the renderer waits forever.
+camera, Windows often neither grants nor rejects the request, so the promise never settles
+and the renderer waits forever.
 
 - `openStreamWithTimeout()` races against 5 seconds and returns `ok`, `busy` or `error`
-- the pending request is not abandoned: a late answer is stopped immediately so the
-  camera is not left locked invisibly
+- the pending request is not abandoned: a late answer is stopped immediately so the camera
+  is not left locked invisibly
 - on `busy` the caller skips the device instead of retrying other resolutions
 
 ## Known constraints
