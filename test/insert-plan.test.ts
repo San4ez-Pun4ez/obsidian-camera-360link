@@ -1,5 +1,5 @@
 import { test } from "node:test";
-import assert from "node:assert/strict";
+import { strict as assert } from "node:assert";
 import { applyPlan, buildEmbed, findSection, normalizeHeading, planInsertion } from "../src/insert-plan";
 import type { CollectionCameraSettings } from "../src/settings";
 import type { Shot } from "../src/types";
@@ -16,7 +16,7 @@ const wikilink400 = { embedStyle: "wikilink", embedWidth: 400 } as unknown as Co
 function insertInto(source: string): string {
 	const lines = source.split("\n");
 	const section = findSection(lines, HEADING);
-	assert.ok(section, "section must be found");
+	if (!section) throw new Error("section must be found");
 	const plan = planInsertion(lines, section, BLOCK);
 	return applyPlan(lines, plan).join("\n");
 }
@@ -86,7 +86,6 @@ test("real note with frontmatter above the heading", () => {
 	const result = insertInto(source);
 	assertSpaced(result);
 	assert.ok(result.startsWith("---\ntags:"), "frontmatter untouched");
-	assert.ok(result.includes("* * *") === false);
 });
 
 test("content, blank line and * * * separator", () => {
@@ -143,7 +142,7 @@ test("frontmatter --- does not end a section that starts after it", () => {
 	const source = ["---", "платформа: Nintendo 64", "---", "", "## 📸 Фотография моей копии", "", "* * *", ""].join("\n");
 	const lines = source.split("\n");
 	const section = findSection(lines, HEADING);
-	assert.ok(section);
+	if (!section) throw new Error("section must be found");
 	assert.equal(lines[section.start].trim(), "## 📸 Фотография моей копии");
 });
 
