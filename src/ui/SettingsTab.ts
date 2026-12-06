@@ -222,12 +222,14 @@ export class Camera360LinkSettingTab extends PluginSettingTab {
 	/** add and remove buttons for the quick tags shown in the capture panel */
 	private renderQuickTags(containerEl: HTMLElement): void {
 		const wrapper = containerEl.createDiv({ cls: "cc-quicktags" });
+		let inputEl: HTMLInputElement | null = null;
 
 		new Setting(wrapper)
 			.setName(this.t("settings.quickTags"))
 			.setDesc(this.t("settings.quickTagsDesc"))
 			.addText((text) => {
 				text.setPlaceholder(this.t("settings.quickTagsPlaceholder"));
+				inputEl = text.inputEl;
 				text.inputEl.addEventListener("keydown", (evt: KeyboardEvent) => {
 					evt.stopPropagation();
 					if (evt.key !== "Enter") return;
@@ -237,8 +239,7 @@ export class Camera360LinkSettingTab extends PluginSettingTab {
 			})
 			.addButton((button) =>
 				button.setButtonText(this.t("settings.quickTagsAdd")).setCta().onClick(async () => {
-					const input = wrapper.querySelector("input");
-					await this.addQuickTag(input ? input.value : "");
+					await this.addQuickTag(inputEl ? inputEl.value : "");
 				}),
 			);
 
