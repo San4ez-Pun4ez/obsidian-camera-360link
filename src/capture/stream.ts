@@ -54,18 +54,22 @@ export async function openStreamWithTimeout(
 	timeoutMs: number = OPEN_TIMEOUT_MS,
 ): Promise<OpenOutcome> {
 	const started = performance.now();
-	const attempt = openStream(options);
 
-	const resolved = attempt.then<OpenOutcome>(
-		(stream) => ({ status: "ok", stream }),
-		(error) => ({ status: "error", error: String(error) }),
-	);
+	// both branches produce the same union, so the race below stays typed
+	const resolved: Promise<OpenOutcome> = openStream(options)
+		.then((stream): OpenOutcome => ({ status: "ok", stream }))
+		.catch((error): OpenOutcome => ({ status: "error", error: String(error) }));
 
+	let timer: number | undefined;
 	const timeout = new Promise<OpenOutcome>((resolve) => {
-		setTimeout(() => resolve({ status: "busy", afterMs: Math.round(performance.now() - started) }), timeoutMs);
+		timer = window.setTimeout(
+			() => resolve({ status: "busy", afterMs: Math.round(performance.now() - started) }),
+			timeoutMs,
+		);
 	});
 
 	const outcome = await Promise.race([resolved, timeout]);
+	if (timer !== undefined) window.clearTimeout(timer);
 
 	if (outcome.status === "busy") {
 		void resolved.then((late) => {
