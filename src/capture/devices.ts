@@ -7,9 +7,9 @@ import { CameraDevice } from "../types";
 export async function warmUpPermissions(): Promise<void> {
 	try {
 		const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
-		stream.getTracks().forEach((t) => t.stop());
+		stream.getTracks().forEach((track) => track.stop());
 	} catch (e) {
-		console.warn("[collection-camera] camera permission warmup failed", e);
+		console.warn("[camera-360link] camera permission warmup failed", e);
 	}
 }
 
@@ -37,5 +37,5 @@ export async function listCameras(): Promise<CameraDevice[]> {
  */
 export function findDeviceByLabel(devices: CameraDevice[], label: string): CameraDevice | null {
 	if (!label) return null;
-	return devices.find((d) => d.label === label) ?? null;
+	return devices.find((device) => device.label === label) ?? null;
 }
