@@ -47,6 +47,11 @@ export default class Camera360LinkPlugin extends Plugin {
 
 		this.registerView(VIEW_TYPE_CAMERA, (leaf: WorkspaceLeaf) => new CameraView(leaf, this));
 
+		/*
+		 * Command ids are bare, without the plugin id as a prefix. Obsidian already
+		 * namespaces every command with the plugin id, and a repeated prefix shows up
+		 * twice in the hotkey list ("Camera 360Link: Camera 360Link: shoot").
+		 */
 		this.addCommand({
 			id: "open-capture-panel",
 			name: this.t("cmd.openPanel"),
@@ -86,7 +91,7 @@ export default class Camera360LinkPlugin extends Plugin {
 			id: "diagnostics",
 			name: this.t("cmd.diagnostics"),
 			callback: async () => {
-				const report = await runDiagnostics(this.app, this.settings, this.lang);
+				const report = await runDiagnostics(this.app, this.settings, this.lang, this.manifest.version);
 				console.log("[camera-360link] diagnostics\n" + report);
 			},
 		});
@@ -110,7 +115,13 @@ export default class Camera360LinkPlugin extends Plugin {
 			decorateGalleryPhotos(el, this, ctx.sourcePath);
 		});
 
-		// track the last note, apply the folder preset rules and the autostart rules
+		/*
+		 * Event handlers only. Nothing here opens the camera, opens the panel or
+		 * touches the network on startup: with the panel closed and the folder
+		 * autostart off, loading the plugin costs one settings read and the
+		 * registrations above. The device is opened by the panel, on demand, or by a
+		 * folder rule the user explicitly enabled.
+		 */
 		this.registerEvent(
 			this.app.workspace.on("file-open", (file) => {
 				void this.onActiveFileChanged(file);
@@ -326,7 +337,14 @@ export default class Camera360LinkPlugin extends Plugin {
 			return;
 		}
 
-		const result = await insertFilesIntoGallery(this.app, waiting, this.settings, this.lang, file);
+		const result = await insertFilesIntoGallery(
+			this.app,
+			waiting,
+			this.settings,
+			this.lang,
+			file,
+			this.manifest.version,
+		);
 		if (result.ok) {
 			new Notice(
 				this.t("notice.fillAdded", {
