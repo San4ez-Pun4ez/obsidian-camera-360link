@@ -5,6 +5,10 @@ import { StorageProvider } from "./storage-provider";
  * Characters Windows forbids in file names, plus the ones that break Obsidian
  * wikilinks ([ ] # | ^). Emoji are stripped as well: they are legal on disk but
  * unreadable in a link and awkward to type.
+ *
+ * Note the "#": it is legal on disk but breaks every wikilink embed, because
+ * Obsidian reads `![[file#1.jpg]]` as "file, heading 1.jpg". File name templates
+ * therefore cannot use it, and the default index separator is the numero sign.
  */
 const ILLEGAL = /[<>:"/\\|?*\[\]#^\u0000-\u001F]/g;
 const EMOJI = /[\u{1F300}-\u{1FAFF}\u{1F000}-\u{1F02F}\u{2600}-\u{27BF}\u{FE0F}\u{2190}-\u{21FF}]/gu;
@@ -39,7 +43,7 @@ export function stampOf(d: Date): { date: string; time: string } {
 }
 
 export function buildBaseName(template: string, vars: Record<string, string>): string {
-	let out = template || "{note} ({date} {time}) #{index}";
+	let out = template || "{note} ({date} {time}) №{index}";
 	for (const key of Object.keys(vars)) {
 		out = out.split("{" + key + "}").join(vars[key]);
 	}
@@ -49,9 +53,32 @@ export function buildBaseName(template: string, vars: Record<string, string>): s
 }
 
 /**
+ * Markers an index can follow. The numero sign survives sanitizing, "#" is kept
+ * for files written by older versions or by a custom template, and "(N)" covers
+ * the common "name (1).jpg" convention.
+ */
+const INDEX_PATTERNS: RegExp[] = [/№\s*(\d+)/g, /#(\d+)/g, /\((\d+)\)/g];
+
+function maxIndexIn(text: string): number {
+	let max = 0;
+	for (const pattern of INDEX_PATTERNS) {
+		pattern.lastIndex = 0;
+		let match: RegExpExecArray | null;
+		while ((match = pattern.exec(text)) !== null) {
+			const value = Number(match[1]);
+			if (Number.isFinite(value) && value > max) max = value;
+		}
+	}
+	return max;
+}
+
+/**
  * Next per-note index in the target folder. Derived from the files already on
  * disk rather than from stored counters, so it survives restarts, manual
  * renames and syncing between machines.
+ *
+ * Only the part of the name after the note title is inspected, so digits inside
+ * the title or inside a date stamp cannot be mistaken for an index.
  */
 export function nextIndex(provider: StorageProvider, folderPath: string, noteBase: string): number {
 	const basenames = provider.listBasenames(folderPath);
@@ -60,13 +87,11 @@ export function nextIndex(provider: StorageProvider, folderPath: string, noteBas
 	const needle = sanitizeName(noteBase);
 	let max = 0;
 	for (const basename of basenames) {
-		if (!basename.includes(needle)) continue;
-		// the last #N in the name wins, so a tag appended after the index is fine
-		const matches = basename.match(/#(\d+)/g);
-		if (!matches || !matches.length) continue;
-		const last = matches[matches.length - 1];
-		const value = Number(last.slice(1));
-		if (Number.isFinite(value) && value > max) max = value;
+		const at = basename.indexOf(needle);
+		if (at < 0) continue;
+		const rest = basename.slice(at + needle.length);
+		const value = maxIndexIn(rest);
+		if (value > max) max = value;
 	}
 	return max + 1;
 }
