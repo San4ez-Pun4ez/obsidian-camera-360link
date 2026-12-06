@@ -685,7 +685,14 @@ export class CameraView extends ItemView {
 			let finalExt = rawExt;
 
 			try {
-				const rendered = await renderToPreset(raw, preset, this.plugin.settings.imageFormat);
+				// the global quality setting wins over the preset value, so the balance
+				// between file size and detail is one slider away
+				const rendered = await renderToPreset(
+					raw,
+					preset,
+					this.plugin.settings.imageFormat,
+					this.plugin.settings.imageQuality,
+				);
 				framed = rendered.blob;
 				width = rendered.width;
 				height = rendered.height;
