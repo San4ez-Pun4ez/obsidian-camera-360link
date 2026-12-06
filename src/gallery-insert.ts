@@ -43,6 +43,11 @@ interface AttemptContext {
  *
  * No user-facing message is shown here on purpose: the caller already knows the
  * file was saved and reports the outcome in one place.
+ *
+ * `version` is the manifest version of the running plugin, passed in by the
+ * caller. Reading it from the plugin registry (`app.plugins`) would be an
+ * undocumented internal API and is exactly what a community review rejects, so
+ * `Plugin.manifest` — public API — is the only source here.
  */
 async function insertEmbeds(
 	app: App,
@@ -51,6 +56,7 @@ async function insertEmbeds(
 	lang: Lang,
 	preferredFile: TFile | null,
 	context: AttemptContext,
+	version = "unknown",
 ): Promise<GalleryInsertResult> {
 	const collector = createTrace();
 	const trace = collector.add;
@@ -157,7 +163,7 @@ async function insertEmbeds(
 		await writeDebugNote(
 			app,
 			buildDebugReport({
-				version: pluginVersion(app),
+				version,
 				at: new Date().toISOString(),
 				outcome: result.ok ? "inserted" : "not inserted",
 				persisted: result.ok,
@@ -195,6 +201,7 @@ export async function insertIntoGallery(
 	settings: CollectionCameraSettings,
 	lang: Lang,
 	preferredFile: TFile | null = null,
+	version = "unknown",
 ): Promise<boolean> {
 	const embed = buildEmbed(shot.finalPath, settings);
 	const result = await insertEmbeds(
@@ -211,6 +218,7 @@ export async function insertIntoGallery(
 				folder: shot.folder,
 			},
 		},
+		version,
 	);
 	return result.ok;
 }
@@ -226,6 +234,7 @@ export async function insertFilesIntoGallery(
 	settings: CollectionCameraSettings,
 	lang: Lang,
 	preferredFile: TFile | null = null,
+	version = "unknown",
 ): Promise<GalleryInsertResult> {
 	const items: EmbedItem[] = files.map((file) => ({
 		embed: buildEmbed(file.path, settings),
@@ -234,25 +243,22 @@ export async function insertFilesIntoGallery(
 
 	const folder = files.length ? files[0].path.split("/").slice(0, -1).join("/") : "";
 
-	return insertEmbeds(app, items, settings, lang, preferredFile, {
-		shot: {
-			finalPath: files.map((file) => file.path).join("\n"),
-			rawPath: "",
-			noteTitle: preferredFile ? preferredFile.basename : "",
-			folder,
+	return insertEmbeds(
+		app,
+		items,
+		settings,
+		lang,
+		preferredFile,
+		{
+			shot: {
+				finalPath: files.map((file) => file.path).join("\n"),
+				rawPath: "",
+				noteTitle: preferredFile ? preferredFile.basename : "",
+				folder,
+			},
 		},
-	});
-}
-
-/**
- * The plugin's own manifest version, read through the plugin registry so the
- * report cannot drift from the release that wrote it. Falls back to "unknown"
- * instead of throwing when the registry shape changes.
- */
-function pluginVersion(app: App): string {
-	const registry = (app as any).plugins?.plugins;
-	const plugin = registry ? registry["obsidian-camera-360link"] : null;
-	return plugin?.manifest?.version ?? "unknown";
+		version,
+	);
 }
 
 /** last attempt wins: the note is overwritten, so one capture reproduces the state */
