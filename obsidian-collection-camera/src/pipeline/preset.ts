@@ -1,4 +1,4 @@
-import { CollectionCameraSettings } from "../settings";
+import type { CollectionCameraSettings } from "../settings";
 
 export interface Preset {
 	id: string;
