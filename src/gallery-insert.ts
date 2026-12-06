@@ -30,7 +30,8 @@ export async function insertIntoGallery(
 	lang: Lang,
 	preferredFile: TFile | null = null,
 ): Promise<boolean> {
-	const trace = createTrace();
+	const collector = createTrace();
+	const trace = collector.add;
 	const heading = resolveGalleryHeading(settings, lang);
 	const embed = buildEmbed(shot.finalPath, settings);
 
@@ -52,7 +53,7 @@ export async function insertIntoGallery(
 			lang,
 	);
 
-	const target = await resolveInsertTarget(app, preferredFile, trace.add);
+	const target = await resolveInsertTarget(app, preferredFile, trace);
 
 	if (!target) {
 		trace("outcome", "no note to write into");
@@ -98,7 +99,7 @@ export async function insertIntoGallery(
 				result.length + " chars, " + (result.length - current.length) + " more than the note",
 			);
 			return result;
-		}, trace.add);
+		}, trace);
 
 		trace("apply", changed ? "the target reported a change" : "the target reported NO change");
 
@@ -138,7 +139,7 @@ export async function insertIntoGallery(
 			before,
 			after,
 			expected,
-			entries: trace.entries,
+			entries: collector.entries,
 		}),
 	);
 
