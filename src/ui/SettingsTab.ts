@@ -25,6 +25,7 @@ export class Camera360LinkSettingTab extends PluginSettingTab {
 		this.renderLanguage(containerEl);
 		this.renderStorage(containerEl);
 		this.renderInsertion(containerEl);
+		this.renderGallery(containerEl);
 		this.renderCapture(containerEl);
 		this.renderDiagnostics(containerEl);
 		this.renderProcessing(containerEl);
@@ -175,6 +176,43 @@ export class Camera360LinkSettingTab extends PluginSettingTab {
 			);
 	}
 
+	private renderGallery(containerEl: HTMLElement): void {
+		containerEl.createEl("h3", { text: this.t("settings.gallery") });
+
+		new Setting(containerEl)
+			.setName(this.t("settings.autoInsert"))
+			.setDesc(this.t("settings.autoInsertDesc"))
+			.addToggle((toggle) =>
+				toggle.setValue(this.plugin.settings.autoInsert).onChange(async (value) => {
+					this.plugin.settings.autoInsert = value;
+					await this.plugin.saveSettings();
+				}),
+			);
+
+		new Setting(containerEl)
+			.setName(this.t("settings.galleryHeading"))
+			.setDesc(this.t("settings.galleryHeadingDesc"))
+			.addText((text) =>
+				text
+					.setPlaceholder(this.t("settings.galleryHeadingAuto"))
+					.setValue(this.plugin.settings.galleryHeading)
+					.onChange(async (value) => {
+						this.plugin.settings.galleryHeading = value.trim();
+						await this.plugin.saveSettings();
+					}),
+			)
+			.addExtraButton((button) =>
+				button
+					.setIcon("rotate-ccw")
+					.setTooltip(this.t("settings.galleryHeadingAuto"))
+					.onClick(async () => {
+						this.plugin.settings.galleryHeading = DEFAULT_SETTINGS.galleryHeading;
+						await this.plugin.saveSettings();
+						this.display();
+					}),
+			);
+	}
+
 	private renderCapture(containerEl: HTMLElement): void {
 		containerEl.createEl("h3", { text: this.t("settings.capture") });
 
@@ -199,6 +237,16 @@ export class Camera360LinkSettingTab extends PluginSettingTab {
 			.addToggle((toggle) =>
 				toggle.setValue(this.plugin.settings.showVirtualCameras).onChange(async (value) => {
 					this.plugin.settings.showVirtualCameras = value;
+					await this.plugin.saveSettings();
+				}),
+			);
+
+		new Setting(containerEl)
+			.setName(this.t("settings.showGridOverlay"))
+			.setDesc(this.t("settings.showGridOverlayDesc"))
+			.addToggle((toggle) =>
+				toggle.setValue(this.plugin.settings.showGridOverlay).onChange(async (value) => {
+					this.plugin.settings.showGridOverlay = value;
 					await this.plugin.saveSettings();
 				}),
 			);
