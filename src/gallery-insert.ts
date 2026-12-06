@@ -9,11 +9,10 @@ import { resolveInsertTarget } from "./target";
 /**
  * Writes a single freshly captured photo straight into the gallery section.
  *
- * Used by auto-insert and by the inline quick-capture button: the photo should
- * not sit in the side panel when the user asked for it to land in the note.
- *
- * The target is resolved with the same fallbacks as `insertShots()`, so the
- * side-panel focus problem cannot break it either.
+ * The target is resolved with the same fallbacks as `insertShots()`, and the
+ * result is verified: a `true` return means the note really changed. Previously
+ * this always returned `true`, so a failed write still produced a success notice
+ * while the note stayed untouched.
  */
 export async function insertIntoGallery(
 	app: App,
@@ -32,8 +31,26 @@ export async function insertIntoGallery(
 	const heading = resolveGalleryHeading(settings, lang);
 	const embed = buildEmbed(shot.finalPath, settings);
 
+	if (!embed || !embed.trim()) {
+		new Notice(translate(lang, "notice.insertFailed", { error: "empty embed" }));
+		return false;
+	}
+
 	const lines = source.split("\n");
-	const { plan } = planGalleryInsertion(lines, heading, [embed]);
-	await target.apply(plan);
+	const { plan, mode } = planGalleryInsertion(lines, heading, [embed]);
+
+	if (!plan.text) {
+		// an empty plan means the note already contains this photo, or the callout
+		// could not accept it; either way the user must not see a success notice
+		new Notice(translate(lang, "notice.galleryNoChange", { heading }));
+		return false;
+	}
+
+	const applied = await target.apply(plan);
+	if (!applied) {
+		new Notice(translate(lang, "notice.insertFailed", { error: mode }));
+		return false;
+	}
+
 	return true;
 }
