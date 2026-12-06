@@ -30,6 +30,7 @@ in one action.
 - **Blur warning** based on the variance of a Laplacian
 - **Target preview** before a single photo is taken: folder, name and extension
 - **Interface in English and Russian**, switched automatically or manually
+- **Never freezes**: every camera access has a deadline, a busy device is skipped with a message instead of hanging Obsidian
 - **Camera diagnostics** command that writes a technical report to the vault
 
 ## Installation
@@ -70,16 +71,19 @@ npm run dev       # watch build
 | Command | Purpose |
 |---|---|
 | Open capture panel | shows the side panel with the live preview |
-| Take a photo | captures without leaving the keyboard |
+| Take a photo | **opens the panel if needed**, waits until the camera is ready, then captures |
 | Insert session photos into note | writes the gallery into the note |
 | Run camera diagnostics (report to note) | writes a technical report to the vault |
+
+`Take a photo` is designed to be bound to a single key: one press is enough even when
+the panel has never been opened.
 
 Inside the panel, `Space` takes a photo.
 
 ## Daily workflow
 
 1. Open the note you want the photos in
-2. Open the capture panel from the ribbon or the command palette
+2. Press your hotkey for **Take a photo** — the panel opens by itself
 3. Optionally pick a quick tag, then press `Space` for each photo
 4. Review the strip, remove anything you do not want
 5. Press **Insert into note**
@@ -129,8 +133,7 @@ strips it, which silently destroyed the numbering, so the default uses the numer
 `№` instead. Recognized index markers are `№N`, `#N`, `(N)` and a trailing `-N`.
 
 A template stored by an older version is repaired automatically on load: `#{index}` and
-`-{index}` are rewritten to `№{index}`. Repair is idempotent, so a template that already
-uses `№` is left untouched.
+`-{index}` are rewritten to `№{index}`. Repair is idempotent.
 
 ### Image format
 
@@ -145,8 +148,7 @@ camera that returns `image/png` from `takePhoto()` produces a `.png` file even w
 setting says JPEG, and the file is re-encoded to the chosen format first.
 
 The raw file keeps the camera's own format, so `_raw/` may contain a different
-extension than the processed folder. That is intentional: the original is preserved
-exactly as delivered.
+extension than the processed folder. That is intentional.
 
 ## Camera controls
 
@@ -164,8 +166,7 @@ connected track actually reports, so a camera without PTZ simply shows no PTZ sl
 | Brightness, contrast | when exposed |
 
 Exposure time and ISO are deliberately absent: browsers do not expose them for UVC
-cameras, even on hardware whose vendor software can set them. Use the vendor
-application for those, and keep the values stable so a series of photos matches.
+cameras, even on hardware whose vendor software can set them.
 
 Switching focus or white balance to Manual applies the current slider value at the
 same moment, otherwise the camera keeps whatever auto had chosen.
@@ -180,8 +181,7 @@ Below the sliders, saved states for the current camera:
 - press **Delete** to remove the selected preset
 
 Presets are bound to the camera **label**, not to a device id, because ids change
-between sessions and after a replug. Only values the device actually reports are
-stored, so a preset taken on one camera carries nothing meaningless to another.
+between sessions and after a replug. Only values the device actually reports are stored.
 
 ## Insertion modes
 
@@ -240,7 +240,7 @@ present in the note are skipped, so pressing insert twice cannot duplicate embed
 
 An empty list by default. Add any number of labels in the settings; each becomes a
 button in the capture panel. The selected tag is appended to the file name and shown
-under the thumbnail. Useful for `front`, `back`, `macro`, `detail`.
+under the thumbnail.
 
 ## Presets
 
@@ -254,7 +254,7 @@ Applied at capture time to every photo, so a gallery stays visually consistent.
 | `1:1` | 2000 px square, uniform margins on a dark background |
 
 Because the raw capture is always kept, changing the preset later does not lose
-anything: photos can be re-rendered from `_raw/`.
+anything.
 
 ## Storage providers
 
@@ -264,9 +264,7 @@ capture pipeline needs — create a folder chain, check existence, list base nam
 write bytes — and takes plain `/`-separated paths, so a future WebDAV or S3 provider
 can mirror the same folder structure without touching the capture code.
 
-This is groundwork, not a finished feature: there is no remote provider yet, and no
-interface for choosing one. It exists so that adding one later does not require a
-rewrite of the pipeline.
+This is groundwork: there is no remote provider yet and no interface for choosing one.
 
 ## Camera notes
 
@@ -279,8 +277,10 @@ browser exposes works. For a fixed desk or overhead setup:
 - Avoid digital zoom: it crops the sensor, and detail is usually the point
 - Vendor features implemented as proprietary XU controls are not reachable from a
   browser context, so they have to be configured in the vendor application
-- A camera can only be opened by one consumer at a time. If the capture panel is open,
-  diagnostics stalls on that device until the panel is closed
+- **One camera, one application.** A camera can only be opened by a single consumer.
+  If the capture panel is connected, diagnostics cannot open that device and will skip
+  it with a note. Conversely, if another app holds the camera, the panel reports that
+  the camera is not responding instead of waiting forever
 
 ## Diagnostics
 
@@ -288,11 +288,16 @@ browser exposes works. For a fixed desk or overhead setup:
 the vault. For every camera it records the resolution actually granted for three
 requests, `getSettings()`, `getCapabilities()`, whether `ImageCapture.takePhoto()` is
 available, and the size, format, dimensions and timing of a still versus a frame from
-the video stream, including which of the two `captureStill()` would pick. Virtual
-cameras are always probed here regardless of the display setting, because the report is
-meant to describe the whole environment.
+the video stream, including which of the two `captureStill()` would pick.
 
-The report body is in English by design; only the notices are localized.
+Progress is shown in a persistent notification (`Camera 3 of 8: …`), and every device
+access has a **5 second deadline**. A camera that does not answer is recorded as
+`device busy, skipped` and the run continues, so the report is always produced and
+Obsidian never appears frozen.
+
+Virtual cameras are always probed here regardless of the display setting, because the
+report is meant to describe the whole environment. The report body is in English by
+design; only the notifications are localized.
 
 ## Licence
 
@@ -329,6 +334,7 @@ MIT
 - **Предупреждение о смазе** по дисперсии лапласиана
 - **Предпросмотр цели** до первого снимка: папка, имя и расширение
 - **Интерфейс на английском и русском**, переключается автоматически или вручную
+- **Не зависает**: у каждого обращения к камере есть таймаут, занятое устройство пропускается с сообщением, а не подвешивает Obsidian
 - **Команда диагностики**, которая пишет технический отчёт в волт
 
 ## Установка
@@ -369,24 +375,26 @@ npm run dev       # сборка на лету
 | Команда | Назначение |
 |---|---|
 | Открыть панель съёмки | показывает панель с живым превью |
-| Сделать снимок | снимает, не уводя фокус с клавиатуры |
+| Сделать снимок | **сама открывает панель**, если её нет, ждёт готовности камеры и снимает |
 | Вставить снимки сессии в заметку | записывает галерею в заметку |
 | Диагностика камеры (отчёт в заметку) | пишет технический отчёт в волт |
+
+«Сделать снимок» рассчитана на одну горячую клавишу: одного нажатия достаточно, даже
+если панель ни разу не открывалась.
 
 Внутри панели `Space` делает снимок.
 
 ## Ежедневный сценарий
 
 1. Открой заметку, в которую нужны снимки
-2. Открой панель съёмки с ленты или через палитру команд
+2. Нажми свою горячую клавишу на **Сделать снимок** — панель откроется сама
 3. При необходимости выбери быструю метку и жми `Space` на каждый кадр
 4. Просмотри ленту, удали лишнее
 5. Нажми **Вставить в заметку**
 
 Строка под превью всегда показывает папку, имя файла и расширение, которые получит
 следующий снимок. Уведомление о сохранении дополнительно сообщает, какое устройство
-использовалось и пришёл ли кадр полноразмерным стиллом или откатом на кадр из потока,
-поэтому тихий откат не останется незамеченным.
+использовалось и пришёл ли кадр полноразмерным стиллом или откатом на кадр из потока.
 
 ## Куда попадают файлы
 
@@ -428,8 +436,7 @@ Obsidian читает `![[файл#1.jpg]]` как «файл, заголово�
 Распознаются маркеры `№N`, `#N`, `(N)` и `-N` в конце имени.
 
 Шаблон, сохранённый старой версией, исправляется автоматически при загрузке:
-`#{index}` и `-{index}` переписываются в `№{index}`. Исправление идемпотентно, шаблон
-с уже стоящим `№` не трогается.
+`#{index}` и `-{index}` переписываются в `№{index}`. Исправление идемпотентно.
 
 ### Формат изображения
 
@@ -444,8 +451,7 @@ Obsidian читает `![[файл#1.jpg]]` как «файл, заголово�
 выбран JPEG, но перед записью он будет перекодирован в выбранный формат.
 
 Файл в `_raw/` сохраняет собственный формат камеры, поэтому расширение там может
-отличаться от обработанной папки. Так и задумано: оригинал сохраняется ровно таким,
-каким его отдала камера.
+отличаться от обработанной папки. Так и задумано.
 
 ## Управление камерой
 
@@ -463,8 +469,7 @@ Obsidian читает `![[файл#1.jpg]]` как «файл, заголово�
 | Яркость, контраст | если отдаются |
 
 Выдержки и ISO здесь намеренно нет: браузеры не отдают их для UVC-камер, даже если
-фирменный софт умеет их менять. Для них используй приложение производителя и держи
-значения неизменными, чтобы серия снимков выглядела одинаково.
+фирменный софт умеет их менять.
 
 При переключении фокуса или баланса белого в «Вручную» сразу применяется текущее
 значение ползунка, иначе камера сохранит то, что выбрал авторежим.
@@ -480,7 +485,7 @@ Obsidian читает `![[файл#1.jpg]]` как «файл, заголово�
 
 Пресеты привязаны к **метке** камеры, а не к её id, потому что id меняется между
 сессиями и после переподключения. Сохраняются только те значения, которые устройство
-реально отдаёт, поэтому пресет с одной камеры не несёт бессмысленных полей для другой.
+реально отдаёт.
 
 ## Режимы вставки
 
@@ -541,7 +546,7 @@ Obsidian читает `![[файл#1.jpg]]` как «файл, заголово�
 
 По умолчанию список пуст. Добавь любое количество меток в настройках — каждая
 станет кнопкой в панели съёмки. Выбранная метка дописывается в имя файла и
-показывается под превью. Удобно для `спереди`, `сзади`, `макро`, `деталь`.
+показывается под превью.
 
 ## Пресеты
 
@@ -554,8 +559,7 @@ Obsidian читает `![[файл#1.jpg]]` как «файл, заголово�
 | `16:9` | длинная сторона 2560 px, одинаковые поля на тёмном фоне |
 | `1:1` | квадрат 2000 px, одинаковые поля на тёмном фоне |
 
-Необработанный кадр сохраняется всегда, поэтому смена пресета ничего не теряет:
-фото можно пересобрать из `_raw/`.
+Необработанный кадр сохраняется всегда, поэтому смена пресета ничего не теряет.
 
 ## Провайдеры хранения
 
@@ -565,9 +569,7 @@ Obsidian читает `![[файл#1.jpg]]` как «файл, заголово�
 записать байты — и принимает обычные пути через `/`, поэтому будущий провайдер WebDAV
 или S3 сможет повторять ту же структуру папок без правок в коде съёмки.
 
-Это задел, а не готовая функция: удалённого провайдера пока нет, и выбирать его в
-интерфейсе тоже нельзя. Смысл в том, чтобы добавление такого провайдера позже не
-требовало переписать конвейер.
+Это задел: удалённого провайдера пока нет и выбирать его в интерфейсе тоже нельзя.
 
 ## Замечания по камерам
 
@@ -580,8 +582,10 @@ Obsidian читает `![[файл#1.jpg]]` как «файл, заголово�
 - Не используй цифровой зум: это кроп сенсора, а детали обычно и есть цель
 - Фирменные функции, реализованные проприетарными XU-контролами, из браузерного
   контекста недоступны, их надо настраивать в приложении производителя
-- Камеру может открыть только одно приложение одновременно. Если панель съёмки
-  открыта, диагностика зависает на этом устройстве, пока панель не закрыть
+- **Одна камера — одно приложение.** Камеру может открыть только один потребитель.
+  Если панель съёмки подключена, диагностика не сможет открыть это устройство и
+  пропустит его с пометкой. И наоборот: если камеру держит другое приложение, панель
+  сообщит, что камера не отвечает, вместо бесконечного ожидания
 
 ## Диагностика
 
@@ -590,10 +594,16 @@ Obsidian читает `![[файл#1.jpg]]` как «файл, заголово�
 разрешение реально выдаётся на три запроса, `getSettings()`, `getCapabilities()`,
 доступен ли `ImageCapture.takePhoto()`, а также размер, формат, разрешение и время
 стилла против кадра из видеопотока, включая то, какой из двух вариантов выберет
-`captureStill()`. Виртуальные камеры здесь опрашиваются всегда, независимо от
-настройки показа, потому что отчёт должен описывать всё окружение.
+`captureStill()`.
 
-Тело отчёта намеренно на английском, локализованы только уведомления.
+Ход выполнения виден в постоянном уведомлении (`Камера 3 из 8: …`), а у каждого
+обращения к камере есть **таймаут 5 секунд**. Камера, которая не ответила, помечается
+как `device busy, skipped`, и проверка продолжается: отчёт будет записан в любом
+случае, а Obsidian не покажется зависшим.
+
+Виртуальные камеры здесь опрашиваются всегда, независимо от настройки показа, потому
+что отчёт должен описывать всё окружение. Тело отчёта намеренно на английском,
+локализованы только уведомления.
 
 ## Лицензия
 
