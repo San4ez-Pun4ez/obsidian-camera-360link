@@ -70,23 +70,17 @@
 
 1. Установи плагин **BRAT** из магазина плагинов Obsidian
 2. `Ctrl+P` → `BRAT: Add a beta plugin for testing`
-3. Вставь `San4ez-Pun4ez/obsidian-collection-camera`
+3. Вставь `San4ez-Pun4ez/obsidian-camera-360link`
 4. BRAT сам скачает последний релиз и будет обновлять плагин
 
 ### Вариант 2: вручную, три файла
 
-1. Открой [Releases](https://github.com/San4ez-Pun4ez/obsidian-collection-camera/releases)
+1. Открой [Releases](https://github.com/San4ez-Pun4ez/obsidian-camera-360link/releases)
 2. Скачай `main.js`, `manifest.json`, `styles.css` из последнего релиза
 3. Положи в `<Волт>\.obsidian\plugins\collection-camera\`
 4. Настройки → Сторонние плагины → включи «Collection Camera»
 
-### Если сборка на GitHub упала
-
-`Actions` → последний запуск → смотри, на каком шаге красный крест. Если на шаге
-`Publish release` с ошибкой 403 — включи запись:
-
-`Settings` → `Actions` → `General` → `Workflow permissions` → **Read and write permissions** → `Save`,
-затем `Actions` → `Build and release` → `Re-run all jobs`.
+Для BRAT и для скачивания релизов репозиторий должен быть публичным.
 
 ## Сборка локально (необязательно)
 
@@ -99,13 +93,19 @@ winget install OpenJS.NodeJS.LTS
 Закрой и открой терминал, затем:
 
 ```powershell
-git clone https://github.com/San4ez-Pun4ez/obsidian-collection-camera.git
-cd obsidian-collection-camera
+git clone https://github.com/San4ez-Pun4ez/obsidian-camera-360link.git
+cd obsidian-camera-360link
 npm install
 npm run build     # tsc + production bundle -> main.js
 npm test          # тесты логики вставки, Obsidian не нужен
 npm run dev       # сборка на лету при разработке
 ```
+
+## Отчёт сборки
+
+Каждый пуш в `main` запускает `.github/workflows/build.yml`. Он гоняет проверку типов,
+тесты и сборку, а весь вывод пишет в `ci-report.txt` и коммитит его в репозиторий.
+Если что-то упало — смотри этот файл, там коды возврата и полные сообщения компилятора.
 
 ## Горячие клавиши
 
@@ -137,8 +137,8 @@ npm run dev       # сборка на лету при разработке
 
 ## Камера
 
-Целевое железо: Insta360 Link 2 Pro (сенсор 1/1.3″, f/1.9, 4K30, минимальный фокус 12 см),
-закреплена над столом.
+Целевое железо: две Insta360 Link (первая версия и Link 2 Pro), закреплены над столом.
+Link 2 Pro: сенсор 1/1.3″, f/1.9, 4K30, минимальный фокус 12 см.
 
 Перед съёмкой в Insta360 Link Controller:
 
