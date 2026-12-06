@@ -5,13 +5,20 @@ import { CollectionCameraSettings, DEFAULT_SETTINGS, migrateSettings } from "./s
 import { Lang, resolveLang, translate } from "./i18n";
 import { runDiagnostics } from "./diagnostics";
 
+/** markdown block that renders the two inline buttons inside a note or template */
+export const ACTIONS_BLOCK = "camera-actions";
+
 export default class Camera360LinkPlugin extends Plugin {
 	settings: CollectionCameraSettings = { ...DEFAULT_SETTINGS };
 	lang: Lang = "en";
 
 	async onload(): Promise<void> {
-		// settings are loaded first because the ribbon tooltip uses the language,
-		// but a failure here must not stop the ribbon from being registered
+		/*
+		 * Order matters. The ribbon icon and the view are registered before settings
+		 * are touched at all: a failing loadData used to abort the rest of onload,
+		 * which left the plugin with no ribbon icon until a command happened to
+		 * re-run it. A defaults fallback is enough to keep the icon alive.
+		 */
 		try {
 			await this.loadSettings();
 		} catch (e) {
@@ -20,10 +27,8 @@ export default class Camera360LinkPlugin extends Plugin {
 		}
 		this.lang = resolveLang(this.settings.language);
 
-		// the ribbon icon and the view are registered before any command, so the
-		// icon is present on the left ribbon immediately at startup
 		this.registerView(VIEW_TYPE_CAMERA, (leaf: WorkspaceLeaf) => new CameraView(leaf, this));
-		this.addRibbonIcon("camera", this.t("plugin.name"), () => void this.activateView());
+		this.addRibbonIcon("camera", "Camera 360Link", () => void this.activateView());
 
 		this.addCommand({
 			id: "open-capture-panel",
@@ -52,7 +57,33 @@ export default class Camera360LinkPlugin extends Plugin {
 			},
 		});
 
+		this.registerMarkdownCodeBlockProcessor(ACTIONS_BLOCK, (_source, el) => {
+			this.renderActionsBlock(el);
+		});
+
 		this.addSettingTab(new Camera360LinkSettingTab(this.app, this));
+	}
+
+	/**
+	 * Two buttons inside a note: quick capture writes a photo straight into the
+	 * gallery section, setup opens the side panel for manual adjustment.
+	 */
+	private renderActionsBlock(el: HTMLElement): void {
+		const row = el.createDiv({ cls: "cc-inline-actions" });
+
+		const quick = row.createEl("button", {
+			text: this.t("block.quickCapture"),
+			cls: "cc-inline-btn mod-cta",
+			attr: { title: this.t("block.quickCaptureTooltip") },
+		});
+		quick.addEventListener("click", () => void this.quickCapture());
+
+		const setup = row.createEl("button", {
+			text: this.t("block.cameraSetup"),
+			cls: "cc-inline-btn",
+			attr: { title: this.t("block.cameraSetupTooltip") },
+		});
+		setup.addEventListener("click", () => void this.activateView());
 	}
 
 	/** translation helper used by every interface element */
@@ -85,6 +116,23 @@ export default class Camera360LinkPlugin extends Plugin {
 		}
 
 		await view.takeShot();
+	}
+
+	/** inline button: always write the photo into the note, whatever the setting */
+	async quickCapture(): Promise<void> {
+		const view = await this.ensureView();
+		if (!view) {
+			new Notice(this.t("notice.panelNotReady"));
+			return;
+		}
+
+		const ready = await view.waitForReady();
+		if (!ready) {
+			new Notice(this.t("notice.cameraBusy"));
+			return;
+		}
+
+		await view.takeShot({ insertImmediately: true });
 	}
 
 	async insertNow(): Promise<void> {
