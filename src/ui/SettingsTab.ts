@@ -63,13 +63,15 @@ export class CollectionCameraSettingTab extends PluginSettingTab {
 
 		new Setting(containerEl)
 			.setName("Шаблон имени файла")
-			.setPlaceholder("{title} ({date} {time})")
 			.setDesc("Доступно: {title} {platform} {date} {time}. Сторона добавляется в конец автоматически.")
 			.addText((text) =>
-				text.setValue(this.plugin.settings.filenameTemplate).onChange(async (value) => {
-					this.plugin.settings.filenameTemplate = value.trim() || DEFAULT_SETTINGS.filenameTemplate;
-					await this.plugin.saveSettings();
-				}),
+				text
+					.setPlaceholder("{title} ({date} {time})")
+					.setValue(this.plugin.settings.filenameTemplate)
+					.onChange(async (value) => {
+						this.plugin.settings.filenameTemplate = value.trim() || DEFAULT_SETTINGS.filenameTemplate;
+						await this.plugin.saveSettings();
+					}),
 			);
 
 		containerEl.createEl("h3", { text: "Вставка в карточку" });
