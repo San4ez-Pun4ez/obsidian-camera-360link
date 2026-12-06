@@ -61,7 +61,7 @@ git clone https://github.com/San4ez-Pun4ez/obsidian-camera-360link.git
 cd obsidian-camera-360link
 npm install
 npm run build     # tsc + production bundle -> main.js
-npm test          # unit tests for the insertion logic, Obsidian not required
+npm test          # unit tests, Obsidian not required
 npm run dev       # watch build
 ```
 
@@ -126,7 +126,11 @@ gets a `-2` suffix rather than overwriting anything.
 **Do not use `#` before the index.** It is legal on disk but breaks every wikilink
 embed, because Obsidian reads `![[file#1.jpg]]` as "file, heading 1.jpg". The plugin
 strips it, which silently destroyed the numbering, so the default uses the numero sign
-`№` instead. Recognized index markers are `№N`, `#N` and `(N)`.
+`№` instead. Recognized index markers are `№N`, `#N`, `(N)` and a trailing `-N`.
+
+A template stored by an older version is repaired automatically on load: `#{index}` and
+`-{index}` are rewritten to `№{index}`. Repair is idempotent, so a template that already
+uses `№` is left untouched.
 
 ### Image format
 
@@ -275,6 +279,8 @@ browser exposes works. For a fixed desk or overhead setup:
 - Avoid digital zoom: it crops the sensor, and detail is usually the point
 - Vendor features implemented as proprietary XU controls are not reachable from a
   browser context, so they have to be configured in the vendor application
+- A camera can only be opened by one consumer at a time. If the capture panel is open,
+  diagnostics stalls on that device until the panel is closed
 
 ## Diagnostics
 
@@ -354,7 +360,7 @@ git clone https://github.com/San4ez-Pun4ez/obsidian-camera-360link.git
 cd obsidian-camera-360link
 npm install
 npm run build     # tsc + production bundle -> main.js
-npm test          # тесты логики вставки, Obsidian не нужен
+npm test          # тесты, Obsidian не нужен
 npm run dev       # сборка на лету
 ```
 
@@ -419,7 +425,11 @@ Camera Captures/
 **Не ставь `#` перед номером.** На диске он допустим, но ломает каждую wikilink-вставку:
 Obsidian читает `![[файл#1.jpg]]` как «файл, заголовок 1.jpg». Плагин вырезает решётку,
 и нумерация при этом тихо ломалась, поэтому в шаблоне по умолчанию стоит знак номера `№`.
-Распознаются маркеры `№N`, `#N` и `(N)`.
+Распознаются маркеры `№N`, `#N`, `(N)` и `-N` в конце имени.
+
+Шаблон, сохранённый старой версией, исправляется автоматически при загрузке:
+`#{index}` и `-{index}` переписываются в `№{index}`. Исправление идемпотентно, шаблон
+с уже стоящим `№` не трогается.
 
 ### Формат изображения
 
@@ -570,6 +580,8 @@ Obsidian читает `![[файл#1.jpg]]` как «файл, заголово�
 - Не используй цифровой зум: это кроп сенсора, а детали обычно и есть цель
 - Фирменные функции, реализованные проприетарными XU-контролами, из браузерного
   контекста недоступны, их надо настраивать в приложении производителя
+- Камеру может открыть только одно приложение одновременно. Если панель съёмки
+  открыта, диагностика зависает на этом устройстве, пока панель не закрыть
 
 ## Диагностика
 
