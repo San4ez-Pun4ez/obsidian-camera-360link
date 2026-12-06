@@ -1,24 +1,91 @@
+import type { ImageFormat } from "../types";
 import type { Preset } from "./preset";
 
 export interface RenderResult {
 	blob: Blob;
 	width: number;
 	height: number;
+	/** extension matching the actual blob contents, not a hardcoded guess */
+	ext: string;
+}
+
+export const MIME_BY_FORMAT: Record<ImageFormat, string> = {
+	jpeg: "image/jpeg",
+	webp: "image/webp",
+	png: "image/png",
+};
+
+/**
+ * The extension must always describe the bytes that were written. ImageCapture
+ * returns image/png while the plugin used to hardcode ".jpg", which produced PNG
+ * data with a JPEG extension in the vault.
+ */
+export function extForMime(mime: string): string {
+	const value = (mime ?? "").toLowerCase();
+	if (value.includes("png")) return "png";
+	if (value.includes("webp")) return "webp";
+	if (value.includes("jpeg") || value.includes("jpg")) return "jpg";
+	if (value.includes("gif")) return "gif";
+	if (value.includes("bmp")) return "bmp";
+	return "bin";
+}
+
+export function extForFormat(format: ImageFormat): string {
+	return extForMime(MIME_BY_FORMAT[format] ?? "image/jpeg");
+}
+
+/** quality only makes sense for lossy formats; PNG ignores it */
+function qualityFor(format: ImageFormat, preset: Preset): number | undefined {
+	if (format === "png") return undefined;
+	if (format === "webp") return Math.min(Math.max(preset.quality, 0.5), 0.95);
+	return Math.min(Math.max(preset.quality, 0.5), 1);
+}
+
+async function encodeCanvas(canvas: HTMLCanvasElement, mime: string, quality?: number): Promise<Blob> {
+	return new Promise<Blob>((resolve, reject) => {
+		canvas.toBlob(
+			(result) => (result ? resolve(result) : reject(new Error("Failed to encode the image"))),
+			mime,
+			quality,
+		);
+	});
 }
 
 /**
- * Fits the capture into the preset canvas: uniform margins on a uniform
- * background. The "Original" preset (aspect 0) returns the capture untouched,
- * which keeps the best possible quality and avoids a needless re-encode.
+ * Produces the processed file: either the capture itself, re-encoded to the
+ * chosen format, or the capture fitted into the preset canvas.
+ *
+ * `Original` (aspect 0) keeps the native dimensions. When the incoming blob
+ * already matches the target format it is passed through untouched, which avoids
+ * a needless generation loss.
  */
-export async function renderToPreset(blob: Blob, preset: Preset): Promise<RenderResult> {
+export async function renderToPreset(blob: Blob, preset: Preset, format: ImageFormat): Promise<RenderResult> {
+	const targetMime = MIME_BY_FORMAT[format] ?? "image/jpeg";
+	const quality = qualityFor(format, preset);
+
 	const bitmap = await createImageBitmap(blob);
 	try {
 		const srcW = bitmap.width;
 		const srcH = bitmap.height;
 
 		if (preset.aspect <= 0) {
-			return { blob, width: srcW, height: srcH };
+			const sameFormat = (blob.type || "").toLowerCase() === targetMime;
+			if (sameFormat) {
+				const ext = extForMime(blob.type);
+				return { blob, width: srcW, height: srcH, ext: ext === "bin" ? extForFormat(format) : ext };
+			}
+
+			const canvas = document.createElement("canvas");
+			canvas.width = srcW;
+			canvas.height = srcH;
+			const ctx = canvas.getContext("2d");
+			if (!ctx) throw new Error("Canvas 2D is unavailable");
+			ctx.imageSmoothingEnabled = true;
+			ctx.imageSmoothingQuality = "high";
+			ctx.drawImage(bitmap, 0, 0, srcW, srcH);
+
+			const out = await encodeCanvas(canvas, targetMime, quality);
+			return { blob: out, width: srcW, height: srcH, ext: extForFormat(format) };
 		}
 
 		const longSide = Math.max(400, Math.round(preset.longSide || Math.max(srcW, srcH)));
@@ -60,15 +127,8 @@ export async function renderToPreset(blob: Blob, preset: Preset): Promise<Render
 			ctx.strokeRect(x, y, w, h);
 		}
 
-		const out = await new Promise<Blob>((resolve, reject) => {
-			canvas.toBlob(
-				(result) => (result ? resolve(result) : reject(new Error("Failed to encode the image"))),
-				"image/jpeg",
-				preset.quality,
-			);
-		});
-
-		return { blob: out, width: outW, height: outH };
+		const out = await encodeCanvas(canvas, targetMime, quality);
+		return { blob: out, width: outW, height: outH, ext: extForFormat(format) };
 	} finally {
 		if (typeof (bitmap as any).close === "function") (bitmap as any).close();
 	}
