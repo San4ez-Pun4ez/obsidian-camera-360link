@@ -1,17 +1,22 @@
 # Roadmap
 
-## 0.6.1 — insertion reliability patch (current)
+## 0.6.2 — insertion rewrite (current)
 
-- [x] Insertion result is verified: a `true` return means the note really changed
-- [x] A failed write reports "saved but not inserted" instead of a false success
-- [x] `camera-actions` block passes its own note path, so quick capture targets the right file
-- [x] A no-op plan (photo already present) is no longer reported as success
-- [x] Gallery photos are separated by a bare `>` so Obsidian renders them as distinct paragraphs
-- [x] Grid CSS hardened for embeds wrapped in a paragraph
+- [x] Insertion expressed as a text transform, so line numbers are computed at write time
+- [x] Minimal diff applied to the editor, keeping the cursor and the undo history
+- [x] Fallback path writes the file **and** syncs the editor buffer, so stale content cannot overwrite it
+- [x] The result is verified against the note content before success is reported
+- [x] The preferred note (from `ctx.sourcePath`) wins over the focused leaf
+- [x] `src/text-diff.ts` extracted as a pure module with round-trip tests
+
+## 0.6.1 — separator and verification patch
+
+- [x] Insertion result verified; a no-op plan is no longer reported as success
+- [x] Gallery photos separated by a bare `>` so Obsidian renders distinct paragraphs
+- [x] Separator not doubled when the callout already ends with one
 
 ## 0.6.0 — reliability and camera power
 
-- [x] Insertion works from the side panel: active view, `workspace.activeEditor`, last note, direct file write
 - [x] Camera on/off button in the panel header
 - [x] Autostart on panel open, autostart and auto-stop for a folder list
 - [x] Quick zoom `−` / `+` over the preview
