@@ -51,7 +51,9 @@ export const DEFAULT_SETTINGS: CollectionCameraSettings = {
 	photosFolder: "Camera Captures",
 	rawSubfolder: "_raw",
 	groupByParentFolder: true,
-	filenameTemplate: "{note} ({date} {time}) #{index}",
+	// the "#" character cannot be used here: it breaks wikilink embeds, so the
+	// numero sign is the separator instead
+	filenameTemplate: "{note} ({date} {time}) №{index}",
 	imageFormat: "jpeg",
 	insertionMode: "cursor",
 	anchorTag: "<!-- camera-captures -->",
