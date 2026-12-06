@@ -1,7 +1,7 @@
-import { App, Notice, TFile } from "obsidian";
+import { App, TFile } from "obsidian";
 import { Shot } from "./types";
 import { CollectionCameraSettings, resolveGalleryHeading } from "./settings";
-import { Lang, translate } from "./i18n";
+import { Lang } from "./i18n";
 import { buildEmbed } from "./insert-plan";
 import { planGalleryInsertion } from "./gallery-plan";
 import { resolveInsertTarget } from "./target";
@@ -9,10 +9,11 @@ import { resolveInsertTarget } from "./target";
 /**
  * Writes a single freshly captured photo straight into the gallery section.
  *
- * The target is resolved with the same fallbacks as `insertShots()`, and the
- * result is verified: a `true` return means the note really changed. Previously
- * this always returned `true`, so a failed write still produced a success notice
- * while the note stayed untouched.
+ * Returns whether the note actually changed. No user-facing message is shown
+ * here on purpose: the caller already knows the file was saved and can report
+ * "saved but not inserted" in one place, instead of stacking two notices.
+ *
+ * The target is resolved with the same fallbacks as `insertShots()`.
  */
 export async function insertIntoGallery(
 	app: App,
@@ -22,35 +23,17 @@ export async function insertIntoGallery(
 	preferredFile: TFile | null = null,
 ): Promise<boolean> {
 	const target = await resolveInsertTarget(app, preferredFile);
-	if (!target) {
-		new Notice(translate(lang, "notice.noActiveNote"));
-		return false;
-	}
+	if (!target) return false;
 
 	const source = await target.read();
 	const heading = resolveGalleryHeading(settings, lang);
 	const embed = buildEmbed(shot.finalPath, settings);
-
-	if (!embed || !embed.trim()) {
-		new Notice(translate(lang, "notice.insertFailed", { error: "empty embed" }));
-		return false;
-	}
+	if (!embed || !embed.trim()) return false;
 
 	const lines = source.split("\n");
-	const { plan, mode } = planGalleryInsertion(lines, heading, [embed]);
+	const { plan } = planGalleryInsertion(lines, heading, [embed]);
+	// an empty plan means the photo is already there or the callout refused it
+	if (!plan.text) return false;
 
-	if (!plan.text) {
-		// an empty plan means the note already contains this photo, or the callout
-		// could not accept it; either way the user must not see a success notice
-		new Notice(translate(lang, "notice.galleryNoChange", { heading }));
-		return false;
-	}
-
-	const applied = await target.apply(plan);
-	if (!applied) {
-		new Notice(translate(lang, "notice.insertFailed", { error: mode }));
-		return false;
-	}
-
-	return true;
+	return target.apply(plan);
 }
