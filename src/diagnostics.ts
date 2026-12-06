@@ -95,7 +95,7 @@ async function probeResolution(device: CameraDevice, w: number, h: number): Prom
 /** one camera: sizes, capabilities, still versus frame from the stream */
 async function probeDevice(device: CameraDevice, settings: CollectionCameraSettings): Promise<string[]> {
 	const out: string[] = [];
-	out.push("## " + device.label);
+	out.push("## " + device.label + (device.virtual ? " (virtual)" : ""));
 	out.push("");
 	out.push("- deviceId: `" + device.deviceId.slice(0, 16) + "…`");
 	out.push("");
@@ -214,6 +214,9 @@ async function probeDevice(device: CameraDevice, settings: CollectionCameraSetti
  * what the device really delivers, which UVC controls it exposes, and whether a
  * full-resolution still beats a frame from the video stream.
  *
+ * Virtual cameras are always probed here, regardless of the display setting: the
+ * point of the report is a complete picture of the environment.
+ *
  * The report body is intentionally in English: it is a technical artifact meant
  * to be pasted into an issue. Only the notices are localized.
  */
@@ -228,10 +231,12 @@ export async function runDiagnostics(
 	lines.push("# Camera 360Link diagnostics");
 	lines.push("");
 	lines.push("- time: " + nowIso());
-	lines.push("- plugin version: 0.2.0");
+	lines.push("- plugin version: 0.3.0");
 	lines.push("- requested resolution: " + settings.requestWidth + "×" + settings.requestHeight);
 	lines.push("- preset: " + settings.presetId);
+	lines.push("- image format: " + settings.imageFormat);
 	lines.push("- insertion mode: " + settings.insertionMode);
+	lines.push("- virtual cameras listed: yes (always probed)");
 	lines.push("");
 
 	const proc = (window as any).process;
@@ -268,7 +273,7 @@ export async function runDiagnostics(
 
 	let devices: CameraDevice[] = [];
 	try {
-		devices = await listCameras();
+		devices = await listCameras(true);
 	} catch (e) {
 		lines.push("## Camera enumeration failed");
 		lines.push("");
@@ -278,7 +283,7 @@ export async function runDiagnostics(
 	lines.push("## Cameras found: " + devices.length);
 	lines.push("");
 	devices.forEach((device, index) => {
-		lines.push(index + 1 + ". " + device.label);
+		lines.push(index + 1 + ". " + device.label + (device.virtual ? " — virtual" : ""));
 	});
 	lines.push("");
 
