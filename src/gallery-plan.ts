@@ -19,6 +19,9 @@ import { applyPlan, findSection, headingLevel, InsertPlan, normalizeHeading } fr
  * embeds keep working, while `styles.css` gets a single `.callout[data-callout]`
  * element to turn into a two column grid. Plain embeds in a section cannot be
  * targeted reliably, and an HTML wrapper would stop the embeds from rendering.
+ *
+ * All three modes keep exactly one blank line between the heading, the callout and
+ * whatever follows, so repeated insertions do not accumulate whitespace.
  */
 
 export const CALLOUT_TYPE = "cc-gallery";
@@ -97,7 +100,8 @@ export function planGalleryInsertion(
 		const callout = findGalleryCallout(lines, section);
 		if (callout) return { plan: planAppendToCallout(lines, callout, embeds), mode: "callout" };
 
-		// heading exists but no callout yet: put one at the end of that section
+		// heading exists but no callout yet: put one after the last content line of
+		// that section, separated from the heading by one blank line
 		let insertIdx = section.end;
 		while (insertIdx > section.start + 1 && (lines[insertIdx - 1] ?? "").trim() === "") insertIdx -= 1;
 
@@ -105,12 +109,11 @@ export function planGalleryInsertion(
 		for (const embed of embeds) block.push(quoteLine(embed));
 
 		const lastLine = Math.max(0, insertIdx - 1);
-		const prefix = lastLine === section.start ? "\n" : "\n\n";
 		const hasFollowing = insertIdx < lines.length;
 		const suffix = hasFollowing ? "\n" : "\n";
 
 		return {
-			plan: { line: lastLine, ch: (lines[lastLine] ?? "").length, text: prefix + block.join("\n") + suffix },
+			plan: { line: lastLine, ch: (lines[lastLine] ?? "").length, text: "\n\n" + block.join("\n") + suffix },
 			mode: "section",
 		};
 	}
