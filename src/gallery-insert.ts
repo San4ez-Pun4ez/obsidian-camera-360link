@@ -11,17 +11,17 @@ import { buildDebugReport, createTrace, DEBUG_FILE, DebugPlanInfo } from "./inse
  * Writes a single freshly captured photo straight into the gallery section.
  *
  * The transform runs against the live content at write time, and the result is
- * verified by re-reading: a `true` return means the embed is really in the note.
- * Earlier versions reported success without that check, which produced a
- * "saved and inserted" notice while the file kept its old size.
+ * verified by reading the note FILE back: a `true` return means the embed is
+ * really stored in the note. The buffer of an editor is not evidence — it once
+ * reported 719 characters while the file stayed at 640, so the gallery looked
+ * empty after a "successful" insertion.
  *
  * No user-facing message is shown here on purpose: the caller already knows the
  * file was saved and reports "saved but not inserted" in one place.
  *
  * Every attempt also writes its decisions to `Camera 360Link Insert Debug.md` in
- * the vault root. There are several ways for the insertion to end without
- * touching the note, and from the outside they are indistinguishable; the note
- * says which one happened without needing a debugger.
+ * the vault root, including the buffer and file lengths, so a single capture
+ * shows which of them received the text.
  */
 export async function insertIntoGallery(
 	app: App,
@@ -38,7 +38,8 @@ export async function insertIntoGallery(
 	let plan: DebugPlanInfo | null = null;
 	let before = "";
 	let expected: string | null = null;
-	let after = "";
+	let bufferAfter: string | null = null;
+	let fileAfter = "";
 	let inserted = false;
 
 	trace("shot", shot.finalPath);
@@ -103,18 +104,30 @@ export async function insertIntoGallery(
 
 		trace("apply", changed ? "the target reported a change" : "the target reported NO change");
 
+		// both readings are kept: only the file one decides the outcome
 		try {
-			after = await target.read();
+			bufferAfter = await target.read();
 		} catch (e) {
-			trace("read back", "FAILED: " + String(e));
+			trace("read back the buffer", "FAILED: " + String(e));
+		}
+		try {
+			fileAfter = await target.readPersisted();
+		} catch (e) {
+			trace("read back the file", "FAILED: " + String(e));
 		}
 
-		inserted = after.includes(shot.finalPath);
+		inserted = fileAfter.includes(shot.finalPath);
 		trace(
 			"verify",
 			inserted
-				? "the note contains " + shot.finalPath
-				: "the note does NOT contain " + shot.finalPath + " (" + after.length + " chars after the write)",
+				? "the note file contains " + shot.finalPath
+				: "the note file does NOT contain " +
+						shot.finalPath +
+						" (" +
+						fileAfter.length +
+						" chars; the buffer holds " +
+						(bufferAfter === null ? "?" : bufferAfter.length) +
+						")",
 		);
 		trace("outcome", inserted ? "inserted" : "not inserted");
 	}
@@ -125,6 +138,7 @@ export async function insertIntoGallery(
 			version: pluginVersion(app),
 			at: new Date().toISOString(),
 			outcome: inserted ? "inserted" : "not inserted",
+			persisted: inserted,
 			shot: {
 				finalPath: shot.finalPath,
 				rawPath: shot.rawPath,
@@ -137,7 +151,8 @@ export async function insertIntoGallery(
 			lang,
 			plan,
 			before,
-			after,
+			bufferAfter,
+			fileAfter,
 			expected,
 			entries: collector.entries,
 		}),
