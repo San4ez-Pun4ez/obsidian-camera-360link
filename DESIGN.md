@@ -26,10 +26,6 @@ holds a camera, Windows frequently neither grants nor rejects the request: the p
 simply never settles. Obsidian's renderer then waits forever, and the only way out is
 killing the process.
 
-This was not theoretical. Two consecutive live runs ended with a frozen window, because
-the capture panel held the device while the diagnostics command tried to open the same
-one.
-
 Three rules now apply:
 
 - `openStreamWithTimeout()` races the request against a 5 second timer and returns a
@@ -43,22 +39,46 @@ Three rules now apply:
 blocks `setViewState`, which blocks the workspace, which is the freeze. The panel paints
 immediately and connects in the background.
 
-Because the panel now finishes connecting asynchronously, callers that need a working
-camera await `waitForReady()` instead of guessing a delay. The promise is resolved in a
-`finally` block around the connection attempt, so a failure or a busy device resolves it
-too, and the caller can show an honest message rather than hanging.
+Because the panel connects asynchronously, callers that need a working camera await
+`waitForReady()`. The promise resolves in a `finally` around the connection attempt, so
+a failure or a busy device resolves it too and the caller can show an honest message.
+
+## Incremental diagnostics report
+
+The report used to be written once, at the very end. A run that stalled halfway left the
+**previous** report in place, so a hang was indistinguishable from "nothing happened" —
+which is exactly the confusion that cost two debugging rounds.
+
+The report is now written repeatedly:
+
+1. the header, including `started:`, lands on disk **before** the first camera is touched
+2. the device list is flushed as soon as enumeration finishes
+3. every camera block is flushed immediately after it is measured
+4. a `Finished` section with `finished:` replaces the trailing marker at the end
+
+While the run is going, the file ends with a marker:
+
+```markdown
+---
+
+_[run in progress, started 2026-12-06T18:30:00.000Z, last step: camera 3 of 8: Insta360 Link 2 Pro]_
+```
+
+So a stack of open reports answers two questions at a glance: is this report from the run
+I just started (`started:`), and where did it stop (`last step:`). If the run throws, an
+`Interrupted` section records the step and the error instead.
+
+The marker format lives in `src/diagnostics-body.ts`, free of Obsidian imports, and is
+covered by `test/diagnostics-body.test.ts`: finished reports carry no marker, the marker
+is appended rather than mixed into content, and a step containing commas, colons brackets
+still round-trips.
 
 ## Shoot command
 
 `Camera 360Link: Take a photo` is meant to be bound to a single key, so it cannot depend
-on the panel already being open. It now:
-
-1. returns the existing panel, or opens one and waits for the view to exist
-2. awaits `waitForReady()` with a deadline
-3. captures, or reports that the camera is busy
-
-Silently returning when no panel existed was the previous behaviour, and it looked
-exactly like a broken command.
+on the panel already being open. It returns the existing panel or opens one, awaits
+`waitForReady()` with a deadline, then captures — or reports that the camera is busy.
+Silently returning when no panel existed looked exactly like a broken command.
 
 ## Extension follows contents
 
