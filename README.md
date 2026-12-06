@@ -15,23 +15,24 @@ in one action.
 ## Features
 
 - **Side panel, not a modal**: shoot the whole series, then insert once
-- **Pinned preview** with an optional rule-of-thirds grid and centre cross for alignment
+- **Camera power button**: release the device when idle, the panel stays open
+- **Autostart rules**: start with the panel, or only for notes inside chosen folders
+- **Pinned preview** with an optional rule-of-thirds grid and centre cross
+- **Quick zoom** `−` / `+` over the preview, without opening the full controls
 - **Inline buttons inside a note**: `camera-actions` block with *Quick Capture* and *Camera Setup*
 - **Auto-insert**: photos can go straight into a gallery section instead of the side panel
 - **Two column gallery**: photos land in a callout, and the plugin CSS lays them out in pairs
-- **Session strip**: thumbnails, per-photo removal, quick tag buttons
+- **Reliable insertion**: works even when the focus is in the side panel, not in the editor
 - **Multiple cameras** with label-based profiles; `deviceId` is not stable between sessions
-- **Virtual device filtering**: OBS, NVIDIA Broadcast, Animaze, FaceRig and vendor virtual cameras are hidden unless you ask for them
-- **`ImageCapture.takePhoto()`** for a full-resolution still, with a visible fallback to a frame from the video stream
+- **Virtual device filtering**: OBS, NVIDIA Broadcast and vendor virtual cameras hidden by default
+- **`ImageCapture.takePhoto()`** for a full-resolution still, with a visible fallback to a video frame
 - **Camera controls** built strictly from `getCapabilities()`: pan, tilt, zoom, focus, white balance, brightness, contrast
-- **Camera presets**: save the current PTZ, focus and white balance state under a name and restore it in one click
-- **Image format**: JPEG, WebP or PNG, and the saved extension always matches the real file contents
-- **Framing presets**: `Original`, `4:3`, `16:9`, `1:1`
-- **Raw plus processed**: originals kept in `_raw/`, so photos can be re-rendered later
-- **Safe file names**: illegal characters replaced, emoji stripped, index numbering per note
+- **Camera presets**: save PTZ, focus and white balance under a name and restore in one click
+- **Image format**: JPEG, WebP or PNG, and the saved extension always matches the real contents
+- **Raw plus processed**: originals kept in `_raw/`
 - **Ribbon icon at startup**, no need to run a command first
 - **Interface in English and Russian**
-- **Never freezes**: every camera access has a deadline, a busy device is skipped with a message
+- **Never freezes**: every camera access has a deadline, a busy device is skipped
 
 ## Installation
 
@@ -53,8 +54,6 @@ Actions, so nothing has to be installed locally.
 3. Put them in `<Vault>/.obsidian/plugins/obsidian-camera-360link/`
 4. Enable the plugin in Settings → Community plugins
 
-The folder name must match the plugin `id`: `obsidian-camera-360link`.
-
 ### From source
 
 ```bash
@@ -71,33 +70,74 @@ npm run dev       # watch build
 | Command | Purpose |
 |---|---|
 | Open capture panel | shows the side panel with the live preview |
-| Take a photo | **opens the panel if needed**, waits until the camera is ready, then captures |
+| Take a photo | **opens the panel if needed**, starts the camera, then captures |
 | Insert session photos into note | writes the session gallery into the note |
+| Turn the camera on or off | toggles the video stream without touching the panel |
 | Run camera diagnostics (report to note) | writes a technical report to the vault |
 
-Inside the panel, `Space` takes a photo.
+Inside the panel, `Space` takes a photo. Typing in a field or pressing space on a
+button does not trigger a capture.
+
+## Camera power and autostart
+
+The header has three buttons: **Turn camera off / on**, **Refresh** and **Grid**.
+
+- **Turn camera off** releases the video track completely, so the device does not heat
+  up while idle. The panel stays open: the device list, the target preview and the
+  session strip keep working
+- **Turn camera on** reopens the stream for the selected device
+
+Three settings control when the camera starts by itself:
+
+| Setting | Default | Behaviour |
+|---|---|---|
+| Start the camera when the panel opens | on | off means the panel opens in standby and waits for the button |
+| Start automatically for notes from listed folders | off | opening a note inside the list opens the panel and starts the stream |
+| Turn the camera off when leaving those folders | off | switching to a note outside the list releases the camera |
+
+The folder list is a multiline field, one folder per line:
+
+```
+📦 Моя коллекция
+Camera Captures
+```
+
+Subfolders are included automatically: a note at `📦 Моя коллекция/N64/Заметка.md`
+matches the folder above. Leading and trailing slashes and Windows backslashes are
+normalized away, and a sibling folder with a shared prefix (`Projects` versus
+`ProjectsOld`) does not match.
+
+## Insertion that survives the side panel
+
+Clicking a button in the panel moves focus away from the editor, so
+`getActiveViewOfType(MarkdownView)` returns `null`. Insertion used to fail with "open a
+note first" even though the note was open next door.
+
+The target is now resolved through four fallbacks, in order:
+
+1. the genuinely active markdown view
+2. `workspace.activeEditor`, which keeps pointing at the last editor even while focus is
+   in a side panel
+3. the open leaf of the note remembered as last active (`file-open` tracking)
+4. a direct write to the file through `vault.process()`, which needs no view at all
+
+In the first three cases the edit goes through `editor.replaceRange`, so the cursor and
+the undo history survive. Only the last case rewrites the file.
 
 ## Inline buttons in a note
-
-Put this in a note or in a template:
 
 ````markdown
 ```camera-actions
 ```
 ````
 
-It renders two native buttons:
-
 | Button | Action |
 |---|---|
-| 📷 Quick Capture | takes a photo right away and writes it into the gallery section of the current note, without touching the side panel |
+| 📷 Quick Capture | takes a photo right away and writes it into the gallery section of the current note |
 | 🎛️ Camera Setup | opens the side panel to adjust gimbal, zoom and focus |
 
-Both are localized: in a Russian interface they read «📷 Быстрый снимок» and
-«🎛️ Настройка камеры». The block takes no parameters and can appear several times in
-the same note.
-
-A typical template:
+Both are localized. The block takes no parameters and can appear several times in the
+same note, so it is safe to put into a template:
 
 ````markdown
 # {{title}}
@@ -108,15 +148,10 @@ A typical template:
 ## Gallery
 ````
 
-Quick Capture works even when the panel is closed: it opens the panel in the
-background, waits for the camera to be ready, captures, inserts the photo and leaves the
-panel available. If the camera is held by another application, the button reports that
-instead of silently doing nothing.
-
 ## Gallery and the two column grid
 
-When **Auto-insert capture into note** is on, every photo is written straight into the
-gallery section instead of the session strip. The section body is kept as a callout:
+With **Auto-insert capture into note** enabled, every photo is written straight into the
+gallery section. The section body is kept as a callout:
 
 ```markdown
 ## Gallery
@@ -127,22 +162,12 @@ gallery section instead of the session strip. The section body is kept as a call
 ```
 
 A callout is used on purpose: its body is still parsed as markdown, so `![[...]]` embeds
-keep working, and `styles.css` gets one stable element to turn into a grid:
+keep working, and `styles.css` gets one stable element to turn into a grid. Two photos per
+row; an odd last photo stays in a single column instead of stretching to full width.
 
-```css
-.callout[data-callout="cc-gallery"] .callout-content {
-	display: grid;
-	grid-template-columns: repeat(2, minmax(0, 1fr));
-	gap: 8px;
-}
-```
-
-Two photos per row. An odd last photo stays in a single column instead of stretching to
-full width, which is what `minmax(0, 1fr)` plus `align-items: start` guarantees.
-
-If the heading is missing, the plugin creates the whole section at the end of the note.
-The heading itself is configurable and defaults to the interface language:
-`## Gallery` in English, `## Галерея` in Russian.
+If the heading is missing, the whole section is created at the end of the note. The
+heading follows the interface language by default: `## Gallery` in English,
+`## Галерея` in Russian.
 
 ## Where files go
 
@@ -150,16 +175,10 @@ The heading itself is configurable and defaults to the interface language:
 Camera Captures/
   My Project/
     Note title (2026-01-01 10-00-00) №1.jpg
-    Note title (2026-01-01 10-00-05) №2.jpg
   _raw/
     My Project/
       Note title (2026-01-01 10-00-00) №1.png
 ```
-
-- The captures folder is configurable and defaults to `Camera Captures`
-- **Group by note folder** is on by default: if the note lives in `Projects/Alpha`,
-  photos go to `Camera Captures/Projects/Alpha`
-- `_raw/` mirrors the same structure and holds the untouched captures
 
 ### File name template
 
@@ -173,127 +192,108 @@ Default: `{note} ({date} {time}) №{index}`
 | `{index}` | next free number for this note in this folder, starting at 1 |
 | `{tag}` | the quick tag selected at capture time, if any |
 
-The index is derived from the files already on disk, so it survives restarts, manual
-renames and sync between machines. A collision still gets a `-2` suffix.
-
-**Do not use `#` before the index.** It is legal on disk but breaks every wikilink
-embed, because Obsidian reads `![[file#1.jpg]]` as "file, heading 1.jpg". The plugin
-strips it, which silently destroyed the numbering, so the default uses the numero sign
-`№` instead. Recognized markers are `№N`, `#N`, `(N)` and a trailing `-N`.
-
-A template stored by an older version is repaired automatically on load.
+**Do not use `#` before the index.** It is legal on disk but breaks every wikilink embed,
+because Obsidian reads `![[file#1.jpg]]` as "file, heading 1.jpg". The default uses the
+numero sign `№`. Recognized markers are `№N`, `#N`, `(N)` and a trailing `-N`. Templates
+stored by older versions are repaired on load.
 
 ### Image format
 
 | Format | Behaviour |
 |---|---|
 | JPEG (default) | quality from the active framing preset, roughly 0.92–0.95 |
-| WebP | smaller for the same visual quality, capped at 0.95 |
+| WebP | smaller for the same visual quality |
 | PNG | lossless and the largest by far |
 
-The extension is taken from the bytes that were actually written, never hardcoded. The
-raw file keeps the camera's own format, so `_raw/` may differ in extension from the
-processed folder. That is intentional.
+The extension is taken from the bytes that were actually written. The raw file keeps the
+camera's own format, so `_raw/` may differ in extension from the processed folder.
 
 ## Panel layout
 
-- **top, fixed**: camera selector, status line, grid toggle and the live preview with the
-  alignment overlay. It never scrolls, so the frame stays visible while the gimbal
-  sliders are dragged
+- **top, fixed**: camera selector, power/refresh/grid buttons, status line and the live
+  preview with the alignment overlay and the quick zoom bar
 - **bottom, scrolling**: target file info, camera controls, presets, actions and the
   session strip
 
-## Alignment overlay
+The preview is capped at roughly a third of the panel height, so the controls stay
+reachable in a short window.
+
+## Alignment overlay and quick zoom
 
 A rule-of-thirds grid and a short centre cross are drawn over the preview. Toggle them
-with the **Grid** button in the panel header or with **Show alignment grid** in the
-settings; enabled by default.
+with the **Grid** button or with **Show alignment grid** in the settings.
 
-The cross is drawn as two short strokes rather than full-width lines, so the exact centre
-of the frame stays readable instead of being covered by a crosshair.
+When the camera reports a `zoom` range, a compact `−` / value / `+` bar appears in the
+bottom-right corner of the preview. One click moves about 5% of the range, and the slider
+in the full controls block stays in sync.
 
 ## Camera controls
 
-Expand **Camera controls** under the preview. The panel is generated from what the
-connected track actually reports, so a camera without PTZ shows no PTZ sliders.
+Built from what the connected track actually reports, so a camera without PTZ shows no
+PTZ sliders.
 
 | Control | Notes |
 |---|---|
 | Pan, tilt | gimbal position, applied through `applyConstraints` |
 | Zoom | reported in device units; on many cameras this is a sensor crop |
-| Focus mode | Auto / Manual, only when the device offers both |
-| Focus distance | percentage of the camera's own range |
-| White balance mode | Auto / Manual |
-| Color temperature | in kelvin, within the device range |
+| Focus mode and distance | Auto / Manual, distance as a percentage of the device range |
+| White balance mode and temperature | Auto / Manual, kelvin within the device range |
 | Brightness, contrast | when exposed |
 
 Exposure time and ISO are deliberately absent: browsers do not expose them for UVC
 cameras, even on hardware whose vendor software can set them.
 
-### Camera presets
-
-Save pan, tilt, zoom, focus and white balance under a name, restore them in one click,
-delete when no longer needed. Presets are bound to the camera **label**, because ids
-change between sessions and after a replug.
+Presets save pan, tilt, zoom, focus and white balance under a name and restore them in one
+click. They are bound to the camera **label**, because ids change between sessions.
 
 ## Settings
 
 | Setting | Default | Purpose |
 |---|---|---|
-| Language | Auto | Interface language: Auto, English, Русский |
+| Language | Auto | Interface language |
 | Captures folder | `Camera Captures` | root folder, created automatically |
 | Raw subfolder | `_raw` | untouched captures |
 | Group by note folder | on | mirror the note's parent folder |
 | File name template | `{note} ({date} {time}) №{index}` | naming |
 | Image format | JPEG | JPEG, WebP or PNG |
 | Insertion mode | At the cursor | cursor or anchor |
-| Anchor tag | `<!-- camera-captures -->` | marker inserted after |
-| Anchor heading | `## Camera Captures` | fallback section |
 | Link format | wikilink | `![[file|width]]` or `![name](path)` |
 | Embed width | 400 | 0 inserts links with no size |
-| Auto-insert capture into note | off | write photos into the gallery instead of the strip |
-| Gallery heading | auto | `## Gallery` / `## Галерея` by interface language |
-| Requested resolution | `3840x2160` | ideal constraints, the driver may return less |
-| Show virtual cameras | off | list OBS, NVIDIA Broadcast, Animaze and similar |
-| Show alignment grid | on | rule-of-thirds grid and centre cross over the preview |
+| Auto-insert capture into note | off | write photos into the gallery |
+| Gallery heading | auto | `## Gallery` / `## Галерея` by language |
+| Start the camera when the panel opens | on | off means standby mode |
+| Start automatically for listed folders | off | open the panel and start for those notes |
+| Folders for automatic start | empty | one folder per line |
+| Turn the camera off when leaving those folders | off | release the device elsewhere |
+| Requested resolution | `3840x2160` | ideal constraints |
+| Show virtual cameras | off | list OBS, NVIDIA Broadcast and similar |
+| Show alignment grid | on | grid and cross over the preview |
 | Framing preset | Original | `Original`, `4:3`, `16:9`, `1:1` |
-| Quick tags | empty | your own buttons shown in the panel |
+| Quick tags | empty | your own buttons in the panel |
 | Blur warning threshold | 12 | 0 disables the check |
-| Probe virtual cameras during diagnostics | off | measuring virtual drivers adds ~30 s |
+| Probe virtual cameras during diagnostics | off | saves ~30 s |
 | Server URL | empty | optional local processing server |
-
-## Storage providers
-
-Saving is routed through a `StorageProvider` interface. The shipped implementation,
-`VaultStorageProvider`, writes into the vault. The interface takes plain `/`-separated
-paths, so a future WebDAV or S3 provider can mirror the same folder structure without
-touching the capture code. There is no remote provider yet.
 
 ## Camera notes
 
-- Turn off vendor auto-framing and tracking while shooting a series: if the frame moves
-  between shots, the preset margins no longer line up
+- Turn off vendor auto-framing and tracking while shooting a series
 - Lock exposure and white balance, otherwise colour drifts between photos
-- Avoid digital zoom: it crops the sensor, and detail is usually the point
+- Avoid digital zoom: it crops the sensor
 - Vendor features implemented as proprietary XU controls are not reachable from a
   browser context
-- **One camera, one application.** If the capture panel is connected, diagnostics cannot
-  open that device and will skip it with a note
+- **One camera, one application.** If the panel holds the device, diagnostics skips it
 
 ## Diagnostics
 
 `Run camera diagnostics (report to note)` writes **Camera 360Link Diagnostics.md** to the
-vault. For every probeable camera it records the resolution actually granted, `getSettings()`,
-`getCapabilities()`, whether `ImageCapture.takePhoto()` is available, and the size, format,
-dimensions and timing of a still versus a frame from the video stream.
+vault. For every probeable camera it records the granted resolution, `getSettings()`,
+`getCapabilities()`, whether `takePhoto()` is available, and the size, format and timing
+of a still versus a video frame.
 
-**Virtual cameras are skipped by default**, because six virtual drivers roughly double the
-run. Enable *Probe virtual cameras during diagnostics* when the report should describe the
-whole environment.
-
-The report is written incrementally: the header with `started:` lands on disk before the
-first camera is touched, and every camera block is flushed as soon as it is measured, so a
-run that hangs still shows where it stopped. A trailing marker records the last step.
+Virtual cameras are skipped by default. The report is written incrementally: the header
+with `started:` lands on disk before the first camera, every camera block is flushed as
+soon as it is measured, and a trailing marker records the last step, so a run that hangs
+still shows where it stopped.
 
 ## Licence
 
@@ -315,23 +315,24 @@ MIT
 ## Возможности
 
 - **Панель в сайдбаре, а не модалка**: снимаешь серию, вставляешь одной кнопкой
-- **Закреплённое превью** с сеткой третей и перекрестием для выравнивания
-- **Кнопки прямо в заметке**: блок `camera-actions` с кнопками «Быстрый снимок» и «Настройка камеры»
+- **Кнопка включения камеры**: камера освобождается в простое, панель остаётся открытой
+- **Правила автозапуска**: запуск вместе с панелью или только для заметок из выбранных папок
+- **Закреплённое превью** с сеткой третей и перекрестием
+- **Быстрый зум** `−` / `+` поверх превью, без раскрытия полного блока управления
+- **Кнопки прямо в заметке**: блок `camera-actions` с «Быстрым снимком» и «Настройкой камеры»
 - **Авто-вставка**: снимки могут уходить сразу в раздел галереи, минуя панель
 - **Галерея в две колонки**: фото попадают в callout, а CSS плагина выстраивает их парами
-- **Лента сессии**: превью, удаление отдельного кадра, кнопки быстрых меток
+- **Надёжная вставка**: работает даже когда фокус в боковой панели, а не в редакторе
 - **Несколько камер** с профилями по `label`; `deviceId` между сессиями меняется
-- **Фильтр виртуальных устройств**: OBS, NVIDIA Broadcast, Animaze, FaceRig и виртуальные камеры производителей скрыты, пока их не включить
-- **`ImageCapture.takePhoto()`** для полноразмерного стилла, с видимым откатом на кадр из видеопотока
+- **Фильтр виртуальных устройств**: OBS, NVIDIA Broadcast и виртуальные камеры производителей скрыты по умолчанию
+- **`ImageCapture.takePhoto()`** для полноразмерного стилла, с видимым откатом на кадр из потока
 - **Управление камерой** строго по `getCapabilities()`: поворот, наклон, зум, фокус, баланс белого, яркость, контраст
-- **Пресеты камеры**: сохранить положение подвеса, фокус и баланс белого под именем и вернуть одним нажатием
+- **Пресеты камеры**: сохранить подвес, фокус и баланс белого под именем и вернуть одним нажатием
 - **Формат изображения**: JPEG, WebP или PNG, расширение всегда совпадает с содержимым
-- **Пресеты кадрирования**: `Original`, `4:3`, `16:9`, `1:1`
-- **Оригинал плюс обработанный файл**: сырьё в `_raw/`, чтобы позже пересобрать фото
-- **Безопасные имена**: запрещённые символы заменяются, эмодзи вырезаются, нумерация по заметке
+- **Оригинал плюс обработанный файл**: сырьё в `_raw/`
 - **Иконка на ленте при запуске**, не нужно сначала вызывать команду
 - **Интерфейс на английском и русском**
-- **Не зависает**: у каждого обращения к камере есть таймаут, занятое устройство пропускается с сообщением
+- **Не зависает**: у каждого обращения к камере есть таймаут, занятое устройство пропускается
 
 ## Установка
 
@@ -353,8 +354,6 @@ Actions, поэтому локально ничего устанавливать
 3. Положи в `<Волт>/.obsidian/plugins/obsidian-camera-360link/`
 4. Включи плагин в Настройках → Сторонние плагины
 
-Имя папки должно совпадать с `id` плагина: `obsidian-camera-360link`.
-
 ### Из исходников
 
 ```bash
@@ -371,33 +370,74 @@ npm run dev       # сборка на лету
 | Команда | Назначение |
 |---|---|
 | Открыть панель съёмки | показывает панель с живым превью |
-| Сделать снимок | **сама открывает панель**, если её нет, ждёт готовности камеры и снимает |
+| Сделать снимок | **открывает панель**, запускает камеру и снимает |
 | Вставить снимки сессии в заметку | записывает галерею сессии в заметку |
+| Включить или выключить камеру | переключает видеопоток, не трогая панель |
 | Диагностика камеры (отчёт в заметку) | пишет технический отчёт в волт |
 
-Внутри панели `Space` делает снимок.
+Внутри панели `Space` делает снимок. Ввод текста в поле или пробел на кнопке снимок
+не запускает.
+
+## Питание камеры и автозапуск
+
+В шапке три кнопки: **Выключить/включить камеру**, **Обновить** и **Сетка**.
+
+- **Выключить камеру** полностью освобождает видеотрек, чтобы устройство не грелось
+  в простое. Панель остаётся открытой: список камер, предпросмотр цели и лента сессии
+  продолжают работать
+- **Включить камеру** заново открывает поток для выбранного устройства
+
+Три настройки управляют автоматическим запуском:
+
+| Настройка | По умолчанию | Поведение |
+|---|---|---|
+| Запускать камеру при открытии панели | вкл | выкл — панель открывается в режиме ожидания |
+| Запускать автоматически для заметок из указанных папок | выкл | открытие заметки из списка открывает панель и запускает поток |
+| Выключать камеру при выходе из этих папок | выкл | переход в заметку вне списка освобождает камеру |
+
+Список папок — многострочное поле, по одной папке на строку:
+
+```
+📦 Моя коллекция
+Camera Captures
+```
+
+Вложенные подпапки учитываются автоматически: заметка
+`📦 Моя коллекция/N64/Заметка.md` попадёт под указанную папку. Ведущие и хвостовые
+слэши и обратные слэши Windows нормализуются, а соседняя папка с общим префиксом
+(`Projects` и `ProjectsOld`) не совпадёт.
+
+## Вставка, которая переживает уход фокуса
+
+Клик по кнопке в панели уводит фокус из редактора, поэтому
+`getActiveViewOfType(MarkdownView)` возвращает `null`. Раньше вставка падала
+с «Сначала открой заметку», хотя заметка была открыта рядом.
+
+Теперь цель определяется четырьмя способами по порядку:
+
+1. действительно активное markdown-представление
+2. `workspace.activeEditor`, который продолжает указывать на последний редактор, даже
+   когда фокус в боковой панели
+3. открытая вкладка заметки, запомненной как последняя активная (событие `file-open`)
+4. прямая запись в файл через `vault.process()`, которой представление не нужно вовсе
+
+В первых трёх случаях правка идёт через `editor.replaceRange`, поэтому позиция курсора
+и история отмены сохраняются. Файл переписывается только в последнем случае.
 
 ## Кнопки прямо в заметке
-
-Вставь в заметку или в шаблон:
 
 ````markdown
 ```camera-actions
 ```
 ````
 
-Появится две нативные кнопки:
-
 | Кнопка | Действие |
 |---|---|
-| 📷 Быстрый снимок | сразу делает кадр и записывает его в раздел галереи текущей заметки, не открывая панель на переднем плане |
+| 📷 Быстрый снимок | сразу делает кадр и записывает его в раздел галереи текущей заметки |
 | 🎛️ Настройка камеры | открывает правую панель для настройки подвеса, зума и фокуса |
 
-Обе кнопки локализованы: в английском интерфейсе это «📷 Quick Capture» и
-«🎛️ Camera Setup». Блок не принимает параметров и может встречаться в заметке
-несколько раз.
-
-Типичный шаблон:
+Обе кнопки локализованы. Блок не принимает параметров и может встречаться в заметке
+несколько раз, поэтому его безопасно вставлять в шаблон:
 
 ````markdown
 # {{title}}
@@ -408,14 +448,10 @@ npm run dev       # сборка на лету
 ## Галерея
 ````
 
-«Быстрый снимок» работает и при закрытой панели: открывает её в фоне, ждёт готовности
-камеры, снимает, вставляет фото и оставляет панель доступной. Если камеру держит другое
-приложение, кнопка сообщит об этом, а не промолчит.
-
 ## Галерея и сетка в две колонки
 
 Когда включена настройка **Сразу вставлять снимок в заметку**, каждый кадр пишется
-сразу в раздел галереи, минуя ленту сессии. Содержимое раздела хранится в виде callout:
+сразу в раздел галереи. Содержимое раздела хранится в виде callout:
 
 ```markdown
 ## Галерея
@@ -426,23 +462,11 @@ npm run dev       # сборка на лету
 ```
 
 Callout выбран намеренно: его содержимое всё ещё разбирается как markdown, поэтому
-вставки `![[...]]` продолжают работать, а `styles.css` получает один стабильный
-элемент, который можно превратить в сетку:
+вставки `![[...]]` работают, а `styles.css` получает один стабильный элемент для сетки.
+Два фото в ряд; нечётное последнее фото остаётся в одной колонке и не растягивается.
 
-```css
-.callout[data-callout="cc-gallery"] .callout-content {
-	display: grid;
-	grid-template-columns: repeat(2, minmax(0, 1fr));
-	gap: 8px;
-}
-```
-
-Два фото в ряд. Нечётное последнее фото остаётся в одной колонке и не растягивается на
-всю ширину — это обеспечивают `minmax(0, 1fr)` и `align-items: start`.
-
-Если заголовка нет, плагин создаёт раздел целиком в конце заметки. Заголовок
-настраивается и по умолчанию следует языку интерфейса: `## Gallery` в английском,
-`## Галерея` в русском.
+Если заголовка нет, раздел создаётся в конце заметки. По умолчанию заголовок следует
+языку интерфейса: `## Gallery` в английском, `## Галерея` в русском.
 
 ## Куда попадают файлы
 
@@ -450,16 +474,10 @@ Callout выбран намеренно: его содержимое всё ещ
 Camera Captures/
   Мой проект/
     Заголовок заметки (2026-01-01 10-00-00) №1.jpg
-    Заголовок заметки (2026-01-01 10-00-05) №2.jpg
   _raw/
     Мой проект/
       Заголовок заметки (2026-01-01 10-00-00) №1.png
 ```
-
-- Корневая папка настраивается, по умолчанию `Camera Captures`
-- **Раскладывать по папке заметки** включено по умолчанию: если заметка лежит
-  в `Проекты/Альфа`, снимки уйдут в `Camera Captures/Проекты/Альфа`
-- `_raw/` повторяет ту же структуру и хранит необработанные кадры
 
 ### Шаблон имени файла
 
@@ -470,133 +488,111 @@ Camera Captures/
 | `{note}` | заголовок заметки, очищенный от недопустимых символов |
 | `{date}` | `ГГГГ-ММ-ДД` |
 | `{time}` | `ЧЧ-мм-сс` |
-| `{index}` | следующий свободный номер для этой заметки в этой папке, начиная с 1 |
-| `{tag}` | быстрая метка, выбранная при съёмке, если есть |
+| `{index}` | следующий свободный номер для этой заметки в этой папке |
+| `{tag}` | быстрая метка, выбранная при съёмке |
 
-Номер вычисляется по файлам на диске, а не по счётчику в настройках, поэтому
-переживает перезапуски, ручные переименования и синхронизацию между машинами.
-При совпадении имени добавляется суффикс `-2`.
-
-**Не ставь `#` перед номером.** На диске он допустим, но ломает каждую wikilink-вставку:
-Obsidian читает `![[файл#1.jpg]]` как «файл, заголовок 1.jpg». Плагин вырезает решётку,
-и нумерация при этом тихо ломалась, поэтому в шаблоне по умолчанию стоит знак номера `№`.
-Распознаются маркеры `№N`, `#N`, `(N)` и `-N` в конце имени.
-
-Шаблон, сохранённый старой версией, исправляется автоматически при загрузке.
+**Не ставь `#` перед номером.** На диске он допустим, но ломает каждую wikilink-вставку.
+В шаблоне по умолчанию стоит знак номера `№`. Распознаются маркеры `№N`, `#N`, `(N)`
+и `-N` в конце имени. Шаблоны старых версий исправляются при загрузке.
 
 ### Формат изображения
 
 | Формат | Поведение |
 |---|---|
 | JPEG (по умолчанию) | качество из активного пресета, примерно 0.92–0.95 |
-| WebP | меньше при том же визуальном качестве, ограничение 0.95 |
+| WebP | меньше при том же визуальном качестве |
 | PNG | без сжатия и самый большой |
 
-Расширение берётся из реально записанных байт и никогда не задаётся жёстко. Файл
-в `_raw/` сохраняет собственный формат камеры, поэтому расширение там может отличаться
-от обработанной папки. Так и задумано.
+Расширение берётся из реально записанных байт. Файл в `_raw/` сохраняет собственный
+формат камеры, поэтому расширение там может отличаться от обработанной папки.
 
 ## Компоновка панели
 
-- **верхняя, закреплённая**: выбор камеры, строка состояния, переключатель сетки и живое
-  превью с сеткой выравнивания. Не прокручивается, поэтому кадр видно, пока крутишь
-  ползунки подвеса
+- **верхняя, закреплённая**: выбор камеры, кнопки питания, обновления и сетки, строка
+  состояния и живое превью с сеткой выравнивания и панелью быстрого зума
 - **нижняя, прокручиваемая**: информация о файле, управление камерой, пресеты, кнопки
   действий и лента сессии
 
-## Сетка выравнивания
+Превью ограничено примерно третью высоты панели, чтобы в невысоком окне элементы
+управления оставались доступны.
+
+## Сетка выравнивания и быстрый зум
 
 Поверх превью рисуется сетка третей и короткое перекрестие в центре. Переключаются
-кнопкой **Сетка** в шапке панели или настройкой **Показывать сетку выравнивания**;
-по умолчанию включено.
+кнопкой **Сетка** или настройкой **Показывать сетку выравнивания**.
 
-Перекрестие нарисовано двумя короткими штрихами, а не линиями во весь кадр, чтобы
-точный центр оставался видимым, а не закрывался прицелом.
+Если камера сообщает диапазон `zoom`, в правом нижнем углу превью появляется компактная
+панель `−` / значение / `+`. Один клик сдвигает примерно на 5% диапазона, а ползунок
+в полном блоке управления остаётся синхронным.
 
 ## Управление камерой
 
-Разверни блок **Управление камерой** под превью. Панель строится по тому, что реально
-сообщает подключённый трек, поэтому камера без подвеса не покажет ползунков PTZ.
+Строится по тому, что реально сообщает подключённый трек, поэтому камера без подвеса
+не покажет ползунков PTZ.
 
 | Параметр | Замечания |
 |---|---|
 | Поворот, наклон | положение подвеса, применяется через `applyConstraints` |
 | Зум | в единицах устройства; на многих камерах это кроп сенсора |
-| Режим фокуса | Авто / Вручную, только если устройство отдаёт оба |
-| Дистанция фокуса | процент диапазона камеры |
-| Режим баланса белого | Авто / Вручную |
-| Цветовая температура | в кельвинах, в пределах диапазона устройства |
+| Режим и дистанция фокуса | Авто / Вручную, дистанция в процентах диапазона |
+| Режим и температура баланса белого | Авто / Вручную, кельвины в пределах диапазона |
 | Яркость, контраст | если отдаются |
 
 Выдержки и ISO здесь намеренно нет: браузеры не отдают их для UVC-камер, даже если
 фирменный софт умеет их менять.
 
-### Пресеты камеры
-
-Сохранение поворота, наклона, зума, фокуса и баланса белого под именем, возврат одним
-нажатием и удаление. Пресеты привязаны к **метке** камеры, потому что id меняется
-между сессиями и после переподключения.
+Пресеты сохраняют подвес, зум, фокус и баланс белого под именем и возвращают одним
+нажатием. Привязаны к **метке** камеры, потому что id меняется между сессиями.
 
 ## Настройки
 
 | Настройка | По умолчанию | Назначение |
 |---|---|---|
-| Язык | Авто | Язык интерфейса: Авто, English, Русский |
+| Язык | Авто | Язык интерфейса |
 | Корневая папка для фото | `Camera Captures` | создаётся автоматически |
 | Подпапка с оригиналами | `_raw` | необработанные снимки |
 | Раскладывать по папке заметки | вкл | повторять папку заметки |
 | Шаблон имени файла | `{note} ({date} {time}) №{index}` | именование |
 | Формат изображения | JPEG | JPEG, WebP или PNG |
 | Режим вставки | В позицию курсора | курсор или якорь |
-| Тег-якорь | `<!-- camera-captures -->` | маркер, после которого вставлять |
-| Заголовок-якорь | `## Camera Captures` | раздел-запасной вариант |
 | Формат ссылки | wikilink | `![[файл|ширина]]` или `![имя](путь)` |
 | Ширина вставки | 400 | 0 — ссылки без размера |
-| Сразу вставлять снимок в заметку | выкл | писать фото в галерею, минуя ленту |
-| Заголовок галереи | авто | `## Gallery` / `## Галерея` по языку интерфейса |
-| Запрашиваемое разрешение | `3840x2160` | ideal-ограничения, драйвер может отдать меньше |
-| Показывать виртуальные камеры | выкл | показывать OBS, NVIDIA Broadcast, Animaze и подобные |
-| Показывать сетку выравнивания | вкл | сетка третей и перекрестие поверх превью |
+| Сразу вставлять снимок в заметку | выкл | писать фото в галерею |
+| Заголовок галереи | авто | `## Gallery` / `## Галерея` по языку |
+| Запускать камеру при открытии панели | вкл | выкл — режим ожидания |
+| Запускать автоматически для указанных папок | выкл | открывать панель и запускать поток |
+| Папки для автозапуска | пусто | по одной папке на строку |
+| Выключать камеру при выходе из этих папок | выкл | освобождать устройство вне списка |
+| Запрашиваемое разрешение | `3840x2160` | ideal-ограничения |
+| Показывать виртуальные камеры | выкл | показывать OBS, NVIDIA Broadcast и подобные |
+| Показывать сетку выравнивания | вкл | сетка и перекрестие поверх превью |
 | Пресет кадрирования | Original | `Original`, `4:3`, `16:9`, `1:1` |
 | Быстрые метки | пусто | свои кнопки в панели |
 | Порог предупреждения о смазе | 12 | 0 — отключить проверку |
-| Опрашивать виртуальные камеры при диагностике | выкл | измерение виртуальных драйверов добавляет ~30 с |
+| Опрашивать виртуальные камеры при диагностике | выкл | экономит ~30 с |
 | Адрес сервера | пусто | опциональный локальный сервер обработки |
-
-## Провайдеры хранения
-
-Сохранение идёт через интерфейс `StorageProvider`. Реализация по умолчанию,
-`VaultStorageProvider`, пишет в волт. Интерфейс принимает обычные пути через `/`,
-поэтому будущий провайдер WebDAV или S3 сможет повторять ту же структуру папок без
-правок в коде съёмки. Удалённого провайдера пока нет.
 
 ## Замечания по камерам
 
-- Отключи фирменное авто-кадрирование и трекинг при съёмке серии: если кадр смещается
-  между снимками, поля пресета уже не совпадают
+- Отключи фирменное авто-кадрирование и трекинг при съёмке серии
 - Зафиксируй экспозицию и баланс белого, иначе цвет плавает от снимка к снимку
-- Не используй цифровой зум: это кроп сенсора, а детали обычно и есть цель
+- Не используй цифровой зум: это кроп сенсора
 - Фирменные функции, реализованные проприетарными XU-контролами, из браузерного
   контекста недоступны
-- **Одна камера — одно приложение.** Если панель съёмки подключена, диагностика не
-  сможет открыть это устройство и пропустит его с пометкой
+- **Одна камера — одно приложение.** Если панель держит устройство, диагностика
+  пропустит его с пометкой
 
 ## Диагностика
 
 Команда `Диагностика камеры (отчёт в заметку)` создаёт в волте файл
 **Camera 360Link Diagnostics.md**. Для каждой проверяемой камеры записывается реально
-выданное разрешение, `getSettings()`, `getCapabilities()`, доступность
-`ImageCapture.takePhoto()`, а также размер, формат, разрешение и время стилла против
-кадра из видеопотока.
+выданное разрешение, `getSettings()`, `getCapabilities()`, доступность `takePhoto()`,
+а также размер, формат и время стилла против кадра из видеопотока.
 
-**Виртуальные камеры по умолчанию не опрашиваются**: шесть виртуальных драйверов
-примерно удваивают время прогона. Включи «Опрашивать виртуальные камеры при
-диагностике», когда отчёт должен описывать всё окружение.
-
-Отчёт пишется по ходу прогона: шапка со строкой `started:` попадает на диск до первого
-обращения к камере, блок каждой камеры записывается сразу после её проверки, поэтому
-зависший прогон всё равно показывает, где он остановился. В конце файл содержит
-маркер последнего шага.
+Виртуальные камеры по умолчанию не опрашиваются. Отчёт пишется по ходу прогона: шапка
+со строкой `started:` попадает на диск до первой камеры, блок каждой камеры
+записывается сразу после проверки, а маркер в конце фиксирует последний шаг, поэтому
+зависший прогон всё равно показывает, где он остановился.
 
 ## Лицензия
 
