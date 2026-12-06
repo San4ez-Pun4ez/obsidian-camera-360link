@@ -232,7 +232,7 @@ export async function runDiagnostics(
 	lines.push("# Camera 360Link diagnostics");
 	lines.push("");
 	lines.push("- time: " + nowIso());
-	lines.push("- plugin version: 0.3.1");
+	lines.push("- plugin version: 0.3.2");
 	lines.push("- requested resolution: " + settings.requestWidth + "×" + settings.requestHeight);
 	lines.push("- preset: " + settings.presetId);
 	lines.push("- image format: " + settings.imageFormat);
