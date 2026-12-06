@@ -8,58 +8,34 @@ export type EmbedStyle = "wikilink" | "markdown";
 export type InsertionMode = "cursor" | "anchor";
 
 export interface CollectionCameraSettings {
-	/** root folder in the vault; an empty string means the vault root */
 	photosFolder: string;
-	/** untouched captures inside photosFolder, kept for re-rendering */
 	rawSubfolder: string;
-	/** mirror the note's parent folder inside the captures folder */
 	groupByParentFolder: boolean;
-	/** {note} {date} {time} {index} {tag} */
 	filenameTemplate: string;
-	/** format the processed file is encoded to; the extension follows the contents */
 	imageFormat: ImageFormat;
 	insertionMode: InsertionMode;
-	/** marker such as <!-- camera-captures -->, inserted after it */
 	anchorTag: string;
-	/** section the photos are appended to when the tag is absent */
 	anchorHeading: string;
-	/** pixel width for embeds, 0 disables sizing */
 	embedWidth: number;
 	embedStyle: EmbedStyle;
 	language: LanguageSetting;
-	/** resolution requested from the camera (ideal, the driver may return less) */
 	requestWidth: number;
 	requestHeight: number;
-	/** show virtual devices such as OBS or NVIDIA Broadcast in the device list */
 	showVirtualCameras: boolean;
-	/** also probe virtual devices during diagnostics; off to keep the run short */
 	diagnosticsIncludeVirtual: boolean;
-	/** draw the rule of thirds grid and the centre cross over the preview */
 	showGridOverlay: boolean;
-	/** write the photo into the gallery section right after capture */
 	autoInsert: boolean;
-	/** gallery section heading; "auto" resolves to the interface language */
 	galleryHeading: string;
-	/** open the stream as soon as the panel opens */
 	autoStartCamera: boolean;
-	/** open the panel and start the stream for notes inside the listed folders */
 	autoStartOnFolder: boolean;
-	/** newline separated folder list, nested subfolders included */
 	autoStartFolders: string;
-	/** stop the stream when the active note leaves the listed folders */
 	autoStopOnLeave: boolean;
-	/** remembered camera, matched by label: deviceId is not stable between sessions */
 	preferredDeviceLabel: string;
-	/** active framing preset id */
 	presetId: string;
 	presets: Preset[];
-	/** named camera states, bound to a device label */
 	cameraPresets: CameraPreset[];
-	/** user defined quick tags, empty by default */
 	quickTags: string[];
-	/** warn when the sharpness score is below this value */
 	sharpnessThreshold: number;
-	/** optional local processing server, empty means fully offline */
 	serverUrl: string;
 }
 
@@ -106,8 +82,7 @@ const GALLERY_DEFAULT: Record<Lang, string> = {
 
 /**
  * Resolves the gallery heading. The stored value may be the "auto" sentinel, in
- * which case the heading follows the interface language, so a Russian vault gets
- * `## Галерея` without the user configuring anything.
+ * which case the heading follows the interface language.
  */
 export function resolveGalleryHeading(settings: CollectionCameraSettings, lang: Lang): string {
 	const raw = (settings.galleryHeading ?? "").trim();
@@ -115,15 +90,6 @@ export function resolveGalleryHeading(settings: CollectionCameraSettings, lang: 
 	return raw;
 }
 
-/**
- * Characters the file name sanitizer strips from a template, mapped to the
- * separator that should replace them.
- *
- * A placeholder containing a stripped character is destroyed at write time
- * without any error, so a stored template from an older version has to be
- * repaired on load. `Object.assign` alone never fixes this: the saved value
- * always wins over the new default.
- */
 const TEMPLATE_REPAIRS: Array<[RegExp, string]> = [
 	// "#" breaks wikilinks; older defaults used "#{index}"
 	[/#\s*\{index\}/g, "№{index}"],
@@ -164,12 +130,10 @@ export function migrateSettings(stored: unknown): CollectionCameraSettings {
 
 	merged.filenameTemplate = repairTemplate(merged.filenameTemplate);
 
-	// arrays coming from an older or hand-edited data.json may be missing or malformed
 	if (!Array.isArray(merged.quickTags)) merged.quickTags = [];
 	if (!Array.isArray(merged.cameraPresets)) merged.cameraPresets = [];
 	if (!Array.isArray(merged.presets) || !merged.presets.length) merged.presets = DEFAULT_PRESETS;
 
-	// booleans added in later versions must be real booleans, not undefined or strings
 	for (const key of BOOLEAN_DEFAULTS) {
 		const current = merged[key] as unknown;
 		if (typeof current !== "boolean") {
@@ -177,7 +141,6 @@ export function migrateSettings(stored: unknown): CollectionCameraSettings {
 		}
 	}
 
-	// strings added in later versions must be strings
 	if (typeof merged.galleryHeading !== "string") merged.galleryHeading = DEFAULT_SETTINGS.galleryHeading;
 	if (typeof merged.autoStartFolders !== "string") merged.autoStartFolders = DEFAULT_SETTINGS.autoStartFolders;
 
