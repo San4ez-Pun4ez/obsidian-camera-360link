@@ -10,7 +10,7 @@ import { CollectionCameraSettings } from "./settings";
 export function normalizeHeading(line: string): string {
 	return (line ?? "")
 		.replace(/^#{1,6}\s*/, "")
-		.replace(/[^\p{L}\p{N} ]+/gu, " ")
+		.replace(/[^\p{L}\p{N}\s]+/gu, " ")
 		.replace(/\s+/g, " ")
 		.trim()
 		.toLowerCase();
@@ -21,12 +21,12 @@ function headingLevel(line: string): number {
 	return match ? match[1].length : 0;
 }
 
+/** horizontal rule: `* * *` is used as a section separator in these notes */
 const RULE = /^\s*(?:([-*_])\s*){3,}$/;
 
 /**
  * Finds the photo section and returns where its content ends: the next heading
- * of the same or higher level, a horizontal rule (your notes use `* * *` as a
- * section separator), or the end of the document.
+ * of the same or higher level, a horizontal rule, or the end of the document.
  */
 export function findSection(lines: string[], heading: string): { start: number; end: number } | null {
 	if (!heading.trim()) return null;
@@ -66,6 +66,33 @@ export function buildEmbed(path: string, settings: CollectionCameraSettings): st
 
 export function buildGalleryBlock(shots: Shot[], settings: CollectionCameraSettings): string {
 	return shots.map((shot) => buildEmbed(shot.finalPath, settings)).join("\n");
+}
+
+/**
+ * Where to write the block and what exactly to write, so that the result has
+ * exactly one blank line of separation on both sides. Separated from the editor
+ * call to keep the arithmetic testable.
+ */
+export function planInsertion(
+	lines: string[],
+	section: { start: number; end: number },
+	block: string,
+): { line: number; ch: number; text: string } {
+	let insertIdx = section.end;
+	while (insertIdx > section.start + 1 && lines[insertIdx - 1].trim() === "") insertIdx--;
+
+	const needBlankBefore = insertIdx > 0 && lines[insertIdx - 1].trim() !== "";
+	const prefix = needBlankBefore ? "\n" : "";
+
+	if (insertIdx < lines.length) {
+		const followingBlank = lines[insertIdx].trim() === "";
+		// when a blank line already follows, the block ends without a trailing
+		// newline and merges with it instead of adding a second blank line
+		return { line: insertIdx, ch: 0, text: prefix + block + (followingBlank ? "" : "\n") };
+	}
+
+	const lastLine = Math.max(0, lines.length - 1);
+	return { line: lastLine, ch: lines[lastLine].length, text: "\n" + prefix + block + "\n" };
 }
 
 /**
@@ -109,15 +136,8 @@ export async function insertShots(
 		return { ok: true, inserted: fresh.length };
 	}
 
-	// append after the last content line of the section, not straight under the heading
-	let insertIdx = section.end;
-	while (insertIdx > section.start + 1 && lines[insertIdx - 1].trim() === "") insertIdx--;
-
-	const needBlankBefore = insertIdx > 0 && lines[insertIdx - 1].trim() !== "";
-	const hasFollowing = insertIdx < lines.length;
-	const insertText = (needBlankBefore ? "\n" : "") + block + "\n" + (hasFollowing ? "\n" : "");
-
-	editor.replaceRange(insertText, { line: insertIdx, ch: 0 });
+	const plan = planInsertion(lines, section, block);
+	editor.replaceRange(plan.text, { line: plan.line, ch: plan.ch });
 
 	if (skipped > 0) {
 		new Notice("Вставлено: " + fresh.length + ", уже были: " + skipped);
