@@ -1,4 +1,4 @@
-import { App, MarkdownView, Notice } from "obsidian";
+import { App, Notice, TFile } from "obsidian";
 import { Shot } from "./types";
 import { CollectionCameraSettings } from "./settings";
 import { Lang, translate } from "./i18n";
@@ -6,10 +6,10 @@ import {
 	buildGalleryBlock,
 	findAnchorTag,
 	findSection,
-	InsertPlan,
 	planInsertAfterLine,
 	planInsertion,
 } from "./insert-plan";
+import { resolveInsertTarget } from "./target";
 
 export { buildEmbed, buildGalleryBlock, findSection, normalizeHeading, planInsertion } from "./insert-plan";
 
@@ -19,6 +19,9 @@ export { buildEmbed, buildGalleryBlock, findSection, normalizeHeading, planInser
  *  - anchor: after the anchor tag if present, otherwise at the end of the anchor
  *    section, otherwise fall back to the cursor with a notice
  *
+ * The target is resolved through `resolveInsertTarget()`, so insertion works even
+ * when the focus is in the side panel rather than in the editor.
+ *
  * Paths already present in the note are skipped, so a repeated insert cannot
  * produce duplicate embeds.
  */
@@ -27,6 +30,7 @@ export async function insertShots(
 	shots: Shot[],
 	settings: CollectionCameraSettings,
 	lang: Lang,
+	preferredFile: TFile | null = null,
 ): Promise<{ ok: boolean; inserted: number }> {
 	const t = (key: string, vars?: Record<string, string | number>) => translate(lang, key, vars);
 
@@ -35,15 +39,13 @@ export async function insertShots(
 		return { ok: false, inserted: 0 };
 	}
 
-	const view = app.workspace.getActiveViewOfType(MarkdownView);
-	if (!view) {
+	const target = await resolveInsertTarget(app, preferredFile);
+	if (!target) {
 		new Notice(t("notice.noActiveNote"));
 		return { ok: false, inserted: 0 };
 	}
 
-	const editor = view.editor;
-	const source = editor.getValue();
-
+	const source = await target.read();
 	const fresh = shots.filter((shot) => !source.includes(shot.finalPath));
 	const skipped = shots.length - fresh.length;
 	if (!fresh.length) {
@@ -54,24 +56,32 @@ export async function insertShots(
 	const block = buildGalleryBlock(fresh, settings);
 	const lines = source.split("\n");
 
-	let plan: InsertPlan | null = null;
-
 	if (settings.insertionMode === "anchor") {
 		const anchorLine = findAnchorTag(lines, settings.anchorTag);
-		if (anchorLine >= 0) {
-			plan = planInsertAfterLine(lines, anchorLine, block);
-		} else {
+		if (anchorLine < 0) {
 			const section = findSection(lines, settings.anchorHeading);
-			if (section) plan = planInsertion(lines, section, block);
+			if (!section) {
+				new Notice(t("notice.anchorMissing"));
+			} else {
+				await target.apply(planInsertion(lines, section, block));
+			}
+		} else {
+			await target.apply(planInsertAfterLine(lines, anchorLine, block));
 		}
-	}
-
-	if (plan) {
-		editor.replaceRange(plan.text, { line: plan.line, ch: plan.ch });
 	} else {
-		editor.replaceRange("\n" + block + "\n", editor.getCursor());
-		if (settings.insertionMode === "anchor") {
-			new Notice(t("notice.anchorMissing"));
+		// cursor mode without an editor means there is no caret to honour, so the
+		// gallery goes to the end of the note instead of silently doing nothing
+		if (target.kind === "editor") {
+			const view = app.workspace.getActiveViewOfType(require("obsidian").MarkdownView);
+			const editor = view?.editor;
+			if (editor) editor.replaceRange("\n" + block + "\n", editor.getCursor());
+		} else {
+			const lastLine = Math.max(0, lines.length - 1);
+			await target.apply({
+				line: lastLine,
+				ch: (lines[lastLine] ?? "").length,
+				text: "\n\n" + block + "\n",
+			});
 		}
 	}
 
