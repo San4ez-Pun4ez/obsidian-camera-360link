@@ -1,4 +1,4 @@
-import { Preset, DEFAULT_PRESETS } from "./pipeline/preset";
+import { Preset, DEFAULT_PRESETS, mergePresets } from "./pipeline/preset";
 import type { CameraPreset, ImageFormat } from "./types";
 import { Lang, LanguageSetting } from "./i18n";
 
@@ -43,6 +43,12 @@ export interface CollectionCameraSettings {
 	 * of normal use, and it litters the vault root.
 	 */
 	writeInsertDebug: boolean;
+	/**
+	 * Encoder quality for JPEG and WebP, in percent. Applied to every photo
+	 * regardless of the framing preset, so the size/detail balance can be changed
+	 * in one place. PNG is lossless and ignores it.
+	 */
+	imageQuality: number;
 }
 
 export const DEFAULT_SETTINGS: CollectionCameraSettings = {
@@ -80,7 +86,12 @@ export const DEFAULT_SETTINGS: CollectionCameraSettings = {
 	sharpnessThreshold: 12,
 	serverUrl: "",
 	writeInsertDebug: false,
+	imageQuality: 95,
 };
+
+/** bounds of the quality slider; below 70 the artefacts are visible on text */
+export const MIN_IMAGE_QUALITY = 70;
+export const MAX_IMAGE_QUALITY = 100;
 
 const GALLERY_DEFAULT: Record<Lang, string> = {
 	en: "## Gallery",
@@ -125,6 +136,13 @@ const BOOLEAN_DEFAULTS: Array<keyof CollectionCameraSettings> = [
 	"writeInsertDebug",
 ];
 
+/** clamps the quality into the supported band, falling back to the default */
+export function clampImageQuality(value: unknown): number {
+	const parsed = typeof value === "number" ? value : Number(value);
+	if (!Number.isFinite(parsed)) return DEFAULT_SETTINGS.imageQuality;
+	return Math.round(Math.min(MAX_IMAGE_QUALITY, Math.max(MIN_IMAGE_QUALITY, parsed)));
+}
+
 /**
  * Merges stored data over the defaults and repairs values that an earlier
  * version wrote in a form the current code cannot honour.
@@ -140,7 +158,14 @@ export function migrateSettings(stored: unknown): CollectionCameraSettings {
 
 	if (!Array.isArray(merged.quickTags)) merged.quickTags = [];
 	if (!Array.isArray(merged.cameraPresets)) merged.cameraPresets = [];
-	if (!Array.isArray(merged.presets) || !merged.presets.length) merged.presets = DEFAULT_PRESETS;
+
+	/*
+	 * The framing list grows between versions (0.7.1 added four more ratios), and a
+	 * stored array would otherwise keep an existing user on the old four forever.
+	 * Shipped presets are also re-adopted from code, because the stored ones carry
+	 * values from the era when the renderer padded the canvas instead of cropping.
+	 */
+	merged.presets = mergePresets(merged.presets);
 
 	for (const key of BOOLEAN_DEFAULTS) {
 		const current = merged[key] as unknown;
@@ -151,6 +176,12 @@ export function migrateSettings(stored: unknown): CollectionCameraSettings {
 
 	if (typeof merged.galleryHeading !== "string") merged.galleryHeading = DEFAULT_SETTINGS.galleryHeading;
 	if (typeof merged.autoStartFolders !== "string") merged.autoStartFolders = DEFAULT_SETTINGS.autoStartFolders;
+	merged.imageQuality = clampImageQuality(merged.imageQuality);
+
+	// a stored preset id that no longer exists would render as the first preset
+	if (!merged.presets.some((preset) => preset.id === merged.presetId)) {
+		merged.presetId = DEFAULT_SETTINGS.presetId;
+	}
 
 	return merged;
 }
