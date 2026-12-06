@@ -430,6 +430,20 @@
 	line-height: 1.35;
 }
 
+/* reset row: undoes a stray digital zoom in one click */
+
+.cc-ctl-reset {
+	border-top: 1px solid var(--background-modifier-border);
+	padding-top: 6px;
+}
+
+.cc-ctl-reset-btn {
+	font-size: 11px;
+	padding: 3px 8px;
+	width: 100%;
+	box-shadow: none;
+}
+
 .cc-preset-row {
 	display: flex;
 	gap: 4px;
@@ -466,8 +480,13 @@
 /*
  * Gallery grid.
  *
- * The photos live inside a callout, so `.callout-content` becomes the grid
- * container. Two details make this work in practice:
+ * The gallery is a callout only because its body is still parsed as markdown,
+ * which keeps `![[...]]` embeds working while giving the grid one stable parent.
+ * Visually it must not look like a callout at all: no title bar, no background,
+ * no border, no padding. Anything else would put a "Cc gallery" plate above a
+ * photo grid, which is a decoration nobody asked for.
+ *
+ * Two details make the grid work in practice:
  *
  * 1. Obsidian wraps each callout line in its own block element only when the
  *    lines are separated in the source, which is why the plugin writes a bare
@@ -479,11 +498,30 @@
  * `align-items: start` keeps an odd last photo in its own cell instead of
  * stretching it across the row.
  */
+.callout[data-callout="cc-gallery"] {
+	background: none;
+	border: none;
+	border-radius: 0;
+	padding: 0;
+	margin: 0;
+	box-shadow: none;
+	mix-blend-mode: normal;
+}
+
+.callout[data-callout="cc-gallery"] .callout-title,
+.callout[data-callout="cc-gallery"] .callout-title-inner,
+.callout[data-callout="cc-gallery"] .callout-icon,
+.callout[data-callout="cc-gallery"] .callout-fold {
+	display: none;
+}
+
 .callout[data-callout="cc-gallery"] .callout-content {
 	display: grid;
 	grid-template-columns: repeat(2, minmax(0, 1fr));
 	gap: 8px;
 	align-items: start;
+	padding: 0;
+	background: none;
 }
 
 .callout[data-callout="cc-gallery"] .callout-content > * {
@@ -504,6 +542,66 @@
 	max-width: 100%;
 	height: auto;
 	display: block;
+}
+
+/*
+ * Remove button on a gallery photo.
+ *
+ * Hidden until hover, so a note in reading view is a clean grid of photographs.
+ * The wrapper is `position: relative` because the button is anchored to the photo
+ * corner, and the button must not shift the image, hence `position: absolute`.
+ */
+.callout[data-callout="cc-gallery"] .cc-photo {
+	position: relative;
+	display: block;
+}
+
+.cc-photo-remove {
+	position: absolute;
+	top: 4px;
+	right: 4px;
+	width: 22px;
+	height: 22px;
+	padding: 0;
+	line-height: 1;
+	font-size: 14px;
+	border-radius: 4px;
+	border: none;
+	background: rgba(0, 0, 0, 0.6);
+	color: #fff;
+	cursor: pointer;
+	opacity: 0;
+	transition: opacity 100ms ease-in-out;
+	box-shadow: none;
+	z-index: 2;
+}
+
+.cc-photo:hover .cc-photo-remove,
+.cc-photo-remove:focus-visible {
+	opacity: 1;
+}
+
+.cc-photo-remove:hover {
+	background: var(--background-modifier-error, #b3382c);
+	color: #fff;
+}
+
+/* confirmation dialog for deleting a photo */
+
+.cc-modal-filename {
+	font-family: var(--font-monospace);
+	font-size: 12px;
+	padding: 6px 8px;
+	border-radius: 4px;
+	background: var(--background-secondary);
+	word-break: break-all;
+	margin: 8px 0 12px;
+}
+
+.cc-modal-actions {
+	display: flex;
+	gap: 8px;
+	justify-content: flex-end;
 }
 
 /* folder list in the settings tab */
