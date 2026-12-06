@@ -56,6 +56,8 @@ const NOTE_WITH_PHOTO = [
 	"## 📝 Заметки по изданию",
 ].join("\n");
 
+const BRACE = "`";
+
 test("the trace keeps the order and stringifies values", () => {
 	const trace = createTrace();
 	trace.add("first", 42 as unknown as string);
@@ -83,13 +85,13 @@ test("only real headings are reported", () => {
 });
 
 test("a fence grows past the longest run inside the text", () => {
-	assert.equal(fenceFor("plain"), "```");
-	assert.equal(fenceFor("a ``` b"), "````");
-	assert.equal(fenceFor("````\ncode\n````"), "``#####".replace(/#/g, "`"));
+	assert.equal(fenceFor("plain"), BRACE.repeat(3));
+	assert.equal(fenceFor("a " + BRACE.repeat(3) + " b"), BRACE.repeat(4));
+	assert.equal(fenceFor(BRACE.repeat(4) + "\ncode\n" + BRACE.repeat(4)), BRACE.repeat(5));
 });
 
 test("a note containing a code block cannot break out of the dump", () => {
-	const text = "```js\nconst a = 1;\n```";
+	const text = BRACE.repeat(3) + "js\nconst a = 1;\n" + BRACE.repeat(3);
 	const block = codeBlock(text);
 	const fence = fenceFor(text);
 	assert.ok(block.startsWith(fence + "\n"), "opens with the longer fence");
