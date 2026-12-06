@@ -146,6 +146,25 @@
 	opacity: 1;
 }
 
+/*
+ * Framing frame: the region the preset keeps.
+ *
+ * The huge spread on the box-shadow dims everything outside the frame, which is
+ * exactly what the renderer crops away. One element, no extra DOM, and it cannot
+ * intercept clicks because of `pointer-events: none`.
+ */
+.cc-frame {
+	position: absolute;
+	display: none;
+	pointer-events: none;
+	border: 1px solid rgba(255, 255, 255, 0.9);
+	box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.45);
+}
+
+.cc-frame.is-on {
+	display: block;
+}
+
 /* quick zoom overlay in the corner of the preview */
 
 .cc-zoom-bar {
@@ -186,6 +205,30 @@
 	text-align: center;
 }
 
+/*
+ * Framing preset row directly under the preview: the one setting that changes
+ * per shot, so it belongs next to the picture and not in the settings tab.
+ */
+.cc-framing {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	flex: 0 0 auto;
+}
+
+.cc-framing-label {
+	font-size: 11px;
+	opacity: 0.75;
+	white-space: nowrap;
+}
+
+.cc-framing-select {
+	flex: 1 1 auto;
+	min-width: 0;
+	font-size: 12px;
+	padding: 2px 4px;
+}
+
 .cc-power-toggle {
 	font-size: 11px;
 	padding: 3px 8px;
@@ -219,6 +262,10 @@
 	border-left: 2px solid var(--background-modifier-border);
 	padding-left: 6px;
 	word-break: break-word;
+}
+
+.cc-target-frame {
+	font-variant-numeric: tabular-nums;
 }
 
 .cc-sides {
