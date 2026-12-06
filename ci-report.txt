@@ -1,115 +1,169 @@
 === obsidian-camera-360link CI report ===
-commit: 1e4870fcac97e130cf42b6c09d8d9bc60df167bc
-date:   2026-12-06T17:08:45Z
+commit: aa1e4085610e593283644d11200a84f326aa072b
+date:   2026-12-06T17:35:34Z
 node:   v20.20.2
 npm:    10.8.2
 
 === typecheck ===
 
-> obsidian-camera-360link@0.3.1 typecheck
+> obsidian-camera-360link@0.3.2 typecheck
 > tsc -noEmit -skipLibCheck
 
 TYPECHECK_EXIT=0
 
 === tests ===
 
-> obsidian-camera-360link@0.3.1 test
-> node -e "require('fs').mkdirSync('dist-test',{recursive:true})" && esbuild test/insert-plan.test.ts --bundle --platform=node --format=cjs --outfile=dist-test/insert-plan.test.cjs && node --test dist-test/insert-plan.test.cjs
+> obsidian-camera-360link@0.3.2 test
+> node -e "require('fs').mkdirSync('dist-test',{recursive:true})" && esbuild test/insert-plan.test.ts --bundle --platform=node --format=cjs --outfile=dist-test/insert-plan.test.cjs && esbuild test/settings-migration.test.ts --bundle --platform=node --format=cjs --outfile=dist-test/settings-migration.test.cjs && node --test dist-test/insert-plan.test.cjs dist-test/settings-migration.test.cjs
 
 
   dist-test/insert-plan.test.cjs  9.8kb
 
-⚡ Done in 3ms
+⚡ Done in 2ms
+
+  dist-test/settings-migration.test.cjs  5.7kb
+
+⚡ Done in 2ms
 TAP version 13
 # Subtest: heading comparison ignores emoji, case and punctuation
 ok 1 - heading comparison ignores emoji, case and punctuation
   ---
-  duration_ms: 3.078851
+  duration_ms: 2.0289
   ...
 # Subtest: section with existing photos and a rule right after them
 ok 2 - section with existing photos and a rule right after them
   ---
-  duration_ms: 0.515781
+  duration_ms: 0.326823
   ...
 # Subtest: section without a blank line before the rule
 ok 3 - section without a blank line before the rule
   ---
-  duration_ms: 0.332949
+  duration_ms: 0.186091
   ...
 # Subtest: empty section
 ok 4 - empty section
   ---
-  duration_ms: 0.168199
+  duration_ms: 0.117708
   ...
 # Subtest: section bounded by the next heading
 ok 5 - section bounded by the next heading
   ---
-  duration_ms: 0.153313
+  duration_ms: 0.086771
   ...
 # Subtest: section at the end of the file
 ok 6 - section at the end of the file
   ---
-  duration_ms: 0.134273
+  duration_ms: 0.07255
   ...
 # Subtest: subsection inside the section does not cut it short
 ok 7 - subsection inside the section does not cut it short
   ---
-  duration_ms: 0.161627
+  duration_ms: 0.088223
   ...
 # Subtest: frontmatter does not end a section that starts after it
 ok 8 - frontmatter does not end a section that starts after it
   ---
-  duration_ms: 0.161497
+  duration_ms: 0.073942
   ...
 # Subtest: anchor tag is found by substring
 ok 9 - anchor tag is found by substring
   ---
-  duration_ms: 1.09511
+  duration_ms: 0.708989
   ...
 # Subtest: anchor with a blank line after it
 ok 10 - anchor with a blank line after it
   ---
-  duration_ms: 0.326573
+  duration_ms: 0.199341
   ...
 # Subtest: anchor followed immediately by text
 ok 11 - anchor followed immediately by text
   ---
-  duration_ms: 0.208869
+  duration_ms: 0.141684
   ...
 # Subtest: anchor at the end of the file
 ok 12 - anchor at the end of the file
   ---
-  duration_ms: 0.181971
+  duration_ms: 0.08647
   ...
 # Subtest: paths already in the note are filtered out
 ok 13 - paths already in the note are filtered out
   ---
-  duration_ms: 0.140979
+  duration_ms: 0.069195
   ...
 # Subtest: embed styles
 ok 14 - embed styles
   ---
-  duration_ms: 0.206933
+  duration_ms: 0.114743
   ...
-1..14
-# tests 14
+# Subtest: a stored template with a hash is repaired to the numero sign
+ok 15 - a stored template with a hash is repaired to the numero sign
+  ---
+  duration_ms: 1.003674
+  ...
+# Subtest: a stored template already using the numero sign is untouched
+ok 16 - a stored template already using the numero sign is untouched
+  ---
+  duration_ms: 0.140091
+  ...
+# Subtest: the sanitizer artifact -{index} is repaired as well
+ok 17 - the sanitizer artifact -{index} is repaired as well
+  ---
+  duration_ms: 0.097527
+  ...
+# Subtest: an empty or missing template falls back to the default
+ok 18 - an empty or missing template falls back to the default
+  ---
+  duration_ms: 0.08594
+  ...
+# Subtest: repair is idempotent
+ok 19 - repair is idempotent
+  ---
+  duration_ms: 0.087322
+  ...
+# Subtest: a custom template without an index is preserved
+ok 20 - a custom template without an index is preserved
+  ---
+  duration_ms: 0.069615
+  ...
+# Subtest: migrateSettings repairs the stored template instead of keeping it
+ok 21 - migrateSettings repairs the stored template instead of keeping it
+  ---
+  duration_ms: 0.186321
+  ...
+# Subtest: migrateSettings supplies defaults for missing fields
+ok 22 - migrateSettings supplies defaults for missing fields
+  ---
+  duration_ms: 0.433984
+  ...
+# Subtest: migrateSettings survives malformed stored arrays
+ok 23 - migrateSettings survives malformed stored arrays
+  ---
+  duration_ms: 0.202575
+  ...
+# Subtest: migrateSettings tolerates junk input
+ok 24 - migrateSettings tolerates junk input
+  ---
+  duration_ms: 0.177918
+  ...
+1..24
+# tests 24
 # suites 0
-# pass 14
+# pass 24
 # fail 0
 # cancelled 0
 # skipped 0
 # todo 0
-# duration_ms 66.365194
+# duration_ms 47.658943
 TEST_EXIT=0
 
 === build ===
 
-> obsidian-camera-360link@0.3.1 build
+> obsidian-camera-360link@0.3.2 build
 > tsc -noEmit -skipLibCheck && node esbuild.config.mjs production
 
 BUILD_EXIT=0
 
 === artifacts ===
--rw-r--r-- 1 runner runner 68911 Dec  6 17:08 main.js
--rw-r--r-- 1 runner runner   370 Dec  6 17:08 manifest.json
--rw-r--r-- 1 runner runner  3894 Dec  6 17:08 styles.css
+-rw-r--r-- 1 runner runner 69377 Dec  6 17:35 main.js
+-rw-r--r-- 1 runner runner   370 Dec  6 17:35 manifest.json
+-rw-r--r-- 1 runner runner  3894 Dec  6 17:35 styles.css
