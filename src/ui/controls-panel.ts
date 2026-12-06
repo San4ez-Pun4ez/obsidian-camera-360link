@@ -17,26 +17,32 @@ export interface ControlsPanelOptions {
 }
 
 /**
+ * Handle returned to the caller so external widgets (the quick zoom buttons near
+ * the preview) can keep the internal sliders in sync without re-rendering the
+ * whole block and losing its expanded state.
+ */
+export interface ControlsHandle {
+	setValue(key: string, value: number): void;
+}
+
+/**
  * Collapsible camera controls, built strictly from what the connected track
  * reports. A device without pan and tilt gets no PTZ group at all, so no slider
  * can ever be shown for a control the camera does not have.
- *
- * Extracted from the view so the panel layout and the control wiring can change
- * independently: the view owns the stream and the debounce, this module owns the
- * widgets.
  */
-export function renderControlsPanel(options: ControlsPanelOptions): void {
+export function renderControlsPanel(options: ControlsPanelOptions): ControlsHandle | null {
 	const { host, stream, t, queueApply } = options;
 	host.empty();
 
 	const controls = readControls(stream);
 	if (!hasAnyControl(controls)) {
 		if (stream) host.createDiv({ cls: "cc-ctl-empty", text: t("panel.noControls") });
-		return;
+		return null;
 	}
 
 	/** current slider elements, needed when a mode select switches to manual */
 	const inputs: Record<string, HTMLInputElement> = {};
+	const values: Record<string, HTMLElement> = {};
 
 	const addSlider = (parent: HTMLElement, key: string, labelKey: string, cap: RangeCap | undefined): void => {
 		if (!cap) return;
@@ -59,6 +65,7 @@ export function renderControlsPanel(options: ControlsPanelOptions): void {
 		}
 		valueEl.setText(input.value);
 		inputs[key] = input;
+		values[key] = valueEl;
 
 		input.addEventListener("input", () => {
 			valueEl.setText(input.value);
@@ -133,4 +140,14 @@ export function renderControlsPanel(options: ControlsPanelOptions): void {
 		onDelete: options.onDeletePreset,
 		onSave: options.onSavePreset,
 	});
+
+	return {
+		setValue(key: string, value: number): void {
+			const input = inputs[key];
+			if (!input) return;
+			input.value = String(value);
+			const label = values[key];
+			if (label) label.setText(String(value));
+		},
+	};
 }
