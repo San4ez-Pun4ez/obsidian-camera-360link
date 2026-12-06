@@ -1,16 +1,22 @@
 # Roadmap
 
-## 0.3.0 — camera control release (current)
+## 0.3.3 — resilience release (current)
+
+- [x] Deadline on every camera open: a device held by another app is skipped instead of freezing Obsidian
+- [x] Per-camera progress in the diagnostics notification
+- [x] Report records skipped devices as `device busy, skipped`
+- [x] The capture panel no longer blocks the workspace while connecting
+- [x] Shoot command opens the panel, waits for readiness, then captures
+
+## 0.3.0 — camera control release
 
 - [x] Saved file extension always matches the real MIME type
 - [x] Image format setting: JPEG (default), WebP, PNG
 - [x] Virtual camera filtering with a "show virtual cameras" toggle
-- [x] Camera control panel generated from `getCapabilities()`: pan, tilt, zoom, focus, white balance, brightness, contrast
-- [x] Camera presets bound to the device label, saving PTZ, focus and white balance
+- [x] Camera control panel generated from `getCapabilities()`
+- [x] Camera presets bound to the device label
 - [x] `StorageProvider` interface with `VaultStorageProvider`
-- [x] Localization for every new control, notice and setting
-- [x] Bilingual README updated
-- [x] CI report header renamed to `obsidian-camera-360link`
+- [x] Localization for every control, notice and setting
 
 ## 0.4.0 — capture ergonomics
 
