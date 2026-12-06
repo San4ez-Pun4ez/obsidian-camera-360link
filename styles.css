@@ -74,9 +74,91 @@
 .cc-guide {
 	position: absolute;
 	inset: 12% 8%;
-	border: 1px dashed rgba(255, 255, 255, 0.4);
+	border: 1px dashed rgba(255, 255, 255, 0.35);
 	border-radius: 4px;
 	pointer-events: none;
+}
+
+/* alignment overlay: rule of thirds plus a centre cross */
+
+.cc-thirds,
+.cc-crosshair {
+	position: absolute;
+	inset: 0;
+	pointer-events: none;
+	opacity: 0;
+	transition: opacity 120ms ease-in-out;
+}
+
+.cc-thirds {
+	background-image:
+		linear-gradient(
+			to right,
+			transparent calc(33.333% - 0.5px),
+			rgba(255, 255, 255, 0.45) calc(33.333% - 0.5px),
+			rgba(255, 255, 255, 0.45) calc(33.333% + 0.5px),
+			transparent calc(33.333% + 0.5px),
+			transparent calc(66.666% - 0.5px),
+			rgba(255, 255, 255, 0.45) calc(66.666% - 0.5px),
+			rgba(255, 255, 255, 0.45) calc(66.666% + 0.5px),
+			transparent calc(66.666% + 0.5px)
+		),
+		linear-gradient(
+			to bottom,
+			transparent calc(33.333% - 0.5px),
+			rgba(255, 255, 255, 0.45) calc(33.333% - 0.5px),
+			rgba(255, 255, 255, 0.45) calc(33.333% + 0.5px),
+			transparent calc(33.333% + 0.5px),
+			transparent calc(66.666% - 0.5px),
+			rgba(255, 255, 255, 0.45) calc(66.666% - 0.5px),
+			rgba(255, 255, 255, 0.45) calc(66.666% + 0.5px),
+			transparent calc(66.666% + 0.5px)
+		);
+}
+
+/* the cross is drawn as two short strokes, not full-width lines */
+.cc-crosshair::before,
+.cc-crosshair::after {
+	content: "";
+	position: absolute;
+	background: rgba(255, 255, 255, 0.65);
+}
+
+.cc-crosshair::before {
+	left: 50%;
+	top: calc(50% - 9px);
+	width: 1px;
+	height: 18px;
+	transform: translateX(-0.5px);
+}
+
+.cc-crosshair::after {
+	top: 50%;
+	left: calc(50% - 9px);
+	height: 1px;
+	width: 18px;
+	transform: translateY(-0.5px);
+}
+
+.cc-stage.cc-grid-on .cc-thirds {
+	opacity: 1;
+}
+
+.cc-stage.cc-grid-on .cc-crosshair {
+	opacity: 1;
+}
+
+.cc-grid-toggle {
+	font-size: 11px;
+	padding: 3px 8px;
+	border-radius: 4px;
+	flex: 0 0 auto;
+}
+
+.cc-grid-toggle.is-active {
+	background: var(--interactive-accent);
+	color: var(--text-on-accent);
+	border-color: var(--interactive-accent);
 }
 
 .cc-target {
@@ -266,6 +348,46 @@
 	flex: 1 1 auto;
 	min-width: 0;
 	font-size: 11px;
+}
+
+/* inline block inside a note: ```camera-actions */
+
+.cc-inline-actions {
+	display: flex;
+	gap: 8px;
+	flex-wrap: wrap;
+	margin: 4px 0;
+}
+
+.cc-inline-btn {
+	font-size: 13px;
+	padding: 5px 12px;
+	border-radius: 6px;
+}
+
+/*
+ * Gallery grid. The gallery section keeps its photos inside a callout, so this
+ * single selector turns the callout body into two equal columns. An odd last
+ * photo simply stays in one column instead of stretching across the row.
+ */
+.callout[data-callout="cc-gallery"] .callout-content {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 8px;
+	align-items: start;
+}
+
+.callout[data-callout="cc-gallery"] .callout-content > * {
+	margin: 0;
+	min-width: 0;
+}
+
+.callout[data-callout="cc-gallery"] .callout-content img,
+.callout[data-callout="cc-gallery"] .callout-content .internal-embed {
+	width: 100%;
+	max-width: 100%;
+	height: auto;
+	display: block;
 }
 
 /* quick tag editor in the settings tab */
