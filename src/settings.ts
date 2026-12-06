@@ -72,3 +72,49 @@ export const DEFAULT_SETTINGS: CollectionCameraSettings = {
 	sharpnessThreshold: 12,
 	serverUrl: "",
 };
+
+/**
+ * Characters the file name sanitizer strips from a template, mapped to the
+ * separator that should replace them.
+ *
+ * A placeholder containing a stripped character is destroyed at write time
+ * without any error, so a stored template from an older version has to be
+ * repaired on load. `Object.assign` alone never fixes this: the saved value
+ * always wins over the new default.
+ */
+const TEMPLATE_REPAIRS: Array<[RegExp, string]> = [
+	// "#" breaks wikilinks; older defaults used "#{index}"
+	[/#\s*\{index\}/g, "№{index}"],
+	// "-{index}" is what the sanitizer turned "#{index}" into
+	[/-\s*\{index\}/g, "№{index}"],
+];
+
+export function repairTemplate(template: string): string {
+	if (typeof template !== "string" || !template) return DEFAULT_SETTINGS.filenameTemplate;
+	let out = template;
+	for (const [pattern, replacement] of TEMPLATE_REPAIRS) {
+		out = out.replace(pattern, replacement);
+	}
+	return out;
+}
+
+/**
+ * Merges stored data over the defaults and repairs values that an earlier
+ * version wrote in a form the current code cannot honour.
+ */
+export function migrateSettings(stored: unknown): CollectionCameraSettings {
+	const merged = Object.assign(
+		{},
+		DEFAULT_SETTINGS,
+		(stored && typeof stored === "object" ? stored : {}) as Partial<CollectionCameraSettings>,
+	) as CollectionCameraSettings;
+
+	merged.filenameTemplate = repairTemplate(merged.filenameTemplate);
+
+	// arrays coming from an older or hand-edited data.json may be missing or malformed
+	if (!Array.isArray(merged.quickTags)) merged.quickTags = [];
+	if (!Array.isArray(merged.cameraPresets)) merged.cameraPresets = [];
+	if (!Array.isArray(merged.presets) || !merged.presets.length) merged.presets = DEFAULT_PRESETS;
+
+	return merged;
+}
