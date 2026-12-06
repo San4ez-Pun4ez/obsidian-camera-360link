@@ -1,6 +1,7 @@
 /**
- * Removing one photo from the gallery. Pure, no Obsidian imports, so the
- * separator rules are covered by test/gallery-remove.test.ts.
+ * Removing photos from the gallery. Pure, no Obsidian imports, so the separator
+ * rules are covered by test/gallery-remove.test.ts and
+ * test/gallery-remove-batch.test.ts.
  *
  * Deleting an embed line is the easy part. The part that needs rules is what is
  * left behind: the callout separates photos with a bare `>` line, so a naive
@@ -59,24 +60,62 @@ export function tidyGallerySeparators(lines: string[]): string[] {
 	return source;
 }
 
+export interface RemovedPhotos {
+	/** the note text after the removals */
+	text: string;
+	/** the paths that were actually present and are now gone */
+	removed: string[];
+}
+
 /**
- * The note text without the photo at `path`, or null when the note does not
- * mention it.
+ * Removes every mentioned photo in one pass, then tidies the separators once.
+ *
+ * Doing it in a single transform is what keeps a batch deletion safe: removing
+ * one line at a time would run the separator cleanup several times over a note
+ * that is momentarily full of doubled gaps, and any intermediate state that is
+ * written to disk would be visible in the editor.
  *
  * Matching is a plain substring check on the path, the same rule the insertion
  * path uses, so a wikilink with a width (`![[file.jpg|400]]`) and a markdown
  * embed (`![name](file.jpg)`) are both recognized without parsing either.
+ *
+ * Returns null when the note mentions none of the paths, so a caller can tell
+ * "nothing to do" from "removed everything".
+ */
+export function removePhotosFromNote(text: string, paths: string[]): RemovedPhotos | null {
+	const needles = (paths ?? []).map((path) => (path ?? "").trim()).filter((path) => path.length > 0);
+	if (!needles.length) return null;
+
+	const removed = new Set<string>();
+	const kept: string[] = [];
+
+	for (const line of (text ?? "").split("\n")) {
+		const match = needles.find((needle) => line.includes(needle));
+		if (match) {
+			// one line may mention several paths in theory; the line goes away once
+			for (const needle of needles) {
+				if (line.includes(needle)) removed.add(needle);
+			}
+			continue;
+		}
+		kept.push(line);
+	}
+
+	if (!removed.size) return null;
+
+	return {
+		text: tidyGallerySeparators(kept).join("\n"),
+		removed: Array.from(removed),
+	};
+}
+
+/**
+ * The note text without the photo at `path`, or null when the note does not
+ * mention it. Kept as the single-photo form of `removePhotosFromNote`.
  */
 export function removePhotoFromNote(text: string, path: string): string | null {
-	const needle = (path ?? "").trim();
-	if (!needle) return null;
-
-	const lines = (text ?? "").split("\n");
-	const index = lines.findIndex((line) => line.includes(needle));
-	if (index < 0) return null;
-
-	lines.splice(index, 1);
-	return tidyGallerySeparators(lines).join("\n");
+	const result = removePhotosFromNote(text, [path]);
+	return result ? result.text : null;
 }
 
 /** how many times a path appears in the note, used to warn about duplicates */
