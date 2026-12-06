@@ -1,28 +1,31 @@
 import { Plugin, WorkspaceLeaf } from "obsidian";
 import { CameraView, VIEW_TYPE_CAMERA } from "./ui/CameraView";
-import { CollectionCameraSettingTab } from "./ui/SettingsTab";
+import { Camera360LinkSettingTab } from "./ui/SettingsTab";
 import { CollectionCameraSettings, DEFAULT_SETTINGS } from "./settings";
+import { Lang, resolveLang, translate } from "./i18n";
 import { runDiagnostics } from "./diagnostics";
 
-export default class CollectionCameraPlugin extends Plugin {
+export default class Camera360LinkPlugin extends Plugin {
 	settings: CollectionCameraSettings;
+	lang: Lang = "en";
 
 	async onload(): Promise<void> {
 		await this.loadSettings();
+		this.lang = resolveLang(this.settings.language);
 
 		this.registerView(VIEW_TYPE_CAMERA, (leaf: WorkspaceLeaf) => new CameraView(leaf, this));
 
-		this.addRibbonIcon("camera", "Collection Camera", () => void this.activateView());
+		this.addRibbonIcon("camera", this.t("plugin.name"), () => void this.activateView());
 
 		this.addCommand({
 			id: "open-capture-panel",
-			name: "Открыть панель съёмки",
+			name: this.t("cmd.openPanel"),
 			callback: () => void this.activateView(),
 		});
 
 		this.addCommand({
 			id: "shoot",
-			name: "Сделать снимок",
+			name: this.t("cmd.shoot"),
 			callback: () => {
 				const view = this.getView();
 				if (view) void view.takeShot();
@@ -31,7 +34,7 @@ export default class CollectionCameraPlugin extends Plugin {
 
 		this.addCommand({
 			id: "insert-session",
-			name: "Вставить снимки сессии в карточку",
+			name: this.t("cmd.insert"),
 			callback: () => {
 				const view = this.getView();
 				if (view) void view.insertAll();
@@ -40,14 +43,19 @@ export default class CollectionCameraPlugin extends Plugin {
 
 		this.addCommand({
 			id: "diagnostics",
-			name: "Диагностика камеры (отчёт в заметку)",
+			name: this.t("cmd.diagnostics"),
 			callback: async () => {
-				const report = await runDiagnostics(this.app, this.settings);
-				console.log("[collection-camera] diagnostics\n" + report);
+				const report = await runDiagnostics(this.app, this.settings, this.lang);
+				console.log("[camera-360link] diagnostics\n" + report);
 			},
 		});
 
-		this.addSettingTab(new CollectionCameraSettingTab(this.app, this));
+		this.addSettingTab(new Camera360LinkSettingTab(this.app, this));
+	}
+
+	/** translation helper used by every interface element */
+	t(key: string, vars?: Record<string, string | number>): string {
+		return translate(this.lang, key, vars);
 	}
 
 	private getView(): CameraView | null {
@@ -75,5 +83,6 @@ export default class CollectionCameraPlugin extends Plugin {
 
 	async saveSettings(): Promise<void> {
 		await this.saveData(this.settings);
+		this.lang = resolveLang(this.settings.language);
 	}
 }
