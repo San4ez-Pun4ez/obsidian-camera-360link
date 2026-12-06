@@ -466,8 +466,8 @@ export function translate(lang: Lang, key: string, vars?: Record<string, string 
 	let text = dict[key] ?? EN[key] ?? key;
 	if (vars) {
 		for (const name of Object.keys(vars)) {
-			text = text.split("{" + name + "}").replace;
-				}
+			text = text.split("{" + name + "}").join(String(vars[name]));
+		}
 	}
 	return text;
 }
