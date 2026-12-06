@@ -14,7 +14,7 @@ import {
 	readState,
 } from "../capture/controls";
 import { getPreset } from "../pipeline/preset";
-import { extForMime, extForFormat, renderToPreset, sharpnessScore } from "../pipeline/frame";
+import { extForFormat, extForMime, renderToPreset, sharpnessScore } from "../pipeline/frame";
 import { CaptureSession } from "../session";
 import { buildBaseName, nextIndex, sanitizeName, stampOf, uniquePath } from "../naming";
 import { rawFolder, shotFolder } from "../storage";
@@ -151,7 +151,7 @@ export class CameraView extends ItemView {
 		this.targetEl.createDiv({ text: this.t("panel.targetFolder", { folder }) });
 		this.targetEl.createDiv({
 			text: this.t("panel.targetName", {
-				name: noteBase + " (date time) #" + index + tagPart + "." + ext,
+				name: noteBase + " (date time) №" + index + tagPart + "." + ext,
 			}),
 		});
 	}
@@ -450,7 +450,8 @@ export class CameraView extends ItemView {
 			const noteBase = sanitizeName(noteTitle);
 			const provider = getStorageProvider(this.app);
 
-			const raw = await captureStill(this.stream, this.videoEl);
+			const captured = await captureStill(this.stream, this.videoEl);
+			const raw = captured.blob;
 			// the raw file keeps its own real format, whatever the still came back as
 			let rawExt = extForMime(raw.type);
 			if (rawExt === "bin") rawExt = "png";
@@ -510,11 +511,19 @@ export class CameraView extends ItemView {
 			this.session.add(shot);
 			this.renderStrip();
 
+			const sourceLabel =
+				captured.source === "still" ? this.t("panel.sourceStill") : this.t("panel.sourceFrame");
 			const score = await sharpnessScore(framed).catch(() => -1);
 			if (score >= 0 && score < this.plugin.settings.sharpnessThreshold) {
 				new Notice(this.t("notice.blurry", { score: score.toFixed(1) }));
 			} else {
-				new Notice(this.t("notice.saved", { path: finalPath }));
+				new Notice(
+					this.t("notice.saved", {
+						path: finalPath,
+						source: sourceLabel,
+						device: this.currentLabel || "?",
+					}),
+				);
 			}
 
 			const suggested = this.session.nextTag(this.plugin.settings.quickTags ?? []);
@@ -523,6 +532,7 @@ export class CameraView extends ItemView {
 				this.renderTags();
 				this.renderTarget();
 			}
+			this.renderTarget();
 		} catch (e) {
 			console.error("[camera-360link] capture failed", e);
 			new Notice(this.t("notice.captureFailed", { error: String(e) }));
