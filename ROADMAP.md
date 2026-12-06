@@ -1,10 +1,22 @@
 # Roadmap
 
-## 0.3.3 — resilience release (current)
+## 0.3.5 — observability release (current)
+
+- [x] Diagnostics report written incrementally: header first, then each camera block
+- [x] `started:` stamp at the top so a fresh run is distinguishable from a stale file
+- [x] In-progress marker recording the last step reached, so a hang is visible
+- [x] `Interrupted` section written if the run throws
+- [x] Marker format covered by unit tests
+
+## 0.3.4 — build fixes
+
+- [x] Fixed the promise union typing in the timeout race
+- [x] Restored the lost `deletePreset` method
+
+## 0.3.3 — resilience release
 
 - [x] Deadline on every camera open: a device held by another app is skipped instead of freezing Obsidian
 - [x] Per-camera progress in the diagnostics notification
-- [x] Report records skipped devices as `device busy, skipped`
 - [x] The capture panel no longer blocks the workspace while connecting
 - [x] Shoot command opens the panel, waits for readiness, then captures
 
@@ -20,6 +32,7 @@
 
 ## 0.4.0 — capture ergonomics
 
+- [ ] Split `CameraView` into modules: controls, presets, capture flow
 - [ ] Live histogram and clipping warning in the preview
 - [ ] Optional overlay: rule of thirds, centre cross, custom aspect frame
 - [ ] Auto crop to subject bounds
