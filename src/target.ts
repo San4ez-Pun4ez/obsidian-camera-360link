@@ -1,5 +1,5 @@
 import { App, MarkdownView, TFile } from "obsidian";
-import { applyDiffRange, diffRange } from "./text-diff";
+import { diffRange } from "./text-diff";
 
 /**
  * A text transformation. Returns the new full text, or null when nothing should
@@ -94,12 +94,12 @@ export async function resolveInsertTarget(app: App, preferred: TFile | null): Pr
 				if (next === null || next === before) return false;
 
 				try {
-					// minimal replacement keeps the cursor and the undo history
-					editor.replaceRange(diffRange(before, next).text, diffRange(before, next).from, diffRange(before, next).to);
+					// a minimal replacement keeps the cursor and the undo history
+					const range = diffRange(before, next);
+					editor.replaceRange(range.text, range.from, range.to);
 				} catch (e) {
 					console.warn("[camera-360link] editor replacement failed", e);
 				}
-				_ = applyDiffRange; // keep the pure helper referenced for tests
 
 				if (editor.getValue() === next) return true;
 
@@ -138,5 +138,3 @@ export async function resolveInsertTarget(app: App, preferred: TFile | null): Pr
 		},
 	};
 }
-
-declare const _: unknown;
