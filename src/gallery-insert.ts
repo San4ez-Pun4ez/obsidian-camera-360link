@@ -3,17 +3,19 @@ import { Shot } from "./types";
 import { CollectionCameraSettings, resolveGalleryHeading } from "./settings";
 import { Lang } from "./i18n";
 import { buildEmbed } from "./insert-plan";
-import { planGalleryInsertion } from "./gallery-plan";
+import { applyGalleryPlan, planGalleryInsertion } from "./gallery-plan";
 import { resolveInsertTarget } from "./target";
 
 /**
  * Writes a single freshly captured photo straight into the gallery section.
  *
- * Returns whether the note actually changed. No user-facing message is shown
- * here on purpose: the caller already knows the file was saved and can report
- * "saved but not inserted" in one place, instead of stacking two notices.
+ * The transform runs against the live content at write time, and the result is
+ * verified by re-reading: a `true` return means the embed is really in the note.
+ * Earlier versions reported success without that check, which produced a
+ * "saved and inserted" notice while the file kept its old size.
  *
- * The target is resolved with the same fallbacks as `insertShots()`.
+ * No user-facing message is shown here on purpose: the caller already knows the
+ * file was saved and reports "saved but not inserted" in one place.
  */
 export async function insertIntoGallery(
 	app: App,
@@ -25,15 +27,24 @@ export async function insertIntoGallery(
 	const target = await resolveInsertTarget(app, preferredFile);
 	if (!target) return false;
 
-	const source = await target.read();
 	const heading = resolveGalleryHeading(settings, lang);
 	const embed = buildEmbed(shot.finalPath, settings);
 	if (!embed || !embed.trim()) return false;
 
-	const lines = source.split("\n");
-	const { plan } = planGalleryInsertion(lines, heading, [embed]);
-	// an empty plan means the photo is already there or the callout refused it
-	if (!plan.text) return false;
+	const changed = await target.applyTransform((current) => {
+		// the note may already carry this photo, for example after a retry
+		if (current.includes(shot.finalPath)) return null;
 
-	return target.apply(plan);
+		const lines = current.split("\n");
+		const { plan } = planGalleryInsertion(lines, heading, [embed]);
+		if (!plan.text) return null;
+
+		return applyGalleryPlan(lines, plan).join("\n");
+	});
+
+	if (!changed) return false;
+
+	// trust only what the note actually contains afterwards
+	const after = await target.read();
+	return after.includes(shot.finalPath);
 }
