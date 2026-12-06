@@ -16,6 +16,8 @@ import { shotFolder } from "./storage";
 import { sanitizeName } from "./naming";
 import { missingPhotos, notePhotos } from "./gallery-fill";
 import { insertFilesIntoGallery } from "./gallery-insert";
+import { resolvePresetForPath } from "./preset-rules";
+import { getPreset, listPresets } from "./pipeline/preset";
 
 /** markdown block that renders the two inline buttons inside a note or template */
 export const ACTIONS_BLOCK = "camera-actions";
@@ -99,16 +101,16 @@ export default class Camera360LinkPlugin extends Plugin {
 		});
 
 		/*
-		 * Photos in the gallery get a remove button on hover. A markdown post
-		 * processor is the only place where the rendered embed is reachable together
-		 * with the path of the note it belongs to, and `ctx.sourcePath` is what makes
-		 * the deletion target unambiguous.
+		 * Photos in the gallery get a selection checkbox and a remove button. A
+		 * markdown post processor is the only place where the rendered embed is
+		 * reachable together with the path of the note it belongs to, and
+		 * `ctx.sourcePath` is what makes the deletion target unambiguous.
 		 */
 		this.registerMarkdownPostProcessor((el, ctx) => {
 			decorateGalleryPhotos(el, this, ctx.sourcePath);
 		});
 
-		// track the last note, and apply the folder based autostart rules
+		// track the last note, apply the folder preset rules and the autostart rules
 		this.registerEvent(
 			this.app.workspace.on("file-open", (file) => {
 				void this.onActiveFileChanged(file);
@@ -124,13 +126,18 @@ export default class Camera360LinkPlugin extends Plugin {
 	}
 
 	/**
-	 * Remembers the last note and applies the folder rules:
+	 * Remembers the last note, applies the framing preset of its folder, and then
+	 * the camera rules:
 	 *  - a note inside the configured folders opens the panel and starts the stream
 	 *  - a note outside them stops the stream, so the camera does not heat up
 	 */
 	private async onActiveFileChanged(file: TFile | null): Promise<void> {
 		if (file && file.extension === "md") this.lastMarkdownFile = file;
 		if (!file) return;
+
+		// the framing rule must run even when no camera folder is configured, so it
+		// is applied before the early return below
+		if (file.extension === "md") await this.applyPresetRuleFor(file);
 
 		const folders = normalizeFolderList(this.settings.autoStartFolders);
 		if (!folders.length) return;
@@ -148,6 +155,36 @@ export default class Camera360LinkPlugin extends Plugin {
 		if (this.settings.autoStopOnLeave && !inside) {
 			this.getView()?.stopCamera();
 		}
+	}
+
+	/**
+	 * Switches the framing preset when the note sits in a folder that has a rule.
+	 *
+	 * The rule is resolved against the effective preset list, so a rule pointing at
+	 * a pack preset simply does not fire while the pack is off, instead of falling
+	 * back to the first preset and resetting the choice silently.
+	 *
+	 * The selector and the frame overlay are refreshed only when the panel is open:
+	 * with no panel there is nothing to redraw, and the next open reads the setting.
+	 */
+	private async applyPresetRuleFor(file: TFile): Promise<void> {
+		const rules = this.settings.presetFolderRules ?? [];
+		if (!rules.length) return;
+
+		const available = listPresets(this.settings).map((preset) => preset.id);
+		const chosen = resolvePresetForPath(file.path, rules, available);
+		if (!chosen || chosen === this.settings.presetId) return;
+
+		this.settings.presetId = chosen;
+		await this.saveSettings();
+
+		const view = this.getView();
+		if (view) {
+			view.renderPresetSelect();
+			view.applyFrameOverlay();
+		}
+
+		new Notice(this.t("notice.presetAutoSwitched", { name: getPreset(this.settings, chosen).name }));
 	}
 
 	/**
