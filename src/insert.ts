@@ -9,7 +9,7 @@ import {
 	planInsertAfterLine,
 	planInsertion,
 } from "./insert-plan";
-import { resolveInsertTarget } from "./target";
+import { findMarkdownView, resolveInsertTarget } from "./target";
 
 export { buildEmbed, buildGalleryBlock, findSection, normalizeHeading, planInsertion } from "./insert-plan";
 
@@ -17,7 +17,7 @@ export { buildEmbed, buildGalleryBlock, findSection, normalizeHeading, planInser
  * Two insertion modes:
  *  - cursor: put the gallery wherever the caret is
  *  - anchor: after the anchor tag if present, otherwise at the end of the anchor
- *    section, otherwise fall back to the cursor with a notice
+ *    section
  *
  * The target is resolved through `resolveInsertTarget()`, so insertion works even
  * when the focus is in the side panel rather than in the editor.
@@ -56,26 +56,31 @@ export async function insertShots(
 	const block = buildGalleryBlock(fresh, settings);
 	const lines = source.split("\n");
 
+	let applied = false;
+
 	if (settings.insertionMode === "anchor") {
 		const anchorLine = findAnchorTag(lines, settings.anchorTag);
-		if (anchorLine < 0) {
-			const section = findSection(lines, settings.anchorHeading);
-			if (!section) {
-				new Notice(t("notice.anchorMissing"));
-			} else {
-				await target.apply(planInsertion(lines, section, block));
-			}
-		} else {
+		if (anchorLine >= 0) {
 			await target.apply(planInsertAfterLine(lines, anchorLine, block));
-		}
-	} else {
-		// cursor mode without an editor means there is no caret to honour, so the
-		// gallery goes to the end of the note instead of silently doing nothing
-		if (target.kind === "editor") {
-			const view = app.workspace.getActiveViewOfType(require("obsidian").MarkdownView);
-			const editor = view?.editor;
-			if (editor) editor.replaceRange("\n" + block + "\n", editor.getCursor());
+			applied = true;
 		} else {
+			const section = findSection(lines, settings.anchorHeading);
+			if (section) {
+				await target.apply(planInsertion(lines, section, block));
+				applied = true;
+			} else {
+				new Notice(t("notice.anchorMissing"));
+			}
+		}
+	}
+
+	if (!applied) {
+		// cursor mode, or an anchor that could not be found
+		const view = findMarkdownView(app, preferredFile);
+		if (view && target.kind === "editor") {
+			view.editor.replaceRange("\n" + block + "\n", view.editor.getCursor());
+		} else {
+			// no caret to honour: append to the end instead of doing nothing
 			const lastLine = Math.max(0, lines.length - 1);
 			await target.apply({
 				line: lastLine,
