@@ -18,9 +18,12 @@ in one action.
 - **Camera power button**: release the device when idle, the panel stays open
 - **Reset to defaults**: one click undoes a stray digital zoom, centres the gimbal, restores auto focus and white balance
 - **Framing presets that crop**: eight aspects, the file never carries black bars
+- **Optional preset pack** with the real proportions of cases and cartridges (4th–9th generation)
+- **Preset by folder**: the frame switches automatically when a note from a configured folder opens
 - **Framing selector in the panel**, right under the preview, with a live frame overlay
 - **Clean gallery**: photos in two columns, no callout title, background or border
-- **Delete a photo from the note**: hover `×` on a photo, confirm, and the link plus the file and its raw original are gone
+- **Delete with a choice**: remove only the link, or the link and the files, photo and raw original
+- **Multi-select**: pick several photos at once and delete them in one pass
 - **Autostart rules**: start with the panel, or only for notes inside chosen folders
 - **Pinned preview** with an optional rule-of-thirds grid and centre cross
 - **Quick zoom** `−` / `+` over the preview, without opening the full controls
@@ -105,21 +108,49 @@ Both orientations are listed because the camera is mounted in a fixed position: 
 cartridge lying on the table and a box standing up need different crops.
 
 Nothing is painted behind the photo, so a preset can never produce black or coloured
-bars. Until 0.6.4 the renderer fitted the photo into a canvas of the chosen aspect and
-filled the rest with the background colour, which baked the bars into the file where
-no CSS could remove them; that path is gone.
+bars. `Original` keeps the camera's own frame and resolution, and a capture smaller
+than the preset long side is never upscaled.
 
-The preset is chosen in two places, both writing the same setting:
+### Optional pack: boxes and cartridges
 
-- **in the capture panel**, in the row directly under the preview, for switching per shot
-- **in the settings**, under Capture → Framing preset
+**Add box and cartridge presets (4th–9th generation)**, off by default, appends the
+exact proportions of real media to the selector. The millimetres in the name are the
+physical size of the object, and the crop aspect is derived from them.
 
-The preview dims everything the preset will crop away, and the frame is computed with
-the same function the renderer uses, so what you see is what gets saved.
-`Original` keeps the camera's own frame and resolution. A capture smaller than the
-preset long side is never upscaled.
+| Preset | Size | Aspect |
+|---|---|---|
+| Jewel Case (PS1/Saturn/DC) | 142×125 мм | 1.136 |
+| DVD Case (PS2/Xbox/Wii) | 135×190 мм | 0.711 |
+| Blu-ray Case (PS3/PS4/PS5/Xbox One) | 135×171 мм | 0.789 |
+| Switch Case | 105×170 мм | 0.618 |
+| Longbox / Mega Drive Box | 125×178 мм | 0.702 |
+| Retro Box (SNES/N64) | 180×126 мм | 1.429 |
+| Handheld Box (GB/GBA/DS/3DS) | 126×126 / 137×124 мм | 1.000 |
+| Optical Disc (CD/DVD/BD) | ⌀ 120 мм | 1.000 |
+| Cartridge N64 | 115×70 мм | 1.643 |
+| Cartridge SNES/SFC | 136×86 мм | 1.581 |
+| Cartridge Mega Drive | 108×68 мм | 1.588 |
+| Cartridge GBA | 60×36 мм | 1.667 |
+| Cartridge GB/GBC | 58×65 мм | 0.892 |
 
-## Gallery and deleting a photo
+The pack is computed, not stored: turning the toggle off really removes those
+entries, and turning it back on restores them in the same order.
+
+### Preset by folder
+
+Settings → **Preset by folder** holds a list of `folder → preset` rules. When a note
+opens, the active framing preset switches to the rule of its folder:
+
+- subfolders inherit the rule of their parent
+- the most specific folder wins, so `Collection/PlayStation 1` overrides `Collection`
+- a sibling with a shared prefix does not match: `PlayStation 2` does not catch
+  `PlayStation 2 Beta`
+- a rule pointing at a pack preset only fires while the pack is on
+
+The selector under the preview and the frame overlay are refreshed immediately, and
+a change is announced with a short notice.
+
+## Gallery and deleting photos
 
 With **Auto-insert capture into note** enabled, every photo is written straight into
 the gallery section. The section body is a callout, but the plugin CSS removes its
@@ -140,22 +171,31 @@ A callout is used because its body is still parsed as markdown, which keeps
 between photos is not cosmetic: Obsidian joins consecutive quoted lines into one
 paragraph, and a grid can place only one item per paragraph.
 
-If the heading is missing, the whole section is created at the end of the note. The
-heading follows the interface language by default: `## Gallery` in English,
-`## Галерея` in Russian.
+### Removing one photo
 
-### Removing a bad shot
+Hover a photo and a `×` appears in its corner. Clicking it asks how to delete:
 
-Hover a photo in the note and a `×` appears in its corner. Clicking it opens a
-confirmation dialog with the file name; on confirm:
+| Choice | The note | The files |
+|---|---|---|
+| **Remove from note only** | the link disappears | stay in `Camera Captures` and `_raw/` |
+| **Remove from note and disk** | the link disappears | moved to the Obsidian trash, photo and raw original |
 
-1. the embed is removed from the note, together with the separator left behind, so
-   no empty gap accumulates
-2. the photo is moved to the Obsidian trash
-3. its raw original in `_raw/` goes with it
+The safe choice matters: a photo can be wrong for one note while still worth
+keeping, for another note or for re-rendering from the raw original. The separator
+left behind is cleaned up, so no empty gap accumulates.
 
-The markup is edited **before** the files are trashed: a broken embed is much harder
-to notice than a photo that is still there.
+### Removing several photos
+
+Hover the gallery and press **Select photos** in its corner:
+
+1. every photo gets a checkbox, and clicking a photo toggles it
+2. a compact bar appears with **Selected: N**, **Delete selected (N)** and
+   **Clear selection**
+3. the dialog offers the same two modes, now applied to the whole batch in a single
+   write to the note
+
+If the batch was a mistake, "remove from note only" leaves the files where they were,
+so a wrong selection costs one undo of the note rather than twenty files.
 
 ### Filling the gallery from the folder
 
@@ -167,8 +207,7 @@ to notice than a photo that is still there.
 3. orders them by the `№N` index, numerically (`№2` before `№10`)
 4. inserts the ones the note does not mention yet, in one write
 
-Running it twice is harmless. The same action sits in Settings → Gallery → *Fill
-gallery*, and in the capture panel next to *Insert into note*.
+Running it twice is harmless.
 
 ## Insertion that survives the side panel
 
@@ -205,26 +244,15 @@ empty.
 
 The header has three buttons: **Turn camera off / on**, **Refresh** and **Grid**.
 
-- **Turn camera off** releases the video track completely, so the device does not heat
-  up while idle. The panel stays open
-- **Turn camera on** reopens the stream for the selected device
-
 | Setting | Default | Behaviour |
 |---|---|---|
 | Start the camera when the panel opens | on | off means the panel opens in standby |
 | Start automatically for notes from listed folders | off | opening such a note opens the panel and starts the stream |
 | Turn the camera off when leaving those folders | off | switching outside the list releases the camera |
 
-The folder list is a multiline field, one folder per line:
-
-```
-📦 Моя коллекция
-Camera Captures
-```
-
-Subfolders are included automatically. Leading and trailing slashes and Windows
-backslashes are normalized away, and a sibling folder with a shared prefix (`Projects`
-versus `ProjectsOld`) does not match.
+The folder list is a multiline field, one folder per line, for example
+`📦 Моя коллекция`. Subfolders are included automatically, and a sibling with a
+shared prefix (`Projects` versus `ProjectsOld`) does not match.
 
 ## Camera controls
 
@@ -242,8 +270,7 @@ PTZ sliders.
 **Reset to defaults** sits at the bottom of the block. It removes a digital zoom
 (`100` on percentage devices, `1` on multiplier devices), centres pan and tilt, and
 returns focus and white balance to automatic — the fastest fix for a session that
-started soft because of one stray zoom click. As with every control, only what the
-camera reports is sent.
+started soft because of one stray zoom click.
 
 Exposure time and ISO are deliberately absent: browsers do not expose them for UVC
 cameras, even on hardware whose vendor software can set them.
@@ -288,12 +315,9 @@ uses the numero sign `№`. Recognized markers are `№N`, `#N`, `(N)` and a tra
 | PNG | lossless, ignores the quality slider, largest by far |
 
 **JPEG / WebP compression quality** is one slider for the whole library, 70% to 100%,
-default 95%. It overrides the value stored inside the framing preset, so the balance
-between file weight and detail is changed in one place. 95% looks lossless on
-photographs; below 85% the weight drops quickly and artefacts appear on text and
-labels, which is usually what a collection photo has to keep readable.
-
-The extension is taken from the bytes that were actually written.
+default 95%. It overrides the value stored inside the framing preset. 95% looks
+lossless on photographs; below 85% the weight drops quickly and artefacts appear on
+text and labels.
 
 ## Settings
 
@@ -320,6 +344,8 @@ The extension is taken from the bytes that were actually written.
 | Show virtual cameras | off | list OBS, NVIDIA Broadcast and similar |
 | Show alignment grid | on | grid and cross over the preview |
 | Framing preset | Original | eight aspects, cropped |
+| Add box and cartridge presets | off | thirteen media presets with real proportions |
+| Preset by folder | empty | rules `folder → preset`, applied when a note opens |
 | Quick tags | empty | your own buttons in the panel |
 | Blur warning threshold | 12 | 0 disables the check |
 | Probe virtual cameras during diagnostics | off | saves ~30 s |
@@ -378,9 +404,12 @@ MIT
 - **Кнопка включения камеры**: камера освобождается в простое, панель остаётся открытой
 - **Сброс к стандарту**: одно нажатие убирает случайный цифровой зум, ставит подвес в центр, возвращает автофокус и авто-баланс белого
 - **Пресеты кадрирования обрезают**: восемь соотношений, в файле не бывает чёрных полей
+- **Опциональный пакет пресетов** с точными пропорциями коробок и картриджей (4–9 поколения)
+- **Пресет по папке**: кадр переключается автоматически при открытии заметки из настроенной папки
 - **Переключатель кадра в панели**, прямо под превью, с рамкой поверх картинки
 - **Чистая галерея**: фото в две колонки, без заголовка callout, фона и рамки
-- **Удаление снимка из заметки**: `×` при наведении, подтверждение, и ссылка вместе с файлом и оригиналом удалены
+- **Удаление с выбором**: убрать только ссылку или ссылку вместе с файлами и оригиналом
+- **Массовое выделение**: отметить несколько снимков и удалить их разом
 - **Правила автозапуска**: запуск вместе с панелью или только для заметок из выбранных папок
 - **Закреплённое превью** с сеткой третей и перекрестием
 - **Быстрый зум** `−` / `+` поверх превью, без раскрытия полного блока управления
@@ -464,19 +493,49 @@ npm run dev       # сборка на лету
 коробка, стоящая вертикально, требуют разного кропа.
 
 Под фото ничего не дорисовывается, поэтому пресет не может дать чёрных или цветных
-полей. До 0.6.4 снимок вписывался в холст нужного соотношения, а остаток заливался
-цветом фона — поля попадали прямо в файл, и убрать их стилями было уже нельзя.
+полей. `Original` сохраняет родной кадр камеры, а снимок меньше длинной стороны пресета
+никогда не растягивается.
 
-Пресет выбирается в двух местах, и оба пишут одну настройку:
+### Опциональный пакет: коробки и картриджи
 
-- **в панели съёмки**, в строке прямо под превью, чтобы менять кадр на лету
-- **в настройках**, раздел «Съёмка» → «Пресет кадрирования»
+Тумблер **«Добавить пресеты коробок и картриджей (4–9 поколения)»** по умолчанию
+выключен. При включении в селектор добавляются точные пропорции реальных носителей:
+миллиметры в названии — физический размер объекта, из них и считается аспект кропа.
 
-Превью притемняет всё, что пресет срежет, а рамка считается той же функцией, что и
-рендер, поэтому видно ровно то, что попадёт в файл. `Original` сохраняет родной кадр
-камеры и его разрешение; снимок меньше длинной стороны пресета никогда не растягивается.
+| Пресет | Размер | Аспект |
+|---|---|---|
+| Jewel Case (PS1/Saturn/DC) | 142×125 мм | 1.136 |
+| DVD Case (PS2/Xbox/Wii) | 135×190 мм | 0.711 |
+| Blu-ray Case (PS3/PS4/PS5/Xbox One) | 135×171 мм | 0.789 |
+| Switch Case | 105×170 мм | 0.618 |
+| Longbox / Mega Drive Box | 125×178 мм | 0.702 |
+| Retro Box (SNES/N64) | 180×126 мм | 1.429 |
+| Handheld Box (GB/GBA/DS/3DS) | 126×126 / 137×124 мм | 1.000 |
+| Optical Disc (CD/DVD/BD) | ⌀ 120 мм | 1.000 |
+| Cartridge N64 | 115×70 мм | 1.643 |
+| Cartridge SNES/SFC | 136×86 мм | 1.581 |
+| Cartridge Mega Drive | 108×68 мм | 1.588 |
+| Cartridge GBA | 60×36 мм | 1.667 |
+| Cartridge GB/GBC | 58×65 мм | 0.892 |
 
-## Галерея и удаление снимка
+Пакет вычисляется, а не хранится: при выключении эти пункты действительно исчезают, при
+включении возвращаются в том же порядке.
+
+### Автовыбор пресета по папке
+
+В настройках есть раздел **«Автовыбор пресета по папке»** — список правил
+`папка → пресет`. При открытии заметки активный пресет кадрирования переключается на
+правило её папки:
+
+- вложенные подпапки наследуют правило родителя
+- более конкретная папка побеждает: `Коллекция/PlayStation 1` перекрывает `Коллекция`
+- соседняя папка с общим префиксом не совпадает: `PlayStation 2` не ловит `PlayStation 2 Beta`
+- правило на пресет из пакета срабатывает только когда пакет включён
+
+Селектор под превью и рамка обновляются сразу, а о переключении сообщает короткое
+уведомление.
+
+## Галерея и удаление снимков
 
 Когда включена настройка **Сразу вставлять снимок в заметку**, каждый кадр пишется
 сразу в раздел галереи. Содержимое раздела хранится в виде callout, но CSS плагина
@@ -497,21 +556,32 @@ Callout нужен потому, что его содержимое всё ещ�
 между фото — не украшение: Obsidian склеивает соседние цитируемые строки в один абзац,
 а сетка может разместить только один элемент на абзац.
 
-Если заголовка нет, раздел создаётся в конце заметки. По умолчанию заголовок следует
-языку интерфейса: `## Gallery` в английском, `## Галерея` в русском.
+### Удаление одного снимка
 
-### Удаление неудачного кадра
+Наведи курсор на фото — в углу появится `×`. По клику плагин спрашивает, **как**
+удалять:
 
-Наведи курсор на фото в заметке — в углу появится `×`. По клику открывается окно
-подтверждения с именем файла; после подтверждения:
+| Выбор | Заметка | Файлы |
+|---|---|---|
+| **Убрать только из заметки** | ссылка исчезает | остаются в `Camera Captures` и `_raw/` |
+| **Удалить из заметки и с диска** | ссылка исчезает | уезжают в корзину Obsidian вместе с оригиналом |
 
-1. ссылка исчезает из заметки вместе с осиротевшим разделителем, поэтому пустые
-   промежутки не накапливаются
-2. снимок уезжает в корзину Obsidian
-3. вместе с ним уезжает исходник из `_raw/`
+Безопасный вариант важен: снимок может быть неудачным для одной заметки, но нужным для
+другой или для пересборки из оригинала. Осиротевший разделитель удаляется, поэтому
+пустые промежутки не накапливаются.
 
-Разметка правится **до** удаления файлов: битую вставку замечаешь гораздо позже, чем
-просто оставшееся фото.
+### Удаление нескольких снимков
+
+Наведи курсор на галерею и нажми **«Выбрать несколько»** в её углу:
+
+1. у каждого фото появляется чекбокс, а клик по самому фото переключает выбор
+2. снизу возникает компактная панель с **«Выбрано: N»**, **«Удалить выбранные (N)»** и
+   **«Снять выделение»**
+3. окно подтверждения предлагает те же два способа, теперь для всей пачки одной
+   записью в заметку
+
+Если выделение оказалось ошибкой, «убрать только из заметки» оставляет файлы на месте:
+цена ошибки — один откат заметки, а не двадцать файлов.
 
 ### Дозаполнение галереи по папке
 
@@ -524,8 +594,7 @@ Callout нужен потому, что его содержимое всё ещ�
 3. сортирует по номеру `№N` как по числу (`№2` раньше `№10`)
 4. вставляет те, которых в заметке ещё нет, одной записью
 
-Повторный запуск безвреден. Та же кнопка есть в настройках, раздел «Галерея» →
-«Дозаполнить», и в панели съёмки рядом с «Вставить в заметку».
+Повторный запуск безвреден.
 
 ## Вставка, которая переживает уход фокуса
 
@@ -560,26 +629,15 @@ Callout нужен потому, что его содержимое всё ещ�
 
 В шапке три кнопки: **Выключить/включить камеру**, **Обновить** и **Сетка**.
 
-- **Выключить камеру** полностью освобождает видеотрек, чтобы устройство не грелось
-  в простое. Панель остаётся открытой
-- **Включить камеру** заново открывает поток для выбранного устройства
-
 | Настройка | По умолчанию | Поведение |
 |---|---|---|
 | Запускать камеру при открытии панели | вкл | выкл — панель открывается в режиме ожидания |
 | Запускать автоматически для заметок из указанных папок | выкл | открытие такой заметки открывает панель и запускает поток |
 | Выключать камеру при выходе из этих папок | выкл | переход в заметку вне списка освобождает камеру |
 
-Список папок — многострочное поле, по одной папке на строку:
-
-```
-📦 Моя коллекция
-Camera Captures
-```
-
-Вложенные подпапки учитываются автоматически. Ведущие и хвостовые слэши и обратные
-слэши Windows нормализуются, а соседняя папка с общим префиксом (`Projects` и
-`ProjectsOld`) не совпадёт.
+Список папок — многострочное поле, по одной папке на строку, например
+`📦 Моя коллекция`. Вложенные подпапки учитываются автоматически, а соседняя папка с
+общим префиксом (`Projects` и `ProjectsOld`) не совпадёт.
 
 ## Управление камерой
 
@@ -596,9 +654,7 @@ Camera Captures
 
 **Сбросить к стандарту** — внизу блока. Убирает цифровой зум (`100` на устройствах с
 процентами, `1` на устройствах с множителем), ставит поворот и наклон в центр и
-возвращает фокус и баланс белого в авто. Это самое быстрое лечение сессии, которая
-началась смазанной из-за одного случайного клика по зуму. Как и везде, отправляется
-только то, что камера реально отдаёт.
+возвращает фокус и баланс белого в авто.
 
 Выдержки и ISO здесь намеренно нет: браузеры не отдают их для UVC-камер, даже если
 фирменный софт умеет их менять.
@@ -642,12 +698,9 @@ Camera Captures/
 | PNG | без сжатия, ползунок игнорирует, самый большой |
 
 **Качество сжатия JPEG / WebP** — один ползунок на всю библиотеку, от 70% до 100%, по
-умолчанию 95%. Он перекрывает значение из пресета кадрирования, поэтому баланс между
-весом и детализацией меняется в одном месте. 95% на фото выглядит как без потерь; ниже
-85% вес падает быстро, но на тексте и надписях появляются артефакты — а именно их в
-фото коллекции обычно и надо сохранить читаемыми.
-
-Расширение берётся из реально записанных байт.
+умолчанию 95%. Он перекрывает значение из пресета кадрирования. 95% на фото выглядит
+как без потерь; ниже 85% вес падает быстро, но на тексте и надписях появляются
+артефакты.
 
 ## Настройки
 
@@ -674,6 +727,8 @@ Camera Captures/
 | Показывать виртуальные камеры | выкл | показывать OBS, NVIDIA Broadcast и подобные |
 | Показывать сетку выравнивания | вкл | сетка и перекрестие поверх превью |
 | Пресет кадрирования | Original | восемь соотношений, с обрезкой |
+| Добавить пресеты коробок и картриджей | выкл | тринадцать пресетов с реальными пропорциями |
+| Автовыбор пресета по папке | пусто | правила `папка → пресет` при открытии заметки |
 | Быстрые метки | пусто | свои кнопки в панели |
 | Порог предупреждения о смазе | 12 | 0 — отключить проверку |
 | Опрашивать виртуальные камеры при диагностике | выкл | экономит ~30 с |
