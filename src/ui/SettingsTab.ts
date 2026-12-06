@@ -27,6 +27,7 @@ export class Camera360LinkSettingTab extends PluginSettingTab {
 		this.renderInsertion(containerEl);
 		this.renderGallery(containerEl);
 		this.renderCapture(containerEl);
+		this.renderAutostart(containerEl);
 		this.renderDiagnostics(containerEl);
 		this.renderProcessing(containerEl);
 	}
@@ -42,7 +43,6 @@ export class Camera360LinkSettingTab extends PluginSettingTab {
 				dropdown.setValue(this.plugin.settings.language).onChange(async (value) => {
 					this.plugin.settings.language = value as LanguageSetting;
 					await this.plugin.saveSettings();
-					// the interface language changed, rebuild the tab
 					this.display();
 				});
 			});
@@ -288,6 +288,56 @@ export class Camera360LinkSettingTab extends PluginSettingTab {
 						this.plugin.settings.sharpnessThreshold = parsed;
 						await this.plugin.saveSettings();
 					}
+				}),
+			);
+	}
+
+	/** camera startup rules and the folder list that drives them */
+	private renderAutostart(containerEl: HTMLElement): void {
+		containerEl.createEl("h3", { text: this.t("settings.autostart") });
+
+		new Setting(containerEl)
+			.setName(this.t("settings.autoStartCamera"))
+			.setDesc(this.t("settings.autoStartCameraDesc"))
+			.addToggle((toggle) =>
+				toggle.setValue(this.plugin.settings.autoStartCamera).onChange(async (value) => {
+					this.plugin.settings.autoStartCamera = value;
+					await this.plugin.saveSettings();
+				}),
+			);
+
+		new Setting(containerEl)
+			.setName(this.t("settings.autoStartOnFolder"))
+			.setDesc(this.t("settings.autoStartOnFolderDesc"))
+			.addToggle((toggle) =>
+				toggle.setValue(this.plugin.settings.autoStartOnFolder).onChange(async (value) => {
+					this.plugin.settings.autoStartOnFolder = value;
+					await this.plugin.saveSettings();
+					this.display();
+				}),
+			);
+
+		new Setting(containerEl)
+			.setName(this.t("settings.autoStartFolders"))
+			.setDesc(this.t("settings.autoStartFoldersDesc"))
+			.addTextArea((area) => {
+				area.setPlaceholder(this.t("settings.autoStartFoldersPlaceholder"));
+				area.setValue(this.plugin.settings.autoStartFolders);
+				area.onChange(async (value) => {
+					this.plugin.settings.autoStartFolders = value;
+					await this.plugin.saveSettings();
+				});
+				area.inputEl.rows = 5;
+				area.inputEl.addClass("cc-folders-input");
+			});
+
+		new Setting(containerEl)
+			.setName(this.t("settings.autoStopOnLeave"))
+			.setDesc(this.t("settings.autoStopOnLeaveDesc"))
+			.addToggle((toggle) =>
+				toggle.setValue(this.plugin.settings.autoStopOnLeave).onChange(async (value) => {
+					this.plugin.settings.autoStopOnLeave = value;
+					await this.plugin.saveSettings();
 				}),
 			);
 	}
