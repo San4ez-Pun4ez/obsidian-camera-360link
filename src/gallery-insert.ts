@@ -6,60 +6,75 @@ import { buildEmbed } from "./insert-plan";
 import { applyGalleryPlan, findSection, planGalleryInsertion } from "./gallery-plan";
 import { resolveInsertTarget } from "./target";
 import { buildDebugReport, createTrace, DEBUG_FILE, DebugPlanInfo } from "./insert-debug";
+import type { FolderFile } from "./gallery-fill";
+
+export interface GalleryInsertResult {
+	/** the note file really contains every requested embed */
+	ok: boolean;
+	inserted: number;
+	/** how many of them were already in the note */
+	present: number;
+}
+
+interface EmbedItem {
+	embed: string;
+	/** full vault path, also the string the note is searched for */
+	path: string;
+}
+
+interface AttemptContext {
+	/** written to the debug note; a fill attempt has no single shot */
+	shot: {
+		finalPath: string;
+		rawPath: string;
+		noteTitle: string;
+		folder: string;
+	};
+}
 
 /**
- * Writes a single freshly captured photo straight into the gallery section.
+ * Writes photos into the gallery section of one note.
  *
  * The transform runs against the live content at write time, and the result is
- * verified by reading the note FILE back: a `true` return means the embed is
+ * verified by reading the note FILE back: a `true` result means the embeds are
  * really stored in the note. The buffer of an editor is not evidence — it once
  * reported 719 characters while the file stayed at 640, so the gallery looked
  * empty after a "successful" insertion.
  *
  * No user-facing message is shown here on purpose: the caller already knows the
- * file was saved and reports "saved but not inserted" in one place.
- *
- * Every attempt also writes its decisions to `Camera 360Link Insert Debug.md` in
- * the vault root, including the buffer and file lengths, so a single capture
- * shows which of them received the text.
+ * file was saved and reports the outcome in one place.
  */
-export async function insertIntoGallery(
+async function insertEmbeds(
 	app: App,
-	shot: Shot,
+	items: EmbedItem[],
 	settings: CollectionCameraSettings,
 	lang: Lang,
-	preferredFile: TFile | null = null,
-): Promise<boolean> {
+	preferredFile: TFile | null,
+	context: AttemptContext,
+): Promise<GalleryInsertResult> {
 	const collector = createTrace();
 	const trace = collector.add;
 	const heading = resolveGalleryHeading(settings, lang);
-	const embed = buildEmbed(shot.finalPath, settings);
 
 	let plan: DebugPlanInfo | null = null;
 	let before = "";
 	let expected: string | null = null;
 	let bufferAfter: string | null = null;
 	let fileAfter = "";
-	let inserted = false;
+	let result: GalleryInsertResult = { ok: false, inserted: 0, present: 0 };
 
-	trace("shot", shot.finalPath);
-	trace("embed", embed || "(empty — the embed could not be built)");
-	trace(
-		"gallery heading",
-		"stored " +
-			JSON.stringify(settings.galleryHeading) +
-			", resolved " +
-			JSON.stringify(heading) +
-			", language " +
-			lang,
-	);
+	const usable = items.filter((item) => item.embed && item.embed.trim());
+	const path = usable.length ? usable[0].path : "";
+
+	trace("requested", usable.length + " photo(s):\n" + usable.map((item) => item.path).join("\n"));
+	trace("gallery heading", "resolved " + JSON.stringify(heading) + ", language " + lang);
 
 	const target = await resolveInsertTarget(app, preferredFile, trace);
 
 	if (!target) {
 		trace("outcome", "no note to write into");
-	} else if (!embed || !embed.trim()) {
-		trace("outcome", "the embed is empty, so nothing could be inserted");
+	} else if (!usable.length) {
+		trace("outcome", "no usable embed — nothing to insert");
 	} else {
 		trace("target file", target.file.path + " (insertion through the " + target.kind + ")");
 
@@ -67,8 +82,9 @@ export async function insertIntoGallery(
 			before = current;
 			const lines = current.split("\n");
 
-			if (current.includes(shot.finalPath)) {
-				trace("transform", "the note already contains " + shot.finalPath + ", nothing to insert");
+			const fresh = usable.filter((item) => !current.includes(item.path));
+			if (!fresh.length) {
+				trace("transform", "every requested photo is already in the note, nothing to insert");
 				return null;
 			}
 
@@ -80,7 +96,11 @@ export async function insertIntoGallery(
 					: "no heading in the note matches " + JSON.stringify(heading),
 			);
 
-			const decision = planGalleryInsertion(lines, heading, [embed]);
+			const decision = planGalleryInsertion(
+				lines,
+				heading,
+				fresh.map((item) => item.embed),
+			);
 			plan = {
 				mode: decision.mode,
 				line: decision.plan.line,
@@ -93,13 +113,10 @@ export async function insertIntoGallery(
 				return null;
 			}
 
-			const result = applyGalleryPlan(lines, decision.plan).join("\n");
-			expected = result;
-			trace(
-				"expected text",
-				result.length + " chars, " + (result.length - current.length) + " more than the note",
-			);
-			return result;
+			const next = applyGalleryPlan(lines, decision.plan).join("\n");
+			expected = next;
+			trace("expected text", next.length + " chars, " + (next.length - current.length) + " more than the note");
+			return next;
 		}, trace);
 
 		trace("apply", changed ? "the target reported a change" : "the target reported NO change");
@@ -116,49 +133,115 @@ export async function insertIntoGallery(
 			trace("read back the file", "FAILED: " + String(e));
 		}
 
-		inserted = fileAfter.includes(shot.finalPath);
+		const inserted = usable.filter((item) => fileAfter.includes(item.path)).length;
+		const present = before ? usable.filter((item) => before.includes(item.path)).length : 0;
+		result = {
+			ok: inserted === usable.length,
+			inserted: Math.max(0, inserted - present),
+			present,
+		};
+
 		trace(
 			"verify",
-			inserted
-				? "the note file contains " + shot.finalPath
-				: "the note file does NOT contain " +
-						shot.finalPath +
-						" (" +
-						fileAfter.length +
-						" chars; the buffer holds " +
-						(bufferAfter === null ? "?" : bufferAfter.length) +
-						")",
+			okText(inserted, usable.length) +
+				" — the note file holds " +
+				fileAfter.length +
+				" chars, the buffer " +
+				(bufferAfter === null ? "?" : bufferAfter.length),
 		);
-		trace("outcome", inserted ? "inserted" : "not inserted");
+		trace("outcome", result.ok ? "inserted" : "not inserted");
 	}
 
-	await writeDebugNote(
+	// the note is a debugging aid and is off by default, see writeInsertDebug
+	if (settings.writeInsertDebug) {
+		await writeDebugNote(
+			app,
+			buildDebugReport({
+				version: pluginVersion(app),
+				at: new Date().toISOString(),
+				outcome: result.ok ? "inserted" : "not inserted",
+				persisted: result.ok,
+				shot: context.shot,
+				embed: usable.map((item) => item.embed).join("\n") || path,
+				headingStored: settings.galleryHeading,
+				headingResolved: heading,
+				lang,
+				plan,
+				before,
+				bufferAfter,
+				fileAfter,
+				expected,
+				entries: collector.entries,
+			}),
+		);
+	}
+
+	return result;
+}
+
+function okText(inserted: number, total: number): string {
+	return inserted === total
+		? "the note file contains all " + total + " photo(s)"
+		: "the note file contains " + inserted + " of " + total + " photo(s)";
+}
+
+/**
+ * Writes a single freshly captured photo straight into the gallery section.
+ * Returns true only when the note file really contains the embed.
+ */
+export async function insertIntoGallery(
+	app: App,
+	shot: Shot,
+	settings: CollectionCameraSettings,
+	lang: Lang,
+	preferredFile: TFile | null = null,
+): Promise<boolean> {
+	const embed = buildEmbed(shot.finalPath, settings);
+	const result = await insertEmbeds(
 		app,
-		buildDebugReport({
-			version: pluginVersion(app),
-			at: new Date().toISOString(),
-			outcome: inserted ? "inserted" : "not inserted",
-			persisted: inserted,
+		[{ embed, path: shot.finalPath }],
+		settings,
+		lang,
+		preferredFile,
+		{
 			shot: {
 				finalPath: shot.finalPath,
 				rawPath: shot.rawPath,
 				noteTitle: shot.noteTitle,
 				folder: shot.folder,
 			},
-			embed,
-			headingStored: settings.galleryHeading,
-			headingResolved: heading,
-			lang,
-			plan,
-			before,
-			bufferAfter,
-			fileAfter,
-			expected,
-			entries: collector.entries,
-		}),
+		},
 	);
+	return result.ok;
+}
 
-	return inserted;
+/**
+ * Adds photos that already exist in the captures folder but are missing from the
+ * note, in index order. Used by the "fill the gallery from the folder" command
+ * after a failed insertion, so a shoot does not have to be repeated.
+ */
+export async function insertFilesIntoGallery(
+	app: App,
+	files: FolderFile[],
+	settings: CollectionCameraSettings,
+	lang: Lang,
+	preferredFile: TFile | null = null,
+): Promise<GalleryInsertResult> {
+	const items: EmbedItem[] = files.map((file) => ({
+		embed: buildEmbed(file.path, settings),
+		path: file.path,
+	}));
+
+	const folder = files.length ? files[0].path.split("/").slice(0, -1).join("/") : "";
+
+	return insertEmbeds(app, items, settings, lang, preferredFile, {
+		shot: {
+			finalPath: files.map((file) => file.path).join("\n"),
+			rawPath: "",
+			noteTitle: preferredFile ? preferredFile.basename : "",
+			folder,
+		},
+	});
 }
 
 /**
