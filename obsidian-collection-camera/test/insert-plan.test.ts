@@ -1,12 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import {
-	applyPlan,
-	buildEmbed,
-	findSection,
-	normalizeHeading,
-	planInsertion,
-} from "../src/insert-plan";
+import { applyPlan, buildEmbed, findSection, normalizeHeading, planInsertion } from "../src/insert-plan";
 import type { CollectionCameraSettings } from "../src/settings";
 import type { Shot } from "../src/types";
 
@@ -17,7 +11,7 @@ const BLOCK = [
 	"![[Фото коллекции/Nintendo 64/Mario Golf 64 (2026-07-11 15-31-12) - картридж.jpg|400]]",
 ].join("\n");
 
-const settings = { embedStyle: "wikilink", embedWidth: 400 } as CollectionCameraSettings;
+const wikilink400 = { embedStyle: "wikilink", embedWidth: 400 } as unknown as CollectionCameraSettings;
 
 function insertInto(source: string): string {
 	const lines = source.split("\n");
@@ -37,14 +31,8 @@ function assertSpaced(result: string): void {
 }
 
 test("heading comparison ignores emoji, case and punctuation", () => {
-	assert.equal(
-		normalizeHeading("## 📸 Фотография моей копии"),
-		normalizeHeading("## фотография моей копии"),
-	);
-	assert.equal(
-		normalizeHeading("### 📸 ФОТОГРАФИЯ   моей копии!"),
-		normalizeHeading(HEADING),
-	);
+	assert.equal(normalizeHeading("## 📸 Фотография моей копии"), normalizeHeading("## фотография моей копии"));
+	assert.equal(normalizeHeading("### 📸 ФОТОГРАФИЯ   моей копии!"), normalizeHeading(HEADING));
 });
 
 test("real note: content, blank line and * * * separator", () => {
@@ -91,16 +79,7 @@ test("empty section", () => {
 });
 
 test("section bounded by the next heading", () => {
-	const source = [
-		"# Заголовок",
-		"",
-		"## 📸 Фотография моей копии",
-		"",
-		"старое фото",
-		"",
-		"## 📝 Заметки",
-		"",
-	].join("\n");
+	const source = ["# Заголовок", "", "## 📸 Фотография моей копии", "", "старое фото", "", "## 📝 Заметки", ""].join("\n");
 	const result = insertInto(source);
 	assertSpaced(result);
 	assert.ok(result.includes("## 📝 Заметки"));
@@ -112,53 +91,35 @@ test("section at the end of the file", () => {
 });
 
 test("subsection inside the photo section does not cut it short", () => {
-	const source = [
-		"## 📸 Фотография моей копии",
-		"",
-		"### Коробка",
-		"",
-		"старое фото",
-		"",
-		"* * *",
-		"",
-	].join("\n");
+	const source = ["## 📸 Фотография моей копии", "", "### Коробка", "", "старое фото", "", "* * *", ""].join("\n");
 	const result = insertInto(source);
 	assertSpaced(result);
 	assert.ok(result.indexOf("старое фото") < result.indexOf("|400]]"), "appended after existing text");
 });
 
-test("repeated insert is idempotent in intent: existing paths are filtered out", () => {
-	const shots = [{ finalPath: "Фото коллекции/PS2/Tekken 5 (x).jpg" }] as Shot[];
+test("frontmatter --- does not end a section that starts after it", () => {
+	const source = ["---", "платформа: Nintendo 64", "---", "", "## 📸 Фотография моей копии", "", "* * *", ""].join("\n");
+	const lines = source.split("\n");
+	const section = findSection(lines, HEADING);
+	assert.ok(section);
+	assert.equal(lines[section.start].trim(), "## 📸 Фотография моей копии");
+});
+
+test("paths already in the note are filtered out", () => {
+	const shots = [{ finalPath: "Фото коллекции/PS2/Tekken 5 (x).jpg" }] as unknown as Shot[];
 	const source = "## Фотография моей копии\n\n![[Фото коллекции/PS2/Tekken 5 (x).jpg|400]]\n";
 	const fresh = shots.filter((shot) => !source.includes(shot.finalPath));
 	assert.equal(fresh.length, 0);
 });
 
 test("embed styles", () => {
-	assert.equal(buildEmbed("a/b.jpg", settings), "![[a/b.jpg|400]]");
+	assert.equal(buildEmbed("a/b.jpg", wikilink400), "![[a/b.jpg|400]]");
 	assert.equal(
-		buildEmbed("a/b.jpg", { embedStyle: "markdown", embedWidth: 0 } as CollectionCameraSettings),
+		buildEmbed("a/b.jpg", { embedStyle: "markdown", embedWidth: 0 } as unknown as CollectionCameraSettings),
 		"![b.jpg](a/b.jpg)",
 	);
 	assert.equal(
-		buildEmbed("a/b.jpg", { embedStyle: "wikilink", embedWidth: 0 } as CollectionCameraSettings),
+		buildEmbed("a/b.jpg", { embedStyle: "wikilink", embedWidth: 0 } as unknown as CollectionCameraSettings),
 		"![[a/b.jpg]]",
 	);
-});
-
-test("frontmatter --- does not end a section that starts after it", () => {
-	const source = [
-		"---",
-		"платформа: Nintendo 64",
-		"---",
-		"",
-		"## 📸 Фотография моей копии",
-		"",
-		"* * *",
-		"",
-	].join("\n");
-	const lines = source.split("\n");
-	const section = findSection(lines, HEADING);
-	assert.ok(section);
-	assert.equal(lines[section.start].trim(), "## 📸 Фотография моей копии");
 });
