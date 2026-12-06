@@ -190,7 +190,8 @@ async function probeDevice(device: CameraDevice, settings: CollectionCameraSetti
 
 		try {
 			const used = await captureStill(stream, video);
-			out.push("- captureStill() picks → " + (await blobMeta(used)));
+			const via = used.source === "still" ? "full-resolution still" : "video frame fallback";
+			out.push("- captureStill() picks → " + (await blobMeta(used.blob)) + " (" + via + ")");
 		} catch (e) {
 			out.push("- captureStill() → error: " + String(e));
 		}
@@ -231,11 +232,12 @@ export async function runDiagnostics(
 	lines.push("# Camera 360Link diagnostics");
 	lines.push("");
 	lines.push("- time: " + nowIso());
-	lines.push("- plugin version: 0.3.0");
+	lines.push("- plugin version: 0.3.1");
 	lines.push("- requested resolution: " + settings.requestWidth + "×" + settings.requestHeight);
 	lines.push("- preset: " + settings.presetId);
 	lines.push("- image format: " + settings.imageFormat);
 	lines.push("- insertion mode: " + settings.insertionMode);
+	lines.push("- filename template: " + settings.filenameTemplate);
 	lines.push("- virtual cameras listed: yes (always probed)");
 	lines.push("");
 
