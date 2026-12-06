@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import { strict as assert } from "node:assert";
-import { DEFAULT_SETTINGS, migrateSettings, repairTemplate } from "../src/settings";
+import { DEFAULT_SETTINGS, migrateSettings, repairTemplate, resolveGalleryHeading } from "../src/settings";
 
 test("a stored template with a hash is repaired to the numero sign", () => {
 	assert.equal(repairTemplate("{note} ({date} {time}) #{index}"), "{note} ({date} {time}) №{index}");
@@ -43,6 +43,9 @@ test("migrateSettings supplies defaults for missing fields", () => {
 	assert.equal(migrated.photosFolder, DEFAULT_SETTINGS.photosFolder);
 	assert.equal(migrated.imageFormat, DEFAULT_SETTINGS.imageFormat);
 	assert.equal(migrated.diagnosticsIncludeVirtual, false);
+	assert.equal(migrated.showGridOverlay, true);
+	assert.equal(migrated.autoInsert, false);
+	assert.equal(migrated.galleryHeading, "auto");
 	assert.deepEqual(migrated.quickTags, []);
 	assert.deepEqual(migrated.cameraPresets, []);
 	assert.ok(migrated.presets.length > 0);
@@ -85,4 +88,35 @@ test("a non-boolean diagnostics toggle is replaced by the default", () => {
 test("a non-boolean virtual camera toggle is replaced by the default", () => {
 	const migrated = migrateSettings({ showVirtualCameras: 1 });
 	assert.equal(migrated.showVirtualCameras, false);
+});
+
+test("a stored grid toggle survives, a broken one falls back to enabled", () => {
+	assert.equal(migrateSettings({ showGridOverlay: false }).showGridOverlay, false);
+	assert.equal(migrateSettings({ showGridOverlay: "no" }).showGridOverlay, true);
+});
+
+test("a stored auto-insert toggle survives, a broken one falls back to disabled", () => {
+	assert.equal(migrateSettings({ autoInsert: true }).autoInsert, true);
+	assert.equal(migrateSettings({ autoInsert: "yes" }).autoInsert, false);
+});
+
+test("a non-string gallery heading falls back to the auto sentinel", () => {
+	assert.equal(migrateSettings({ galleryHeading: 42 }).galleryHeading, "auto");
+	assert.equal(migrateSettings({ galleryHeading: "## My Shots" }).galleryHeading, "## My Shots");
+});
+
+test("the gallery heading follows the interface language when set to auto", () => {
+	const settings = { ...DEFAULT_SETTINGS, galleryHeading: "auto" };
+	assert.equal(resolveGalleryHeading(settings, "en"), "## Gallery");
+	assert.equal(resolveGalleryHeading(settings, "ru"), "## Галерея");
+});
+
+test("an empty gallery heading also resolves to the localized default", () => {
+	const settings = { ...DEFAULT_SETTINGS, galleryHeading: "   " };
+	assert.equal(resolveGalleryHeading(settings, "ru"), "## Галерея");
+});
+
+test("a custom gallery heading is returned as written", () => {
+	const settings = { ...DEFAULT_SETTINGS, galleryHeading: "## Фото предмета" };
+	assert.equal(resolveGalleryHeading(settings, "en"), "## Фото предмета");
 });
