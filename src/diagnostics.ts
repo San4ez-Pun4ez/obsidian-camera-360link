@@ -16,7 +16,7 @@ import { buildReportBody } from "./diagnostics-body";
 
 export const REPORT_PATH = "Camera 360Link Diagnostics.md";
 
-const PLUGIN_VERSION = "0.3.5";
+const PLUGIN_VERSION = "0.4.0";
 
 /** resolutions tested in addition to the configured one */
 const EXTRA_RESOLUTIONS: Array<[number, number]> = [
@@ -282,6 +282,9 @@ async function probeDevice(device: CameraDevice, settings: CollectionCameraSetti
  * instead of leaving the previous report in place and looking like nothing
  * happened.
  *
+ * Virtual devices are only probed when the setting asks for it: six virtual drivers
+ * cost roughly half a minute of the run and rarely matter for capture.
+ *
  * Every open has a deadline, and a busy device is skipped instead of blocking the
  * run. Progress is reported per camera.
  *
@@ -299,6 +302,7 @@ export async function runDiagnostics(
 	const lines: string[] = [];
 	/** last thing the run was doing, embedded into the in-progress marker */
 	let step = "starting";
+	const includeVirtual = settings.diagnosticsIncludeVirtual === true;
 
 	const flush = async (finished: boolean): Promise<void> => {
 		try {
@@ -319,7 +323,7 @@ export async function runDiagnostics(
 		lines.push("- insertion mode: " + settings.insertionMode);
 		lines.push("- filename template: " + settings.filenameTemplate);
 		lines.push("- open timeout per device: " + OPEN_TIMEOUT_MS + " ms");
-		lines.push("- virtual cameras listed: yes (always probed)");
+		lines.push("- virtual cameras probed: " + (includeVirtual ? "yes" : "no (disabled in settings)"));
 		lines.push("");
 
 		const proc = (window as any).process;
@@ -359,21 +363,29 @@ export async function runDiagnostics(
 		progress.setMessage(translate(lang, "notice.diagWarmup"));
 		await warmUpPermissions();
 
-		let devices: CameraDevice[] = [];
+		// enumerate everything so the report can say how many were hidden, then
+		// keep only the devices the user asked to probe
+		let allDevices: CameraDevice[] = [];
 		try {
-			devices = await listCameras(true);
+			allDevices = await listCameras(true);
 		} catch (e) {
 			lines.push("## Camera enumeration failed");
 			lines.push("");
 			lines.push("```\n" + String(e) + "\n```");
 		}
 
-		lines.push("## Cameras found: " + devices.length);
+		const devices = includeVirtual ? allDevices : allDevices.filter((device) => !device.virtual);
+		const hidden = allDevices.length - devices.length;
+
+		lines.push("## Cameras found: " + allDevices.length + " (" + devices.length + " probed" +
+			(hidden > 0 ? ", " + hidden + " virtual hidden" : "") + ")");
 		lines.push("");
-		devices.forEach((device, index) => {
-			lines.push(index + 1 + ". " + device.label + (device.virtual ? " — virtual" : ""));
+		allDevices.forEach((device, index) => {
+			const skipped = device.virtual && !includeVirtual ? " — virtual, not probed" : device.virtual ? " — virtual" : "";
+			lines.push(index + 1 + ". " + device.label + skipped);
 		});
 		lines.push("");
+
 		step = "device list written: " + devices.length + " camera(s)";
 		await flush(false);
 
