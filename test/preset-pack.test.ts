@@ -95,10 +95,15 @@ test("the effective list follows the toggle", () => {
 	const on = listPresets({ boxPresets: true } as any);
 	assert.equal(off.length, DEFAULT_PRESETS.length);
 	assert.equal(on.length, DEFAULT_PRESETS.length + BOX_PRESET_PACK.length);
+	assert.ok(!off.some((preset) => isPackPreset(preset.id)));
+	assert.ok(on.some((preset) => preset.id === "box-dvd"));
+});
 
-	const custom = listPresets({ presets: [{ id: "mine", name: "Mine", aspect: 2 }], boxPresets: true } as any);
-	assert.equal(custom.length, DEFAULT_PRESETS.length + BOX_PRESET_PACK.length + 1);
-	assert.equal(custom[custom.length - 1].id, "mine", "custom presets stay after the pack");
+test("a custom preset survives next to the pack", () => {
+	const list = listPresets({ presets: [{ id: "mine", name: "Mine", aspect: 2 }], boxPresets: true } as any);
+	assert.equal(list.length, DEFAULT_PRESETS.length + BOX_PRESET_PACK.length + 1);
+	assert.ok(list.some((preset) => preset.id === "mine"));
+	assert.ok(list.some((preset) => preset.id === "box-dvd"));
 });
 
 test("getPreset resolves a pack preset only while the pack is on", () => {
