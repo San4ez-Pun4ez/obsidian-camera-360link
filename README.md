@@ -31,7 +31,7 @@ in one action.
 - **Target preview** before a single photo is taken: folder, name and extension
 - **Interface in English and Russian**, switched automatically or manually
 - **Never freezes**: every camera access has a deadline, a busy device is skipped with a message instead of hanging Obsidian
-- **Camera diagnostics** command that writes a technical report to the vault
+- **Camera diagnostics** that writes a technical report to the vault, updated after every camera so a stall is visible
 
 ## Installation
 
@@ -290,10 +290,30 @@ requests, `getSettings()`, `getCapabilities()`, whether `ImageCapture.takePhoto(
 available, and the size, format, dimensions and timing of a still versus a frame from
 the video stream, including which of the two `captureStill()` would pick.
 
-Progress is shown in a persistent notification (`Camera 3 of 8: …`), and every device
+### The report is written as the run goes
+
+This matters for troubleshooting. The file is **not** written once at the end:
+
+1. the header lands on disk before the first camera is touched, with a `started:` stamp
+2. the device list is flushed as soon as enumeration finishes
+3. every camera block is flushed immediately after that camera is measured
+4. a `Finished` section with `finished:` closes the report at the end
+
+While the run is still going, the file ends with a marker:
+
+```markdown
+---
+
+_[run in progress, started 2026-12-06T18:30:00.000Z, last step: camera 3 of 8: Insta360 Link 2 Pro]_
+```
+
+So even a run that hangs or is killed leaves a readable answer to two questions: was this
+the run I just started (`started:`), and where did it stop (`last step:`). If the run
+throws, an `Interrupted` section records the step and the error.
+
+Progress is also shown in a persistent notification (`Camera 3 of 8: …`), and every device
 access has a **5 second deadline**. A camera that does not answer is recorded as
-`device busy, skipped` and the run continues, so the report is always produced and
-Obsidian never appears frozen.
+`device busy, skipped` and the run continues.
 
 Virtual cameras are always probed here regardless of the display setting, because the
 report is meant to describe the whole environment. The report body is in English by
@@ -335,7 +355,7 @@ MIT
 - **Предпросмотр цели** до первого снимка: папка, имя и расширение
 - **Интерфейс на английском и русском**, переключается автоматически или вручную
 - **Не зависает**: у каждого обращения к камере есть таймаут, занятое устройство пропускается с сообщением, а не подвешивает Obsidian
-- **Команда диагностики**, которая пишет технический отчёт в волт
+- **Диагностика камеры**, которая пишет технический отчёт в волт и обновляет его после каждой камеры, поэтому зависание видно
 
 ## Установка
 
@@ -596,10 +616,30 @@ Obsidian читает `![[файл#1.jpg]]` как «файл, заголово�
 стилла против кадра из видеопотока, включая то, какой из двух вариантов выберет
 `captureStill()`.
 
-Ход выполнения виден в постоянном уведомлении (`Камера 3 из 8: …`), а у каждого
+### Отчёт пишется по ходу прогона
+
+Это важно для разбора проблем. Файл **не** пишется один раз в конце:
+
+1. шапка попадает на диск до первого обращения к камере, со строкой `started:`
+2. список устройств записывается сразу после перечисления
+3. блок каждой камеры записывается сразу после её проверки
+4. раздел `Finished` со строкой `finished:` закрывает отчёт в конце
+
+Пока прогон идёт, файл заканчивается маркером:
+
+```markdown
+---
+
+_[run in progress, started 2026-12-06T18:30:00.000Z, last step: camera 3 of 8: Insta360 Link 2 Pro]_
+```
+
+Поэтому даже зависший или убитый прогон оставляет ответ на два вопроса: это тот запуск,
+который я только что начал (`started:`), и где он остановился (`last step:`). Если прогон
+упал с ошибкой, раздел `Interrupted` фиксирует шаг и текст ошибки.
+
+Ход выполнения также виден в постоянном уведомлении (`Камера 3 из 8: …`), а у каждого
 обращения к камере есть **таймаут 5 секунд**. Камера, которая не ответила, помечается
-как `device busy, skipped`, и проверка продолжается: отчёт будет записан в любом
-случае, а Obsidian не покажется зависшим.
+как `device busy, skipped`, и проверка продолжается.
 
 Виртуальные камеры здесь опрашиваются всегда, независимо от настройки показа, потому
 что отчёт должен описывать всё окружение. Тело отчёта намеренно на английском,
