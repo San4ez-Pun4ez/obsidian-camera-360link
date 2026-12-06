@@ -19,6 +19,7 @@ const EN: Dict = {
 	"cmd.insert": "Insert session photos into note",
 	"cmd.toggleCamera": "Turn the camera on or off",
 	"cmd.diagnostics": "Run camera diagnostics (report to note)",
+	"cmd.fillGallery": "Fill gallery from folder files",
 
 	"block.quickCapture": "📷 Quick Capture",
 	"block.cameraSetup": "🎛️ Camera Setup",
@@ -54,6 +55,13 @@ const EN: Dict = {
 	"panel.vaultRoot": "vault root",
 	"panel.sourceStill": "full-resolution still",
 	"panel.sourceFrame": "video frame",
+
+	"panel.frame": "Frame",
+	"panel.frameTooltip": "Framing preset for the next photo: the camera frame is cropped to this aspect, no bars are added",
+	"panel.frameOriginal": "No crop",
+
+	"panel.fillGallery": "Fill gallery",
+	"panel.fillGalleryTooltip": "Add photos from the captures folder that are not in this note yet",
 
 	"panel.controls": "Camera controls",
 	"panel.controlsHint": "Values are applied to the live stream immediately",
@@ -110,6 +118,13 @@ const EN: Dict = {
 	"notice.presetNameRequired": "Enter a preset name first",
 	"notice.controlsFailed": "Could not apply the camera setting: {error}",
 
+	"notice.fillNoFolder": "No captures folder for this note yet: {folder}",
+	"notice.fillNoPhotos": "No photos for “{note}” in {folder}",
+	"notice.fillNothing": "The gallery already contains every photo from the folder",
+	"notice.fillAdded": "Added {count} photo(s) to “{heading}”",
+	"notice.fillFailed": "Found {count} photo(s) in the folder, but the note was not changed",
+	"notice.frameChanged": "Framing: {name}",
+
 	"settings.storage": "Storage",
 	"settings.photosFolder": "Captures folder",
 	"settings.photosFolderDesc": "Root folder for photos, created automatically. An empty value means the vault root.",
@@ -145,6 +160,9 @@ const EN: Dict = {
 	"settings.galleryHeading": "Gallery heading",
 	"settings.galleryHeadingDesc": "Section that receives the photos. Its body is kept as a callout so the photos lay out as a two column grid. Leave empty for the default for the current interface language.",
 	"settings.galleryHeadingAuto": "Automatic (## Gallery / ## Галерея)",
+	"settings.fillGallery": "Fill the gallery from the captures folder",
+	"settings.fillGalleryDesc": "Scan the captures folder of the active note and add every photo of this note that the gallery does not mention yet, in index order.",
+	"settings.fillGalleryButton": "Fill gallery",
 
 	"settings.autostart": "Camera startup",
 	"settings.autoStartCamera": "Start the camera when the panel opens",
@@ -169,9 +187,9 @@ const EN: Dict = {
 	"settings.showGridOverlay": "Show alignment grid",
 	"settings.showGridOverlayDesc": "Draw a rule-of-thirds grid and a centre cross over the preview, to line up a subject with the gimbal.",
 	"settings.preset": "Framing preset",
-	"settings.presetDesc": "Applied to every photo: same canvas, same margins, same background.",
+	"settings.presetDesc": "The capture is cropped to this aspect and the canvas takes the size of the cropped region, so the saved photo never contains bars or background. The same selector sits in the capture panel for switching on the fly.",
 	"settings.presetActive": "Active preset: {name} | aspect {aspect} | long side {longSide} px | quality {quality}%",
-	"settings.presetOriginal": "Original size, no resizing",
+	"settings.presetOriginal": "Original size, no cropping",
 	"settings.quickTags": "Quick tags",
 	"settings.quickTagsDesc": "Buttons shown in the capture panel. The selected tag is added to the file name and to the preview strip.",
 	"settings.quickTagsAdd": "Add",
@@ -184,6 +202,8 @@ const EN: Dict = {
 	"settings.diagnostics": "Diagnostics",
 	"settings.diagVirtual": "Probe virtual cameras during diagnostics",
 	"settings.diagVirtualDesc": "Also measure OBS, NVIDIA Broadcast, Animaze and similar drivers. Off by default: each of them adds several seconds and they rarely matter for capture.",
+	"settings.insertDebug": "Write the insertion debug note",
+	"settings.insertDebugDesc": "Writes “Camera 360Link Insert Debug.md” into the vault root on every capture that tries to reach a note, with the chosen note, the plan and the text the note received. Off by default: turn it on only while insertion misbehaves, then turn it back off.",
 
 	"settings.processing": "Local processing server",
 	"settings.server": "Server URL",
@@ -198,6 +218,7 @@ const RU: Dict = {
 	"cmd.insert": "Вставить снимки сессии в заметку",
 	"cmd.toggleCamera": "Включить или выключить камеру",
 	"cmd.diagnostics": "Диагностика камеры (отчёт в заметку)",
+	"cmd.fillGallery": "Дозаполнить галерею по файлам папки",
 
 	"block.quickCapture": "📷 Быстрый снимок",
 	"block.cameraSetup": "🎛️ Настройка камеры",
@@ -233,6 +254,13 @@ const RU: Dict = {
 	"panel.vaultRoot": "корень волта",
 	"panel.sourceStill": "полноразмерный стилл",
 	"panel.sourceFrame": "кадр из потока",
+
+	"panel.frame": "Кадр",
+	"panel.frameTooltip": "Пресет кадрирования для следующего снимка: кадр обрезается до этого соотношения, поля не добавляются",
+	"panel.frameOriginal": "Без обрезки",
+
+	"panel.fillGallery": "Дозаполнить галерею",
+	"panel.fillGalleryTooltip": "Добавить в заметку снимки из папки, которых в ней ещё нет",
 
 	"panel.controls": "Управление камерой",
 	"panel.controlsHint": "Значения применяются к живому потоку сразу",
@@ -289,6 +317,13 @@ const RU: Dict = {
 	"notice.presetNameRequired": "Сначала введи название пресета",
 	"notice.controlsFailed": "Не удалось применить параметр камеры: {error}",
 
+	"notice.fillNoFolder": "Папка снимков для этой заметки ещё не создана: {folder}",
+	"notice.fillNoPhotos": "В папке {folder} нет снимков для «{note}»",
+	"notice.fillNothing": "В галерее уже есть все снимки из папки",
+	"notice.fillAdded": "Добавлено в «{heading}»: {count}",
+	"notice.fillFailed": "В папке найдено снимков: {count}, но заметка не изменилась",
+	"notice.frameChanged": "Кадр: {name}",
+
 	"settings.storage": "Хранение",
 	"settings.photosFolder": "Корневая папка для фото",
 	"settings.photosFolderDesc": "Создаётся автоматически. Пустое значение — корень волта.",
@@ -324,6 +359,9 @@ const RU: Dict = {
 	"settings.galleryHeading": "Заголовок галереи",
 	"settings.galleryHeadingDesc": "Раздел, куда попадают снимки. Его содержимое хранится в виде callout, поэтому фото выстраиваются сеткой по два в ряд. Пустое значение — вариант по умолчанию для текущего языка интерфейса.",
 	"settings.galleryHeadingAuto": "Автоматически (## Gallery / ## Галерея)",
+	"settings.fillGallery": "Дозаполнить галерею по папке",
+	"settings.fillGalleryDesc": "Просканировать папку снимков активной заметки и добавить в галерею все её фото, которых там ещё нет, по порядку номеров.",
+	"settings.fillGalleryButton": "Дозаполнить",
 
 	"settings.autostart": "Запуск камеры",
 	"settings.autoStartCamera": "Запускать камеру при открытии панели",
@@ -348,9 +386,9 @@ const RU: Dict = {
 	"settings.showGridOverlay": "Показывать сетку выравнивания",
 	"settings.showGridOverlayDesc": "Рисовать поверх превью сетку третей и перекрестие в центре, чтобы выравнивать предмет подвесом.",
 	"settings.preset": "Пресет кадрирования",
-	"settings.presetDesc": "Применяется к каждому снимку: одинаковый холст, поля и фон.",
+	"settings.presetDesc": "Снимок обрезается до этого соотношения, и холст получает размер области кадрирования, поэтому на сохранённом фото не бывает полей и фона. Такой же переключатель есть в панели съёмки, чтобы менять кадр на лету.",
 	"settings.presetActive": "Активный пресет: {name} | аспект {aspect} | длинная сторона {longSide} px | качество {quality}%",
-	"settings.presetOriginal": "Исходный размер, без изменения размера",
+	"settings.presetOriginal": "Исходный размер, без обрезки",
 	"settings.quickTags": "Быстрые метки",
 	"settings.quickTagsDesc": "Кнопки в панели съёмки. Выбранная метка добавляется в имя файла и показывается на превью.",
 	"settings.quickTagsAdd": "Добавить",
@@ -363,6 +401,8 @@ const RU: Dict = {
 	"settings.diagnostics": "Диагностика",
 	"settings.diagVirtual": "Опрашивать виртуальные камеры при диагностике",
 	"settings.diagVirtualDesc": "Дополнительно проверять OBS, NVIDIA Broadcast, Animaze и подобные драйверы. По умолчанию выключено: каждый добавляет несколько секунд, а для съёмки они обычно не нужны.",
+	"settings.insertDebug": "Писать отладочную заметку о вставке",
+	"settings.insertDebugDesc": "Создавать в корне волта заметку «Camera 360Link Insert Debug.md» при каждой съёмке, которая пытается записать фото в заметку: выбранная заметка, план, полученный текст. По умолчанию выключено — включай только на время разбора, потом выключай обратно.",
 
 	"settings.processing": "Локальный сервер обработки",
 	"settings.server": "Адрес сервера",
