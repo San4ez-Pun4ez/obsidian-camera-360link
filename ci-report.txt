@@ -1,6 +1,6 @@
 === collection-camera CI report ===
-commit: e003319f3271e463c29bc50ef0822f5c1fd52256
-date:   2026-12-06T15:31:11Z
+commit: 75ef624d68e5e425e41efb047eee18c36542047b
+date:   2026-12-06T15:32:16Z
 node:   v20.20.2
 npm:    10.8.2
 
@@ -9,20 +9,7 @@ npm:    10.8.2
 > obsidian-camera-360link@0.2.0 typecheck
 > tsc -noEmit -skipLibCheck
 
-src/ui/CameraView.ts(42,22): error TS2339: Property 't' does not exist on type 'CollectionCameraPlugin'.
-src/ui/CameraView.ts(50,22): error TS2339: Property 't' does not exist on type 'CollectionCameraPlugin'.
-src/ui/CameraView.ts(311,100): error TS2339: Property 'lang' does not exist on type 'CollectionCameraPlugin'.
-src/ui/SettingsTab.ts(48,42): error TS2339: Property 'groupByPlatform' does not exist on type 'CollectionCameraSettings'.
-src/ui/SettingsTab.ts(49,27): error TS2339: Property 'groupByPlatform' does not exist on type 'CollectionCameraSettings'.
-src/ui/SettingsTab.ts(58,40): error TS2339: Property 'platformField' does not exist on type 'CollectionCameraSettings'.
-src/ui/SettingsTab.ts(59,27): error TS2339: Property 'platformField' does not exist on type 'CollectionCameraSettings'.
-src/ui/SettingsTab.ts(84,39): error TS2339: Property 'photoHeading' does not exist on type 'CollectionCameraSettings'.
-src/ui/SettingsTab.ts(85,37): error TS2339: Property 'photoHeading' does not exist on type 'CollectionCameraSettings'.
-src/ui/SettingsTab.ts(87,28): error TS2339: Property 'photoHeading' does not exist on type 'CollectionCameraSettings'.
-src/ui/SettingsTab.ts(163,40): error TS2339: Property 'sides' does not exist on type 'CollectionCameraSettings'.
-src/ui/SettingsTab.ts(168,27): error TS2339: Property 'sides' does not exist on type 'CollectionCameraSettings'.
-src/ui/SettingsTab.ts(168,75): error TS2339: Property 'sides' does not exist on type 'CollectionCameraSettings'.
-TYPECHECK_EXIT=2
+TYPECHECK_EXIT=0
 
 === tests ===
 
@@ -30,79 +17,89 @@ TYPECHECK_EXIT=2
 > node -e "require('fs').mkdirSync('dist-test',{recursive:true})" && esbuild test/insert-plan.test.ts --bundle --platform=node --format=cjs --outfile=dist-test/insert-plan.test.cjs && node --test dist-test/insert-plan.test.cjs
 
 
-  dist-test/insert-plan.test.cjs  12.2kb
+  dist-test/insert-plan.test.cjs  9.8kb
 
-⚡ Done in 3ms
+⚡ Done in 2ms
 TAP version 13
 # Subtest: heading comparison ignores emoji, case and punctuation
 ok 1 - heading comparison ignores emoji, case and punctuation
   ---
-  duration_ms: 2.355205
+  duration_ms: 2.188743
   ...
-# Subtest: real note without blank lines, --- right after the photos
-ok 2 - real note without blank lines, --- right after the photos
+# Subtest: section with existing photos and a rule right after them
+ok 2 - section with existing photos and a rule right after them
   ---
-  duration_ms: 0.406101
+  duration_ms: 0.354255
   ...
-# Subtest: real note with frontmatter above the heading
-ok 3 - real note with frontmatter above the heading
+# Subtest: section without a blank line before the rule
+ok 3 - section without a blank line before the rule
   ---
-  duration_ms: 0.24579
-  ...
-# Subtest: content, blank line and * * * separator
-ok 4 - content, blank line and * * * separator
-  ---
-  duration_ms: 0.227493
-  ...
-# Subtest: no blank line before the rule
-ok 5 - no blank line before the rule
-  ---
-  duration_ms: 0.19915
+  duration_ms: 0.20579
   ...
 # Subtest: empty section
-ok 6 - empty section
+ok 4 - empty section
   ---
-  duration_ms: 0.127412
+  duration_ms: 0.097948
   ...
 # Subtest: section bounded by the next heading
-ok 7 - section bounded by the next heading
+ok 5 - section bounded by the next heading
   ---
-  duration_ms: 0.187422
+  duration_ms: 0.084698
   ...
 # Subtest: section at the end of the file
-ok 8 - section at the end of the file
+ok 6 - section at the end of the file
   ---
-  duration_ms: 0.137737
+  duration_ms: 0.071387
   ...
-# Subtest: subsection inside the photo section does not cut it short
-ok 9 - subsection inside the photo section does not cut it short
+# Subtest: subsection inside the section does not cut it short
+ok 7 - subsection inside the section does not cut it short
   ---
-  duration_ms: 0.870099
+  duration_ms: 0.095434
   ...
-# Subtest: frontmatter --- does not end a section that starts after it
-ok 10 - frontmatter --- does not end a section that starts after it
+# Subtest: frontmatter does not end a section that starts after it
+ok 8 - frontmatter does not end a section that starts after it
   ---
-  duration_ms: 0.235004
+  duration_ms: 0.075665
+  ...
+# Subtest: anchor tag is found by substring
+ok 9 - anchor tag is found by substring
+  ---
+  duration_ms: 0.691243
+  ...
+# Subtest: anchor with a blank line after it
+ok 10 - anchor with a blank line after it
+  ---
+  duration_ms: 0.214464
+  ...
+# Subtest: anchor followed immediately by text
+ok 11 - anchor followed immediately by text
+  ---
+  duration_ms: 0.142746
+  ...
+# Subtest: anchor at the end of the file
+ok 12 - anchor at the end of the file
+  ---
+  duration_ms: 0.089295
   ...
 # Subtest: paths already in the note are filtered out
-ok 11 - paths already in the note are filtered out
+ok 13 - paths already in the note are filtered out
   ---
-  duration_ms: 0.147281
+  duration_ms: 0.071758
   ...
 # Subtest: embed styles
-ok 12 - embed styles
+ok 14 - embed styles
   ---
-  duration_ms: 0.150386
+  duration_ms: 0.125429
   ...
-1..12
-# tests 12
+1..14
+# tests 14
 # suites 0
-# pass 12
+# pass 14
 # fail 0
 # cancelled 0
 # skipped 0
 # todo 0
-# duration_ms 58.137811
+# duration_ms 44.872277
 TEST_EXIT=0
 
 === build ===
@@ -110,22 +107,9 @@ TEST_EXIT=0
 > obsidian-camera-360link@0.2.0 build
 > tsc -noEmit -skipLibCheck && node esbuild.config.mjs production
 
-src/ui/CameraView.ts(42,22): error TS2339: Property 't' does not exist on type 'CollectionCameraPlugin'.
-src/ui/CameraView.ts(50,22): error TS2339: Property 't' does not exist on type 'CollectionCameraPlugin'.
-src/ui/CameraView.ts(311,100): error TS2339: Property 'lang' does not exist on type 'CollectionCameraPlugin'.
-src/ui/SettingsTab.ts(48,42): error TS2339: Property 'groupByPlatform' does not exist on type 'CollectionCameraSettings'.
-src/ui/SettingsTab.ts(49,27): error TS2339: Property 'groupByPlatform' does not exist on type 'CollectionCameraSettings'.
-src/ui/SettingsTab.ts(58,40): error TS2339: Property 'platformField' does not exist on type 'CollectionCameraSettings'.
-src/ui/SettingsTab.ts(59,27): error TS2339: Property 'platformField' does not exist on type 'CollectionCameraSettings'.
-src/ui/SettingsTab.ts(84,39): error TS2339: Property 'photoHeading' does not exist on type 'CollectionCameraSettings'.
-src/ui/SettingsTab.ts(85,37): error TS2339: Property 'photoHeading' does not exist on type 'CollectionCameraSettings'.
-src/ui/SettingsTab.ts(87,28): error TS2339: Property 'photoHeading' does not exist on type 'CollectionCameraSettings'.
-src/ui/SettingsTab.ts(163,40): error TS2339: Property 'sides' does not exist on type 'CollectionCameraSettings'.
-src/ui/SettingsTab.ts(168,27): error TS2339: Property 'sides' does not exist on type 'CollectionCameraSettings'.
-src/ui/SettingsTab.ts(168,75): error TS2339: Property 'sides' does not exist on type 'CollectionCameraSettings'.
-BUILD_EXIT=2
+BUILD_EXIT=0
 
 === artifacts ===
-ls: cannot access 'main.js': No such file or directory
--rw-r--r-- 1 runner runner  370 Dec  6 15:31 manifest.json
--rw-r--r-- 1 runner runner 1964 Dec  6 15:31 styles.css
+-rw-r--r-- 1 runner runner 50221 Dec  6 15:32 main.js
+-rw-r--r-- 1 runner runner   370 Dec  6 15:32 manifest.json
+-rw-r--r-- 1 runner runner  2391 Dec  6 15:32 styles.css
