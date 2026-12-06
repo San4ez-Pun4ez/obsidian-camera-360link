@@ -10,7 +10,7 @@ import {
 	streamInfo,
 } from "../capture/stream";
 import { captureStill } from "../capture/photo";
-import { applyCameraPreset, applyControls, buildPresetFromState } from "../capture/controls";
+import { applyCameraPreset, applyControls, buildPresetFromState, readControls, readState } from "../capture/controls";
 import { getPreset } from "../pipeline/preset";
 import { extForFormat, extForMime, renderToPreset, sharpnessScore } from "../pipeline/frame";
 import { CaptureSession } from "../session";
@@ -20,7 +20,7 @@ import { getStorageProvider } from "../storage-provider";
 import { insertShots } from "../insert";
 import { insertIntoGallery } from "../gallery-insert";
 import { resolveGalleryHeading } from "../settings";
-import { renderControlsPanel } from "./controls-panel";
+import { ControlsHandle, renderControlsPanel } from "./controls-panel";
 
 export const VIEW_TYPE_CAMERA = "camera-360link-view";
 
@@ -38,6 +38,8 @@ export class CameraView extends ItemView {
 	activeTag = "";
 	busy = false;
 	currentLabel = "";
+	/** true while the video track is open */
+	running = false;
 
 	private videoEl: HTMLVideoElement | null = null;
 	private statusEl: HTMLElement | null = null;
@@ -48,7 +50,11 @@ export class CameraView extends ItemView {
 	private tagRow: HTMLElement | null = null;
 	private shootBtn: HTMLButtonElement | null = null;
 	private gridBtn: HTMLButtonElement | null = null;
+	private powerBtn: HTMLButtonElement | null = null;
 	private stageEl: HTMLElement | null = null;
+	private zoomBar: HTMLElement | null = null;
+	private zoomValueEl: HTMLElement | null = null;
+	private controlsHandle: ControlsHandle | null = null;
 	private applyTimer: number | null = null;
 
 	/** resolved once the first connection attempt has finished, success or not */
@@ -76,11 +82,6 @@ export class CameraView extends ItemView {
 		return this.plugin.t(key, vars);
 	}
 
-	/**
-	 * Resolves when the panel has finished its first connection attempt.
-	 * Callers that need a ready camera (the shoot command) await this instead of
-	 * guessing how long initialisation takes.
-	 */
 	async waitForReady(timeoutMs = OPEN_TIMEOUT_MS + 10000): Promise<boolean> {
 		if (!this.readyPromise) return true;
 		const ready = this.readyPromise.then(() => true);
@@ -118,8 +119,11 @@ export class CameraView extends ItemView {
 		this.deviceSelect = header.createEl("select", { cls: "dropdown cc-device" });
 		this.deviceSelect.addEventListener("change", () => void this.connect());
 
+		this.powerBtn = header.createEl("button", { cls: "cc-power-toggle" });
+		this.powerBtn.addEventListener("click", () => void this.toggleCamera());
+
 		const refreshBtn = header.createEl("button", { text: this.t("panel.refresh") });
-		refreshBtn.addEventListener("click", () => void this.refreshDevices(true));
+		refreshBtn.addEventListener("click", () => void this.refreshDevices(true, this.running));
 
 		this.gridBtn = header.createEl("button", {
 			text: this.t("panel.grid"),
@@ -140,6 +144,7 @@ export class CameraView extends ItemView {
 		// rule of thirds plus a centre cross, hidden by the class on the stage
 		this.stageEl.createDiv({ cls: "cc-thirds" });
 		this.stageEl.createDiv({ cls: "cc-crosshair" });
+		this.zoomBar = this.stageEl.createDiv({ cls: "cc-zoom-bar" });
 
 		this.targetEl = scroll.createDiv({ cls: "cc-target" });
 
@@ -164,8 +169,12 @@ export class CameraView extends ItemView {
 		this.stripEl = scroll.createDiv({ cls: "cc-strip" });
 		this.renderStrip();
 		this.applyGridState();
+		this.updatePowerButton();
 
 		this.registerDomEvent(root, "keydown", (evt: KeyboardEvent) => {
+			// typing in a field or pressing space on a button must not take a photo
+			const target = evt.target as HTMLElement | null;
+			if (target && /^(INPUT|SELECT|TEXTAREA|BUTTON)$/.test(target.tagName)) return;
 			if (evt.key === " " && !this.busy) {
 				evt.preventDefault();
 				void this.takeShot();
@@ -181,15 +190,64 @@ export class CameraView extends ItemView {
 		// deliberately not awaited: the panel must appear immediately, the camera
 		// connects in the background. Awaiting here would block the workspace while
 		// getUserMedia is pending, which is exactly how the app used to freeze.
-		void this.refreshDevices(false);
+		const autostart = this.plugin.settings.autoStartCamera;
+		void this.refreshDevices(false, autostart);
 	}
 
 	async onClose(): Promise<void> {
 		stopStream(this.stream);
 		this.stream = null;
+		this.running = false;
 		this.session.clear();
 		this.markReady();
 	}
+
+	// ---------------------------------------------------------------- camera power
+
+	private updatePowerButton(): void {
+		if (!this.powerBtn) return;
+		this.powerBtn.setText(this.running ? this.t("panel.cameraOff") : this.t("panel.cameraOn"));
+		this.powerBtn.setAttr("aria-label", this.running ? this.t("panel.cameraOffTooltip") : this.t("panel.cameraOnTooltip"));
+		this.powerBtn.setAttr("title", this.running ? this.t("panel.cameraOffTooltip") : this.t("panel.cameraOnTooltip"));
+		if (this.running) this.powerBtn.addClass("is-active");
+		else this.powerBtn.removeClass("is-active");
+	}
+
+	private async toggleCamera(): Promise<void> {
+		if (this.running) this.stopCamera();
+		else await this.startCamera();
+	}
+
+	/** opens the stream for the selected device */
+	async startCamera(): Promise<void> {
+		if (this.running) return;
+		await this.refreshDevices(false, true);
+	}
+
+	/**
+	 * Releases the device completely so it does not heat up while idle. The panel
+	 * itself stays open and usable: the device list and the target preview remain.
+	 */
+	stopCamera(): void {
+		stopStream(this.stream);
+		this.stream = null;
+		this.running = false;
+		if (this.videoEl) this.videoEl.srcObject = null;
+		this.controlsHandle = null;
+		if (this.controlsHost) this.controlsHost.empty();
+		if (this.zoomBar) this.zoomBar.empty();
+		this.zoomValueEl = null;
+		this.setStatus(this.t("panel.cameraStopped"));
+		this.updatePowerButton();
+	}
+
+	/** makes sure the stream is open before a capture, used by the commands */
+	async ensureRunning(): Promise<void> {
+		if (this.running) return;
+		await this.startCamera();
+	}
+
+	// ---------------------------------------------------------------- grid
 
 	private applyGridState(): void {
 		if (!this.stageEl) return;
@@ -208,10 +266,64 @@ export class CameraView extends ItemView {
 		this.applyGridState();
 	}
 
-	/** shows where the next file will land, before a single photo is taken */
+	// ---------------------------------------------------------------- quick zoom
+
+	/**
+	 * Compact zoom control under the preview, so the framing can be nudged without
+	 * expanding the full camera controls block. Only rendered when the device
+	 * actually reports a zoom range.
+	 */
+	private renderZoomBar(): void {
+		if (!this.zoomBar) return;
+		this.zoomBar.empty();
+		this.zoomValueEl = null;
+
+		const cap = readControls(this.stream).zoom;
+		if (!cap) {
+			this.zoomBar.style.display = "none";
+			return;
+		}
+		this.zoomBar.style.display = "flex";
+
+		// one click should be visible on screen: the raw step is often 1 out of 300
+		const step = Math.max(cap.step && cap.step > 0 ? cap.step : 1, Math.round((cap.max - cap.min) / 20));
+
+		const current = (readState(this.stream) as any).zoom;
+		const start = typeof current === "number" && Number.isFinite(current) ? current : Math.round((cap.min + cap.max) / 2);
+
+		const minus = this.zoomBar.createEl("button", {
+			text: "−",
+			cls: "cc-zoom-btn",
+			attr: { "aria-label": this.t("panel.zoomOut"), title: this.t("panel.zoomOut") },
+		});
+		const value = this.zoomBar.createEl("span", { cls: "cc-zoom-value", text: String(start) });
+		const plus = this.zoomBar.createEl("button", {
+			text: "+",
+			cls: "cc-zoom-btn",
+			attr: { "aria-label": this.t("panel.zoomIn"), title: this.t("panel.zoomIn") },
+		});
+
+		this.zoomValueEl = value;
+
+		const apply = (delta: number): void => {
+			const now = Number(value.textContent ?? start);
+			const next = Math.min(cap.max, Math.max(cap.min, Math.round(now + delta)));
+			if (next === now) return;
+			value.setText(String(next));
+			// keep the big control block in sync without re-rendering it
+			this.controlsHandle?.setValue("zoom", next);
+			this.queueApply({ zoom: next });
+		};
+
+		minus.addEventListener("click", () => apply(-step));
+		plus.addEventListener("click", () => apply(step));
+	}
+
+	// ---------------------------------------------------------------- target preview
+
 	private renderTarget(): void {
 		if (!this.targetEl) return;
-		const file = this.app.workspace.getActiveFile();
+		const file = this.app.workspace.getActiveFile() ?? this.plugin.lastMarkdownFile;
 		this.targetEl.empty();
 		if (!file) {
 			this.targetEl.setText(this.t("panel.noActiveNote"));
@@ -248,7 +360,7 @@ export class CameraView extends ItemView {
 		}
 	}
 
-	async refreshDevices(retry: boolean): Promise<void> {
+	async refreshDevices(retry: boolean, autoConnect = true): Promise<void> {
 		if (retry) await warmUpPermissions();
 		try {
 			this.devices = await listCameras(this.plugin.settings.showVirtualCameras);
@@ -280,10 +392,14 @@ export class CameraView extends ItemView {
 		const target = remembered ?? this.devices[0] ?? null;
 		if (target && this.deviceSelect) this.deviceSelect.value = target.deviceId;
 
-		await this.connect();
+		if (autoConnect) {
+			await this.connect();
+		} else {
+			this.setStatus(this.t("panel.cameraStopped"));
+			this.markReady();
+		}
 	}
 
-	/** always resolves the readiness promise, whatever path connect takes */
 	async connect(): Promise<void> {
 		try {
 			await this.connectInternal();
@@ -299,10 +415,9 @@ export class CameraView extends ItemView {
 
 		stopStream(this.stream);
 		this.stream = null;
+		this.running = false;
 		this.setStatus(this.t("panel.connecting"));
 
-		// a deadline here, not a bare getUserMedia: when another application holds
-		// the camera, the request may never settle and the whole app stops responding
 		const opened = await openStreamWithTimeout(
 			{
 				deviceId,
@@ -316,15 +431,18 @@ export class CameraView extends ItemView {
 			this.setStatus(this.t("notice.cameraBusy"));
 			new Notice(this.t("notice.cameraBusy"));
 			this.renderControls();
+			this.updatePowerButton();
 			return;
 		}
 		if (opened.status === "error") {
 			this.setStatus(this.t("panel.cameraError", { error: opened.error }));
 			this.renderControls();
+			this.updatePowerButton();
 			return;
 		}
 
 		this.stream = opened.stream;
+		this.running = true;
 
 		if (this.videoEl) {
 			this.videoEl.srcObject = this.stream;
@@ -345,11 +463,12 @@ export class CameraView extends ItemView {
 		const caps = describeCapabilities(this.stream);
 		const capText = caps.length ? " | UVC: " + caps.join(", ") : "";
 		this.setStatus(info.width + "×" + info.height + capText + " | " + label);
+		this.updatePowerButton();
 		this.renderTarget();
 		this.renderControls();
+		this.renderZoomBar();
 	}
 
-	/** debounced so dragging a slider does not flood applyConstraints */
 	private queueApply(patch: Record<string, unknown>): void {
 		if (this.applyTimer !== null) window.clearTimeout(this.applyTimer);
 		this.applyTimer = window.setTimeout(() => {
@@ -362,7 +481,7 @@ export class CameraView extends ItemView {
 
 	private renderControls(): void {
 		if (!this.controlsHost) return;
-		renderControlsPanel({
+		this.controlsHandle = renderControlsPanel({
 			host: this.controlsHost,
 			stream: this.stream,
 			t: (key, vars) => this.t(key, vars),
@@ -385,6 +504,7 @@ export class CameraView extends ItemView {
 			await applyCameraPreset(this.stream, preset);
 			new Notice(this.t("notice.presetApplied", { name: preset.name }));
 			this.renderControls();
+			this.renderZoomBar();
 		} catch (error) {
 			new Notice(this.t("notice.controlsFailed", { error: String(error) }));
 		}
@@ -429,14 +549,13 @@ export class CameraView extends ItemView {
 		if (this.shootBtn) this.shootBtn.disabled = true;
 
 		try {
-			const activeFile = this.app.workspace.getActiveFile();
+			const activeFile = this.app.workspace.getActiveFile() ?? this.plugin.lastMarkdownFile;
 			const noteTitle = activeFile ? activeFile.basename : "Untitled";
 			const noteBase = sanitizeName(noteTitle);
 			const provider = getStorageProvider(this.app);
 
 			const captured = await captureStill(this.stream, this.videoEl);
 			const raw = captured.blob;
-			// the raw file keeps its own real format, whatever the still came back as
 			let rawExt = extForMime(raw.type);
 			if (rawExt === "bin") rawExt = "png";
 
@@ -493,12 +612,16 @@ export class CameraView extends ItemView {
 				height,
 			};
 
-			// the inline button and the auto-insert setting both write straight into
-			// the note; only the manual flow keeps photos in the strip
 			const shouldInsert = options.insertImmediately ?? this.plugin.settings.autoInsert;
 			let inserted = false;
 			if (shouldInsert) {
-				inserted = await insertIntoGallery(this.app, shot, this.plugin.settings, this.plugin.lang);
+				inserted = await insertIntoGallery(
+					this.app,
+					shot,
+					this.plugin.settings,
+					this.plugin.lang,
+					activeFile,
+				);
 				URL.revokeObjectURL(shot.url);
 			} else {
 				this.session.add(shot);
@@ -543,7 +666,13 @@ export class CameraView extends ItemView {
 	}
 
 	async insertAll(): Promise<void> {
-		const result = await insertShots(this.app, this.session.shots, this.plugin.settings, this.plugin.lang);
+		const result = await insertShots(
+			this.app,
+			this.session.shots,
+			this.plugin.settings,
+			this.plugin.lang,
+			this.plugin.lastMarkdownFile,
+		);
 		if (result.ok) {
 			this.session.clear();
 			this.renderStrip();
