@@ -32,6 +32,8 @@ export interface CollectionCameraSettings {
 	requestHeight: number;
 	/** show virtual devices such as OBS or NVIDIA Broadcast in the device list */
 	showVirtualCameras: boolean;
+	/** also probe virtual devices during diagnostics; off to keep the run short */
+	diagnosticsIncludeVirtual: boolean;
 	/** remembered camera, matched by label: deviceId is not stable between sessions */
 	preferredDeviceLabel: string;
 	/** active framing preset id */
@@ -64,6 +66,8 @@ export const DEFAULT_SETTINGS: CollectionCameraSettings = {
 	requestWidth: 3840,
 	requestHeight: 2160,
 	showVirtualCameras: false,
+	// virtual drivers add several seconds each and rarely matter for capture
+	diagnosticsIncludeVirtual: false,
 	preferredDeviceLabel: "",
 	presetId: "original",
 	presets: DEFAULT_PRESETS,
@@ -115,6 +119,14 @@ export function migrateSettings(stored: unknown): CollectionCameraSettings {
 	if (!Array.isArray(merged.quickTags)) merged.quickTags = [];
 	if (!Array.isArray(merged.cameraPresets)) merged.cameraPresets = [];
 	if (!Array.isArray(merged.presets) || !merged.presets.length) merged.presets = DEFAULT_PRESETS;
+
+	// booleans added in later versions must be real booleans, not undefined or strings
+	if (typeof merged.diagnosticsIncludeVirtual !== "boolean") {
+		merged.diagnosticsIncludeVirtual = DEFAULT_SETTINGS.diagnosticsIncludeVirtual;
+	}
+	if (typeof merged.showVirtualCameras !== "boolean") {
+		merged.showVirtualCameras = DEFAULT_SETTINGS.showVirtualCameras;
+	}
 
 	return merged;
 }
