@@ -84,14 +84,21 @@ export function calloutLines(embeds: string[]): string[] {
 }
 
 /**
- * True when the callout already ends with an embed, meaning a separator is needed
- * before another one. A callout with only the header must not start with a gap.
+ * Whether a separator is needed before appending to an existing callout.
+ *
+ * Walking backwards from the end of the block:
+ *  - a bare `>` means the separator is already there, so none is added. This is
+ *    the case that used to double up: the old version skipped the gap line and
+ *    then found the embed above it, concluding a gap was needed again
+ *  - a photo means a separator is required
+ *  - the header (or nothing) means the new photo goes straight underneath it
  */
 function needsGapBeforeAppend(lines: string[], callout: CalloutBlock): boolean {
 	for (let i = callout.end; i > callout.start; i--) {
-		const line = lines[i] ?? "";
-		if (line.trim() === ">" || line.trim() === "") continue;
-		return QUOTE_EMBED.test(line);
+		const trimmed = (lines[i] ?? "").trim();
+		if (trimmed === QUOTE_GAP) return false;
+		if (trimmed === "") continue;
+		return QUOTE_EMBED.test(lines[i] ?? "");
 	}
 	return false;
 }
