@@ -78,6 +78,67 @@ export function readState(stream: MediaStream | null): MediaTrackSettings {
 	}
 }
 
+/** the neutral value inside a range: 0 when it exists, otherwise the low end */
+function neutralIn(cap: RangeCap): number {
+	if (cap.min <= 0 && cap.max >= 0) return 0;
+	return cap.min;
+}
+
+/**
+ * The zoom value that means "no digital crop".
+ *
+ * UVC cameras report the zoom range in one of two conventions: `1..4` (a
+ * multiplier) or `100..400` (a percentage). Sending `100` to the first kind asks
+ * for a hundredfold magnification and the camera refuses the constraint, so the
+ * value is taken from the range itself instead of being hardcoded.
+ */
+function neutralZoom(cap: RangeCap): number {
+	if (cap.min <= 1 && cap.max >= 1) return 1;
+	if (cap.min <= 100 && cap.max >= 100) return 100;
+	return cap.min;
+}
+
+/**
+ * The automatic mode of an enumeration. `continuous` is what Chromium reports for
+ * auto focus and auto white balance; `auto` is accepted by some drivers and by
+ * nothing else in the list, so it is only used as a fallback.
+ */
+function autoMode(modes: string[] | undefined): string | undefined {
+	if (!modes || !modes.length) return undefined;
+	if (modes.includes("continuous")) return "continuous";
+	if (modes.includes("auto")) return "auto";
+	return undefined;
+}
+
+/**
+ * A patch that returns the camera to a neutral state: no digital crop, gimbal
+ * centred, focus and white balance automatic.
+ *
+ * Only controls the device actually reports are included, so the reset never
+ * sends a constraint the camera cannot honour. The sentinel `-1` marker means the
+ * caller should leave that control alone.
+ */
+export function resetCameraPatch(controls: CameraControls): Record<string, unknown> {
+	const patch: Record<string, unknown> = {};
+
+	if (controls.pan) patch.pan = neutralIn(controls.pan);
+	if (controls.tilt) patch.tilt = neutralIn(controls.tilt);
+	if (controls.zoom) patch.zoom = neutralZoom(controls.zoom);
+
+	const focus = autoMode(controls.focusMode);
+	if (focus) patch.focusMode = focus;
+
+	const whiteBalance = autoMode(controls.whiteBalanceMode);
+	if (whiteBalance) patch.whiteBalanceMode = whiteBalance;
+
+	return patch;
+}
+
+/** true when the reset would change anything on this device */
+export function hasResetTarget(controls: CameraControls): boolean {
+	return Object.keys(resetCameraPatch(controls)).length > 0;
+}
+
 /**
  * Applies a partial set of controls. Chromium requires these to be passed in the
  * `advanced` constraint set, not as plain top-level members.
