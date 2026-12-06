@@ -1,13 +1,13 @@
 {
 	"name": "obsidian-camera-360link",
-	"version": "0.4.0",
+	"version": "0.5.0",
 	"description": "Capture photos from a webcam and insert them into your Obsidian notes",
 	"main": "main.js",
 	"scripts": {
 		"dev": "node esbuild.config.mjs",
 		"build": "tsc -noEmit -skipLibCheck && node esbuild.config.mjs production",
 		"typecheck": "tsc -noEmit -skipLibCheck",
-		"test": "node -e \"require('fs').mkdirSync('dist-test',{recursive:true})\" && esbuild test/insert-plan.test.ts --bundle --platform=node --format=cjs --outfile=dist-test/insert-plan.test.cjs && esbuild test/settings-migration.test.ts --bundle --platform=node --format=cjs --outfile=dist-test/settings-migration.test.cjs && esbuild test/diagnostics-body.test.ts --bundle --platform=node --format=cjs --outfile=dist-test/diagnostics-body.test.cjs && node --test dist-test/insert-plan.test.cjs dist-test/settings-migration.test.cjs dist-test/diagnostics-body.test.cjs"
+		"test": "node -e \"require('fs').mkdirSync('dist-test',{recursive:true})\" && esbuild test/insert-plan.test.ts --bundle --platform=node --format=cjs --outfile=dist-test/insert-plan.test.cjs && esbuild test/settings-migration.test.ts --bundle --platform=node --format=cjs --outfile=dist-test/settings-migration.test.cjs && esbuild test/diagnostics-body.test.ts --bundle --platform=node --format=cjs --outfile=dist-test/diagnostics-body.test.cjs && esbuild test/gallery-plan.test.ts --bundle --platform=node --format=cjs --outfile=dist-test/gallery-plan.test.cjs && node --test dist-test/insert-plan.test.cjs dist-test/settings-migration.test.cjs dist-test/diagnostics-body.test.cjs dist-test/gallery-plan.test.cjs"
 	},
 	"keywords": [
 		"obsidian",
