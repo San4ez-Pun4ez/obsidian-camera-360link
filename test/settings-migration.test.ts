@@ -42,6 +42,7 @@ test("migrateSettings supplies defaults for missing fields", () => {
 	const migrated = migrateSettings({});
 	assert.equal(migrated.photosFolder, DEFAULT_SETTINGS.photosFolder);
 	assert.equal(migrated.imageFormat, DEFAULT_SETTINGS.imageFormat);
+	assert.equal(migrated.diagnosticsIncludeVirtual, false);
 	assert.deepEqual(migrated.quickTags, []);
 	assert.deepEqual(migrated.cameraPresets, []);
 	assert.ok(migrated.presets.length > 0);
@@ -63,4 +64,25 @@ test("migrateSettings tolerates junk input", () => {
 	assert.equal(migrated.filenameTemplate, DEFAULT_SETTINGS.filenameTemplate);
 	const migrated2 = migrateSettings("garbage");
 	assert.equal(migrated2.filenameTemplate, DEFAULT_SETTINGS.filenameTemplate);
+});
+
+test("a missing diagnostics toggle becomes false, not undefined", () => {
+	const migrated = migrateSettings({ photosFolder: "Shots" });
+	assert.equal(migrated.diagnosticsIncludeVirtual, false);
+	assert.equal(typeof migrated.diagnosticsIncludeVirtual, "boolean");
+});
+
+test("a stored diagnostics toggle survives the migration", () => {
+	const migrated = migrateSettings({ diagnosticsIncludeVirtual: true });
+	assert.equal(migrated.diagnosticsIncludeVirtual, true);
+});
+
+test("a non-boolean diagnostics toggle is replaced by the default", () => {
+	const migrated = migrateSettings({ diagnosticsIncludeVirtual: "yes" });
+	assert.equal(migrated.diagnosticsIncludeVirtual, false);
+});
+
+test("a non-boolean virtual camera toggle is replaced by the default", () => {
+	const migrated = migrateSettings({ showVirtualCameras: 1 });
+	assert.equal(migrated.showVirtualCameras, false);
 });
