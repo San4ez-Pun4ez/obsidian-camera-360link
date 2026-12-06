@@ -1,127 +1,118 @@
 # Design notes
 
+## Insertion target resolution
+
+Clicking a button in the side panel moves focus out of the editor, so
+`getActiveViewOfType(MarkdownView)` returns `null`. That produced the "open a note first"
+error while the note was visibly open next door.
+
+`src/target.ts` resolves the target through four fallbacks:
+
+1. the genuinely active markdown view
+2. `workspace.activeEditor`, which Obsidian keeps pointing at the last editor even while
+   focus sits in a panel
+3. the open leaf of the note remembered as last active (`file-open` tracking in `main.ts`)
+4. a direct write through `vault.process()`, which needs no view at all
+
+The first three go through `editor.replaceRange`, preserving the cursor and the undo
+history. Only the fourth rewrites the file, and it is the reason insertion cannot fail
+just because the focus moved.
+
+## Camera power
+
+`stopCamera()` calls `track.stop()` on every track, clears `video.srcObject`, empties the
+controls and zoom bar, and updates the button. `running` is the single source of truth:
+
+- `connect()` sets it after a successful open
+- `stopCamera()` clears it
+- `ensureRunning()` is what the commands call before capturing, so a stopped camera does
+  not silently swallow a capture
+
+Releasing the track matters on hardware that keeps the sensor powered while a stream is
+open: a fixed overhead camera left streaming for hours gets warm for no benefit.
+
+## Folder autostart rules
+
+`src/folder-match.ts` is pure and covered by tests. The list is normalized: trimmed,
+`\r\n` and `\n` both accepted, backslashes converted, leading and trailing slashes
+removed. A note matches a folder when the path equals it or starts with `folder + "/"`,
+so subfolders are included but a sibling with a shared prefix is not: `ProjectsOld` does
+not match `Projects`.
+
+Two rules consume it, both in `main.ts` on `file-open` and `active-leaf-change`:
+
+- `autoStartOnFolder`: a note inside the list opens the panel and starts the stream
+- `autoStopOnLeave`: a note outside the list stops the stream
+
+If the folder list is empty, both rules are skipped entirely. Without that guard an empty
+list would mean "nothing matches", and `autoStopOnLeave` would release the camera on every
+navigation.
+
+## Quick zoom
+
+Rendered only when `getCapabilities()` reports a `zoom` range. The click step is
+`max(cap.step, (max - min) / 20)`: the raw step is often 1 out of 300, which is invisible
+on screen, while a twentieth of the range is a noticeable nudge.
+
+The quick bar and the slider in the full controls block must not disagree, so
+`renderControlsPanel()` returns a `ControlsHandle` with `setValue(key, value)`.
+Re-rendering the whole block instead would collapse the `<details>` element and lose the
+user's expanded state.
+
 ## Alignment overlay
 
-The overlay is pure CSS, two absolutely positioned children of `.cc-stage`:
+Two absolutely positioned children of `.cc-stage`. The grid uses two `linear-gradient`
+backgrounds with `calc(33.333% ± 0.5px)`, so each line is one pixel wide at any panel
+width without extra DOM nodes. The cross uses two pseudo-elements with short strokes
+rather than full-width lines, because full lines would cover the exact centre that the
+user is trying to align to. Both are switched by one class on the stage.
 
-- `.cc-thirds` draws the 3x3 grid with two `linear-gradient` backgrounds, using
-  `calc(33.333% ± 0.5px)` so each line is one pixel wide regardless of panel width.
-  Drawing it with gradients avoids four extra DOM nodes that would need to stay in sync
-  with the container size
-- `.cc-crosshair` draws a short centre cross with two pseudo-elements. Full-width lines
-  would cover the exact centre of the frame, which is the one spot the user needs to see
-  while aligning a subject
+## Panel layout
 
-Visibility is driven by a single class on the stage, `.cc-grid-on`, so the toggle touches
-one element and both layers follow.
+```
+.cc-root    display:flex; flex-direction:column; height:100%; overflow:hidden
+  .cc-top     flex: 0 0 auto        header, status, live preview, zoom bar
+  .cc-scroll  flex: 1 1 auto; min-height: 0; overflow-y: auto
+```
+
+`min-height: 0` on the scrolling child is what makes this work: a flex item defaults to
+`min-height: auto` and refuses to shrink below its content, so `overflow-y` would never
+engage and the whole panel would scroll instead.
+
+## Ribbon registration
+
+`addRibbonIcon` is now the **first** statement in `onload`, before settings are read at
+all. A failing `loadData` used to abort the rest of `onload`, leaving no icon and no
+commands until something re-ran the plugin. Nothing in the ribbon callback needs settings,
+so it is safe to register that early.
 
 ## Inline `camera-actions` block
 
-Registered through `registerMarkdownCodeBlockProcessor`. The block renders two native
-buttons and takes no parameters, which keeps it safe to place in templates.
-
-- **Quick Capture** calls `quickCapture()`, which ensures the panel exists, awaits
-  `waitForReady()`, then takes a shot with `insertImmediately: true`. That flag overrides
-  the `autoInsert` setting on purpose: the button's whole point is that the photo lands
-  in the note
-- **Camera Setup** just reveals the panel, since manual adjustment needs the live preview
-
-Because the panel is opened in the background, the button works from a note without
-stealing focus. If the camera is busy, the existing `busy` path reports it.
+Registered through `registerMarkdownCodeBlockProcessor`, two native buttons, no
+parameters. **Quick Capture** ensures the panel exists, calls `ensureRunning()`, then
+takes a shot with `insertImmediately: true`, which overrides the `autoInsert` setting on
+purpose: the button exists to put the photo into the note.
 
 ## Gallery as a callout
 
 Plain embeds in a section cannot be turned into a grid reliably: Obsidian renders each
-`![[...]]` as its own paragraph with no shared container, and an HTML wrapper would stop
-the embeds from being processed at all.
-
-A callout solves both problems:
-
-```markdown
-## Gallery
-
-> [!cc-gallery]
-> ![[Camera Captures/Note №1.jpg|400]]
-> ![[Camera Captures/Note №2.jpg|400]]
-```
-
-The body of a callout is still parsed as markdown, so embeds render normally, and the
-callout itself is one stable element:
-
-```css
-.callout[data-callout="cc-gallery"] .callout-content {
-	display: grid;
-	grid-template-columns: repeat(2, minmax(0, 1fr));
-	gap: 8px;
-	align-items: start;
-}
-```
+`![[...]]` as its own paragraph with no shared container. A callout keeps the body parsed
+as markdown, so embeds still render, and gives one stable element for the grid.
 
 `minmax(0, 1fr)` rather than `1fr` is deliberate: grid items default to `min-width: auto`,
-which lets a wide image push a column past its share and break the two-column layout.
-`align-items: start` keeps an odd last photo in its own cell instead of stretching it
-across the row.
+which lets a wide image push a column past its share. `align-items: start` keeps an odd
+last photo in its own cell.
 
-Planning lives in `src/gallery-plan.ts`, free of Obsidian imports, covered by
-`test/gallery-plan.test.ts`. It handles three cases and reports which one was used:
-
-| Mode | When | Result |
-|---|---|---|
-| `callout` | gallery callout already exists in the section | embeds appended inside it |
-| `section` | heading exists, callout does not | callout created at the end of the section |
-| `created` | no heading | whole section created at the end of the note |
-
-A foreign callout (for example `> [!note]`) inside the gallery section is not mistaken for
-the gallery; the tests cover that case.
-
-## Gallery heading resolution
-
-The stored value may be the `auto` sentinel, in which case the heading follows the
-interface language: `## Gallery` in English, `## Галерея` in Russian. A settings default
-cannot be localized statically, so the sentinel is resolved at use time by
-`resolveGalleryHeading()`. An empty string is treated the same as `auto`, which means
-clearing the field restores the default instead of producing a heading-less note.
-
-## Panel layout: why two regions
-
-```
-.cc-root    display:flex; flex-direction:column; height:100%; overflow:hidden
-  .cc-top     flex: 0 0 auto        header, status, live preview
-  .cc-scroll  flex: 1 1 auto; min-height: 0; overflow-y: auto
-```
-
-`min-height: 0` on the scrolling child is the part that actually makes this work: a flex
-item defaults to `min-height: auto`, which refuses to shrink below its content, so
-`overflow-y` would never engage and the whole panel would scroll instead. The preview is
-additionally capped at `34vh`, otherwise a tall 4K frame pushes the controls off a short
-window.
-
-## Ribbon registration order
-
-`addRibbonIcon` used to be called after `await this.loadSettings()`. If settings loading
-threw, the rest of `onload` never ran, so neither the ribbon icon nor the commands were
-registered, and the plugin looked installed but dead.
-
-The settings load is now wrapped in `try/catch` with a defaults fallback, and the view and
-ribbon icon are registered immediately afterwards, before any command.
-
-## UI module split
-
-- `ui/controls-panel.ts` — the collapsible block, built from `getCapabilities()`
-- `ui/presets-panel.ts` — saved camera states for the current device
-
-The view keeps the stream, the debounce before `applyConstraints`, the readiness promise
-and the capture flow. The panels receive a `t()` function and callbacks, so they stay free
-of the plugin instance. This split was also defect prevention: a full rewrite of
-`CameraView` once silently dropped `deletePreset`, leaving a dead button.
+Planning lives in `src/gallery-plan.ts` with three modes (`callout`, `section`, `created`),
+covered by tests. Spacing is uniform: one blank line between heading, callout and whatever
+follows, so repeated insertions do not accumulate whitespace. `trailingFor()` reuses an
+existing blank line instead of adding a second one.
 
 ## Capture pipeline
 
 ```
 getUserMedia, raced against a 5 s deadline
    -> captureStill()                      { blob, source: "still" | "frame" }
-      still:  ImageCapture.takePhoto()    full-resolution image
-      frame:  drawImage(video) -> JPEG    fallback when takePhoto refuses
    -> renderToPreset(blob, preset, fmt)   resize/margins + encode to the chosen format
    -> storageProvider.write(raw)          untouched capture under _raw/
    -> storageProvider.write(final)        what the note references
@@ -129,68 +120,21 @@ getUserMedia, raced against a 5 s deadline
                  : CaptureSession.add()   thumbnail in the strip
 ```
 
-## Deadlines, and why the app used to freeze
+## Deadlines
 
-`getUserMedia` has no cancellation and no built-in timeout. When another application holds
-a camera, Windows frequently neither grants nor rejects the request: the promise simply
-never settles.
+`getUserMedia` has no cancellation and no timeout. When another application holds a
+camera, Windows often neither grants nor rejects the request, so the promise never
+settles and the renderer waits forever.
 
-- `openStreamWithTimeout()` races the request against a 5 second timer and returns a
-  discriminated `OpenOutcome`: `ok`, `busy` or `error`
-- the pending request is **not abandoned on timeout**: if the device answers later, the
-  stream is stopped immediately so the camera is not left locked invisibly
-- on `busy` the caller skips the device entirely
-
-`CameraView.onOpen()` deliberately does **not** await the connection: awaiting there blocks
-`setViewState`, which blocks the workspace, which is the freeze.
-
-## Incremental diagnostics report
-
-The header lands on disk before the first camera is touched, the device list is flushed
-after enumeration, and every camera block is flushed as soon as it is measured. While the
-run is going, the file ends with a marker carrying `started:` and the last step reached; a
-`Finished` section replaces it at the end, and an `Interrupted` section records the step if
-the run throws. Marker format lives in `src/diagnostics-body.ts` with tests.
-
-## Extension follows contents
-
-`ImageCapture.takePhoto()` returns `image/png`, while the earlier code hardcoded a `.jpg`
-extension. Two rules now hold: the extension of every written file comes from
-`extForMime(blob.type)`, and when the chosen image format differs from what the camera
-delivered, the still is re-encoded through a canvas first.
-
-## Camera controls
-
-`readControls()` maps `getCapabilities()` onto an explicit `CameraControls` shape, and the
-panel builds itself from that object, so no slider can be shown for a control the camera
-lacks. `applyControls()` writes through the `advanced` constraint set, which Chromium
-requires for `pan`, `tilt`, `zoom`, `focusDistance` and `colorTemperature`. Slider movement
-is debounced by 60 ms.
-
-Exposure and ISO are deliberately absent: diagnostics on two Insta360 Link cameras showed
-brightness, contrast, saturation, sharpness, colorTemperature, whiteBalanceMode, zoom, pan,
-tilt, focusDistance and focusMode, but no exposureMode, exposureTime or iso.
-
-## Naming
-
-`{note} ({date} {time}) №{index}` by default. The index is derived from files on disk, so it
-survives restarts and manual renames; a collision still produces `-2` rather than an
-overwrite. `[ ] # | ^` and emoji are stripped because they break wikilinks; characters
-illegal on Windows are replaced.
-
-### Why the default index separator is not `#`
-
-A live run produced `Note (2026-12-06 20-05-19) -1.jpg` twice: the sanitizer replaces `#`
-with `-`, so `#{index}` became `-1`, and the index lookup searched for `#(\d+)`, never
-matched, and returned 1 forever. `#` cannot be preserved because it breaks every wikilink
-embed. `migrateSettings()` repairs stored templates on load, because changing the default
-alone never reaches existing users.
+- `openStreamWithTimeout()` races against 5 seconds and returns `ok`, `busy` or `error`
+- the pending request is not abandoned: a late answer is stopped immediately so the
+  camera is not left locked invisibly
+- on `busy` the caller skips the device instead of retrying other resolutions
 
 ## Known constraints
 
-- `deviceId` changes between sessions, after a replug and after driver updates; the
-  persisted profile key is `label`
+- `deviceId` changes between sessions; the persisted profile key is `label`
 - constraints are `ideal`, so a device that cannot do the requested resolution still
   connects
 - digital zoom is a sensor crop
-- one application per camera: the capture panel holds the device, so diagnostics skips it
+- one application per camera: the panel holds the device, so diagnostics skips it
