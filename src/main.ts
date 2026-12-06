@@ -1,7 +1,7 @@
 import { Plugin, WorkspaceLeaf } from "obsidian";
 import { CameraView, VIEW_TYPE_CAMERA } from "./ui/CameraView";
 import { Camera360LinkSettingTab } from "./ui/SettingsTab";
-import { CollectionCameraSettings, DEFAULT_SETTINGS } from "./settings";
+import { CollectionCameraSettings, DEFAULT_SETTINGS, migrateSettings } from "./settings";
 import { Lang, resolveLang, translate } from "./i18n";
 import { runDiagnostics } from "./diagnostics";
 
@@ -78,7 +78,9 @@ export default class Camera360LinkPlugin extends Plugin {
 	}
 
 	async loadSettings(): Promise<void> {
-		this.settings = Object.assign({}, DEFAULT_SETTINGS, await this.loadData());
+		// migrateSettings repairs stored values that an older version wrote in a
+		// form the current code cannot honour, which Object.assign alone never did
+		this.settings = migrateSettings(await this.loadData());
 	}
 
 	async saveSettings(): Promise<void> {
