@@ -46,6 +46,10 @@ test("migrateSettings supplies defaults for missing fields", () => {
 	assert.equal(migrated.showGridOverlay, true);
 	assert.equal(migrated.autoInsert, false);
 	assert.equal(migrated.galleryHeading, "auto");
+	assert.equal(migrated.autoStartCamera, true);
+	assert.equal(migrated.autoStartOnFolder, false);
+	assert.equal(migrated.autoStartFolders, "");
+	assert.equal(migrated.autoStopOnLeave, false);
 	assert.deepEqual(migrated.quickTags, []);
 	assert.deepEqual(migrated.cameraPresets, []);
 	assert.ok(migrated.presets.length > 0);
@@ -76,18 +80,15 @@ test("a missing diagnostics toggle becomes false, not undefined", () => {
 });
 
 test("a stored diagnostics toggle survives the migration", () => {
-	const migrated = migrateSettings({ diagnosticsIncludeVirtual: true });
-	assert.equal(migrated.diagnosticsIncludeVirtual, true);
+	assert.equal(migrateSettings({ diagnosticsIncludeVirtual: true }).diagnosticsIncludeVirtual, true);
 });
 
 test("a non-boolean diagnostics toggle is replaced by the default", () => {
-	const migrated = migrateSettings({ diagnosticsIncludeVirtual: "yes" });
-	assert.equal(migrated.diagnosticsIncludeVirtual, false);
+	assert.equal(migrateSettings({ diagnosticsIncludeVirtual: "yes" }).diagnosticsIncludeVirtual, false);
 });
 
 test("a non-boolean virtual camera toggle is replaced by the default", () => {
-	const migrated = migrateSettings({ showVirtualCameras: 1 });
-	assert.equal(migrated.showVirtualCameras, false);
+	assert.equal(migrateSettings({ showVirtualCameras: 1 }).showVirtualCameras, false);
 });
 
 test("a stored grid toggle survives, a broken one falls back to enabled", () => {
@@ -119,4 +120,29 @@ test("an empty gallery heading also resolves to the localized default", () => {
 test("a custom gallery heading is returned as written", () => {
 	const settings = { ...DEFAULT_SETTINGS, galleryHeading: "## Фото предмета" };
 	assert.equal(resolveGalleryHeading(settings, "en"), "## Фото предмета");
+});
+
+test("the camera autostart toggle defaults to on and survives storage", () => {
+	assert.equal(migrateSettings({}).autoStartCamera, true);
+	assert.equal(migrateSettings({ autoStartCamera: false }).autoStartCamera, false);
+	assert.equal(migrateSettings({ autoStartCamera: "no" }).autoStartCamera, true);
+});
+
+test("the folder autostart toggles default to off", () => {
+	const migrated = migrateSettings({});
+	assert.equal(migrated.autoStartOnFolder, false);
+	assert.equal(migrated.autoStopOnLeave, false);
+	assert.equal(migrateSettings({ autoStartOnFolder: true }).autoStartOnFolder, true);
+	assert.equal(migrateSettings({ autoStopOnLeave: true }).autoStopOnLeave, true);
+});
+
+test("a non-string folder list falls back to empty", () => {
+	assert.equal(migrateSettings({ autoStartFolders: 123 }).autoStartFolders, "");
+	const list = "📦 Моя коллекция\nCamera Captures";
+	assert.equal(migrateSettings({ autoStartFolders: list }).autoStartFolders, list);
+});
+
+test("a malformed grouping toggle is replaced by the default", () => {
+	assert.equal(migrateSettings({ groupByParentFolder: "yes" }).groupByParentFolder, true);
+	assert.equal(migrateSettings({ groupByParentFolder: false }).groupByParentFolder, false);
 });
