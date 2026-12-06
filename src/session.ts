@@ -1,9 +1,8 @@
 import { Shot } from "./types";
 
 /**
- * Shots taken while the panel is open. Nothing is inserted into the note until
- * the user says so, which is the whole point: an item needs 3-6 photos and the
- * upstream plugin closed its modal after every single one.
+ * Photos taken while the panel is open. Nothing is inserted into the note until
+ * the user asks, so a series of shots can be reviewed before it lands in the text.
  */
 export class CaptureSession {
 	shots: Shot[] = [];
@@ -13,25 +12,26 @@ export class CaptureSession {
 	}
 
 	remove(id: string): void {
-		const idx = this.shots.findIndex((s) => s.id === id);
-		if (idx < 0) return;
-		URL.revokeObjectURL(this.shots[idx].url);
-		this.shots.splice(idx, 1);
+		const index = this.shots.findIndex((shot) => shot.id === id);
+		if (index < 0) return;
+		URL.revokeObjectURL(this.shots[index].url);
+		this.shots.splice(index, 1);
 	}
 
-	coveredSides(): Set<string> {
+	/** tags already used in this session */
+	coveredTags(): Set<string> {
 		return new Set(
 			this.shots
-				.map((s) => s.side.trim().toLowerCase())
-				.filter((s) => !!s),
+				.map((shot) => shot.tag.trim().toLowerCase())
+				.filter((tag) => !!tag),
 		);
 	}
 
-	/** next side that has no shot yet, used to preselect the chip after a capture */
-	nextSide(available: string[]): string {
-		const covered = this.coveredSides();
-		for (const side of available) {
-			if (!covered.has(side.trim().toLowerCase())) return side;
+	/** first tag from the list that has not been used yet */
+	nextTag(available: string[]): string {
+		const covered = this.coveredTags();
+		for (const tag of available) {
+			if (!covered.has(tag.trim().toLowerCase())) return tag;
 		}
 		return "";
 	}
