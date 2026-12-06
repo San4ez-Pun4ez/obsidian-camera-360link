@@ -54,10 +54,11 @@ export function buildBaseName(template: string, vars: Record<string, string>): s
 
 /**
  * Markers an index can follow. The numero sign survives sanitizing, "#" is kept
- * for files written by older versions or by a custom template, and "(N)" covers
- * the common "name (1).jpg" convention.
+ * for files written by older versions or by a custom template, "(N)" covers the
+ * common "name (1).jpg" convention, and a trailing "-N" is what the sanitizer
+ * produced from "#{index}" before the template was repaired.
  */
-const INDEX_PATTERNS: RegExp[] = [/№\s*(\d+)/g, /#(\d+)/g, /\((\d+)\)/g];
+const INDEX_PATTERNS: RegExp[] = [/№\s*(\d+)/g, /#(\d+)/g, /\((\d+)\)/g, /-(\d+)$/];
 
 function maxIndexIn(text: string): number {
 	let max = 0;
