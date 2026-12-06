@@ -1,4 +1,5 @@
-import { Preset, DEFAULT_PRESETS, mergePresets } from "./pipeline/preset";
+import { Preset, DEFAULT_PRESETS, listPresets, mergePresets } from "./pipeline/preset";
+import { PresetFolderRule, sanitizePresetRules } from "./preset-rules";
 import type { CameraPreset, ImageFormat } from "./types";
 import { Lang, LanguageSetting } from "./i18n";
 
@@ -49,6 +50,14 @@ export interface CollectionCameraSettings {
 	 * in one place. PNG is lossless and ignores it.
 	 */
 	imageQuality: number;
+	/**
+	 * Adds the box and cartridge presets with the exact proportions of real
+	 * media to the frame selector. Off by default: the generic ratios are enough
+	 * for ordinary notes, and twenty entries in one menu is noise.
+	 */
+	boxPresets: boolean;
+	/** folder → framing preset, applied automatically when a note is opened */
+	presetFolderRules: PresetFolderRule[];
 }
 
 export const DEFAULT_SETTINGS: CollectionCameraSettings = {
@@ -87,6 +96,8 @@ export const DEFAULT_SETTINGS: CollectionCameraSettings = {
 	serverUrl: "",
 	writeInsertDebug: false,
 	imageQuality: 95,
+	boxPresets: false,
+	presetFolderRules: [],
 };
 
 /** bounds of the quality slider; below 70 the artefacts are visible on text */
@@ -134,6 +145,7 @@ const BOOLEAN_DEFAULTS: Array<keyof CollectionCameraSettings> = [
 	"autoStopOnLeave",
 	"groupByParentFolder",
 	"writeInsertDebug",
+	"boxPresets",
 ];
 
 /** clamps the quality into the supported band, falling back to the default */
@@ -177,9 +189,15 @@ export function migrateSettings(stored: unknown): CollectionCameraSettings {
 	if (typeof merged.galleryHeading !== "string") merged.galleryHeading = DEFAULT_SETTINGS.galleryHeading;
 	if (typeof merged.autoStartFolders !== "string") merged.autoStartFolders = DEFAULT_SETTINGS.autoStartFolders;
 	merged.imageQuality = clampImageQuality(merged.imageQuality);
+	merged.presetFolderRules = sanitizePresetRules(merged.presetFolderRules);
 
-	// a stored preset id that no longer exists would render as the first preset
-	if (!merged.presets.some((preset) => preset.id === merged.presetId)) {
+	/*
+	 * A stored id that is not in the effective list would render as the first
+	 * preset, which looks like the plugin resetting the user's choice. That
+	 * includes a pack preset left over from a session where the pack was on.
+	 */
+	const effective = listPresets(merged);
+	if (!effective.some((preset) => preset.id === merged.presetId)) {
 		merged.presetId = DEFAULT_SETTINGS.presetId;
 	}
 
