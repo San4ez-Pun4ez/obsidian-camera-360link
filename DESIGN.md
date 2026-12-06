@@ -1,8 +1,88 @@
 # Design notes
 
-## Panel layout: why two regions
+## Alignment overlay
 
-The panel is a `flex` column on the full height of the tab, split into two children:
+The overlay is pure CSS, two absolutely positioned children of `.cc-stage`:
+
+- `.cc-thirds` draws the 3x3 grid with two `linear-gradient` backgrounds, using
+  `calc(33.333% ± 0.5px)` so each line is one pixel wide regardless of panel width.
+  Drawing it with gradients avoids four extra DOM nodes that would need to stay in sync
+  with the container size
+- `.cc-crosshair` draws a short centre cross with two pseudo-elements. Full-width lines
+  would cover the exact centre of the frame, which is the one spot the user needs to see
+  while aligning a subject
+
+Visibility is driven by a single class on the stage, `.cc-grid-on`, so the toggle touches
+one element and both layers follow.
+
+## Inline `camera-actions` block
+
+Registered through `registerMarkdownCodeBlockProcessor`. The block renders two native
+buttons and takes no parameters, which keeps it safe to place in templates.
+
+- **Quick Capture** calls `quickCapture()`, which ensures the panel exists, awaits
+  `waitForReady()`, then takes a shot with `insertImmediately: true`. That flag overrides
+  the `autoInsert` setting on purpose: the button's whole point is that the photo lands
+  in the note
+- **Camera Setup** just reveals the panel, since manual adjustment needs the live preview
+
+Because the panel is opened in the background, the button works from a note without
+stealing focus. If the camera is busy, the existing `busy` path reports it.
+
+## Gallery as a callout
+
+Plain embeds in a section cannot be turned into a grid reliably: Obsidian renders each
+`![[...]]` as its own paragraph with no shared container, and an HTML wrapper would stop
+the embeds from being processed at all.
+
+A callout solves both problems:
+
+```markdown
+## Gallery
+
+> [!cc-gallery]
+> ![[Camera Captures/Note №1.jpg|400]]
+> ![[Camera Captures/Note №2.jpg|400]]
+```
+
+The body of a callout is still parsed as markdown, so embeds render normally, and the
+callout itself is one stable element:
+
+```css
+.callout[data-callout="cc-gallery"] .callout-content {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 8px;
+	align-items: start;
+}
+```
+
+`minmax(0, 1fr)` rather than `1fr` is deliberate: grid items default to `min-width: auto`,
+which lets a wide image push a column past its share and break the two-column layout.
+`align-items: start` keeps an odd last photo in its own cell instead of stretching it
+across the row.
+
+Planning lives in `src/gallery-plan.ts`, free of Obsidian imports, covered by
+`test/gallery-plan.test.ts`. It handles three cases and reports which one was used:
+
+| Mode | When | Result |
+|---|---|---|
+| `callout` | gallery callout already exists in the section | embeds appended inside it |
+| `section` | heading exists, callout does not | callout created at the end of the section |
+| `created` | no heading | whole section created at the end of the note |
+
+A foreign callout (for example `> [!note]`) inside the gallery section is not mistaken for
+the gallery; the tests cover that case.
+
+## Gallery heading resolution
+
+The stored value may be the `auto` sentinel, in which case the heading follows the
+interface language: `## Gallery` in English, `## Галерея` in Russian. A settings default
+cannot be localized statically, so the sentinel is resolved at use time by
+`resolveGalleryHeading()`. An empty string is treated the same as `auto`, which means
+clearing the field restores the default instead of producing a heading-less note.
+
+## Panel layout: why two regions
 
 ```
 .cc-root    display:flex; flex-direction:column; height:100%; overflow:hidden
@@ -12,40 +92,28 @@ The panel is a `flex` column on the full height of the tab, split into two child
 
 `min-height: 0` on the scrolling child is the part that actually makes this work: a flex
 item defaults to `min-height: auto`, which refuses to shrink below its content, so
-`overflow-y` would never engage and the whole panel would scroll instead — which is
-exactly what used to happen. With it, the preview stays pinned while the gimbal sliders
-scroll beneath it.
-
-The preview is additionally capped at `34vh`. Without a cap, a tall 4K frame pushes the
-controls off the bottom of a short window, which reintroduces the original complaint in
-a different form.
+`overflow-y` would never engage and the whole panel would scroll instead. The preview is
+additionally capped at `34vh`, otherwise a tall 4K frame pushes the controls off a short
+window.
 
 ## Ribbon registration order
 
 `addRibbonIcon` used to be called after `await this.loadSettings()`. If settings loading
-threw — a malformed `data.json`, a permission error, anything — the remainder of
-`onload` never ran, so no ribbon icon and no commands were registered. The plugin looked
-"installed but dead" until a command was invoked through the palette, which incidentally
-re-ran the plugin load.
+threw, the rest of `onload` never ran, so neither the ribbon icon nor the commands were
+registered, and the plugin looked installed but dead.
 
-Now the settings load is wrapped in `try/catch` with a defaults fallback, and both the
-view and the ribbon icon are registered immediately afterwards, before any command. A
-settings failure degrades to "works with defaults" instead of "does not appear".
+The settings load is now wrapped in `try/catch` with a defaults fallback, and the view and
+ribbon icon are registered immediately afterwards, before any command.
 
 ## UI module split
 
-`CameraView` used to own the stream, the DOM layout, the slider wiring and the preset
-list. Both panels now live in their own modules:
-
 - `ui/controls-panel.ts` — the collapsible block, built from `getCapabilities()`
-- `ui/presets-panel.ts` — the saved camera states for the current device
+- `ui/presets-panel.ts` — saved camera states for the current device
 
-The view keeps what belongs to the view: the stream, the debounce before
-`applyConstraints`, the readiness promise and the capture flow. The panels receive a
-`t()` function and callbacks, so they stay free of the plugin instance.
-
-This split was also a defect-prevention measure: a full rewrite of `CameraView` earlier
-silently dropped the `deletePreset` method, leaving a dead button that only `tsc` caught.
+The view keeps the stream, the debounce before `applyConstraints`, the readiness promise
+and the capture flow. The panels receive a `t()` function and callbacks, so they stay free
+of the plugin instance. This split was also defect prevention: a full rewrite of
+`CameraView` once silently dropped `deletePreset`, leaving a dead button.
 
 ## Capture pipeline
 
@@ -57,165 +125,66 @@ getUserMedia, raced against a 5 s deadline
    -> renderToPreset(blob, preset, fmt)   resize/margins + encode to the chosen format
    -> storageProvider.write(raw)          untouched capture under _raw/
    -> storageProvider.write(final)        what the note references
-   -> sharpnessScore()                    variance of Laplacian, warn if low
-   -> CaptureSession.add()                thumbnail in the strip
-   -> insertShots()                       written to the note on demand
+   -> autoInsert ? insertIntoGallery()    straight into the gallery callout
+                 : CaptureSession.add()   thumbnail in the strip
 ```
-
-`captureStill()` returns which path it used, and the saved-file notice reports it along
-with the device label. A silent fallback from a full-resolution still to a video frame is
-a real quality loss, and hiding it makes the loss undiagnosable.
 
 ## Deadlines, and why the app used to freeze
 
-`getUserMedia` has no cancellation and no built-in timeout. When another application
-holds a camera, Windows frequently neither grants nor rejects the request: the promise
-simply never settles. Obsidian's renderer then waits forever.
+`getUserMedia` has no cancellation and no built-in timeout. When another application holds
+a camera, Windows frequently neither grants nor rejects the request: the promise simply
+never settles.
 
 - `openStreamWithTimeout()` races the request against a 5 second timer and returns a
   discriminated `OpenOutcome`: `ok`, `busy` or `error`
 - the pending request is **not abandoned on timeout**: if the device answers later, the
   stream is stopped immediately so the camera is not left locked invisibly
-- on `busy` the caller skips the device entirely rather than trying the next resolution
+- on `busy` the caller skips the device entirely
 
-`CameraView.onOpen()` deliberately does **not** await the connection. Awaiting there
-blocks `setViewState`, which blocks the workspace, which is the freeze. Callers that need
-a working camera await `waitForReady()`, resolved in a `finally` around the connection.
+`CameraView.onOpen()` deliberately does **not** await the connection: awaiting there blocks
+`setViewState`, which blocks the workspace, which is the freeze.
 
 ## Incremental diagnostics report
 
-The report used to be written once, at the end. A run that stalled halfway left the
-previous report in place, so a hang was indistinguishable from "nothing happened".
-
-Now the header lands on disk before the first camera is touched, the device list is
-flushed after enumeration, and every camera block is flushed as soon as it is measured.
-While the run is going, the file ends with a marker carrying `started:` and the last step
-reached; a `Finished` section replaces it at the end, and an `Interrupted` section records
-the step if the run throws.
-
-The marker format lives in `src/diagnostics-body.ts`, free of Obsidian imports, covered by
-`test/diagnostics-body.test.ts`.
-
-## Diagnostics scope
-
-Virtual cameras are skipped by default. A desktop with OBS, NVIDIA Broadcast, Animaze,
-FaceRig, a vendor virtual camera and a phone-as-webcam driver has six extra devices, each
-costing seconds; measuring them roughly doubles the run and almost never matters for
-capture. `settings.diagnosticsIncludeVirtual` brings them back, and the report always
-lists every enumerated device with a note about which ones were not probed, so nothing
-disappears silently.
+The header lands on disk before the first camera is touched, the device list is flushed
+after enumeration, and every camera block is flushed as soon as it is measured. While the
+run is going, the file ends with a marker carrying `started:` and the last step reached; a
+`Finished` section replaces it at the end, and an `Interrupted` section records the step if
+the run throws. Marker format lives in `src/diagnostics-body.ts` with tests.
 
 ## Extension follows contents
 
-`ImageCapture.takePhoto()` returns `image/png`, while the earlier code hardcoded a
-`.jpg` extension. Two rules now hold: the extension of every written file comes from
+`ImageCapture.takePhoto()` returns `image/png`, while the earlier code hardcoded a `.jpg`
+extension. Two rules now hold: the extension of every written file comes from
 `extForMime(blob.type)`, and when the chosen image format differs from what the camera
 delivered, the still is re-encoded through a canvas first.
-
-`Original` (aspect 0) keeps native dimensions and skips the canvas entirely when the
-incoming blob already matches the target format. The raw file deliberately keeps the
-camera's own format.
-
-## Virtual cameras in the picker
-
-`isVirtualCamera()` matches label patterns: `virtual camera`, `obs`, `nvidia broadcast`,
-`animaze`, `facerig`, `imaging edge`, plus the common phone-as-webcam tools. Filtering
-happens in `listCameras(includeVirtual)`, so the caller decides. Patterns are chosen so a
-real device is not caught: `Insta360 Link 2 Pro` does not match, `Insta360 Virtual Camera`
-does.
 
 ## Camera controls
 
 `readControls()` maps `getCapabilities()` onto an explicit `CameraControls` shape, and the
-panel builds itself from that object. No slider can ever be shown for a control the camera
-lacks.
+panel builds itself from that object, so no slider can be shown for a control the camera
+lacks. `applyControls()` writes through the `advanced` constraint set, which Chromium
+requires for `pan`, `tilt`, `zoom`, `focusDistance` and `colorTemperature`. Slider movement
+is debounced by 60 ms.
 
-`applyControls()` writes through the `advanced` constraint set, which Chromium requires
-for `pan`, `tilt`, `zoom`, `focusDistance` and `colorTemperature`. Slider movement is
-debounced by 60 ms: dragging fires dozens of `input` events per second, each of which
-would otherwise start a constraint transaction against the device.
-
-Exposure and ISO are deliberately absent. Diagnostics on two Insta360 Link cameras showed
-brightness, contrast, saturation, sharpness, colorTemperature, whiteBalanceMode, zoom,
-pan, tilt, focusDistance and focusMode, but no exposureMode, exposureTime or iso, even
-though the vendor application sets them.
-
-Switching a mode to Manual pushes the current slider value in the same constraint set,
-otherwise the device keeps whatever automatic control had settled on.
-
-## Camera presets
-
-Presets are keyed by device **label**, because `deviceId` changes between sessions, after
-a replug and after a driver update. `buildPresetFromState()` copies only values the track
-actually reports.
-
-## Storage providers
-
-```ts
-ensureFolder(path): Promise<string>
-exists(path): boolean
-listBasenames(folderPath): string[]
-write(path, data): Promise<string>
-```
-
-Paths are vault-style and `/`-separated. `VaultStorageProvider` is the only implementation
-today; `getStorageProvider()` is the registry where a WebDAV or S3 provider would be
-added. `nextIndex()` and `uniquePath()` take a provider rather than an `App`.
-
-## Insertion
-
-Two modes, both reducing to a single `InsertPlan` (line, character offset, text) applied
-with `editor.replaceRange`.
-
-**Cursor.** Insert at the caret.
-
-**Anchor.** Tried in order: `findAnchorTag()` by substring (HTML comments stay invisible
-in reading view), then `findSection()` comparing headings on letters and digits only.
-
-Newline arithmetic: the block is written at the start of a line and CodeMirror keeps the
-rest of that line, so a following blank line needs exactly one trailing newline, and a
-following non-blank line needs two. After an anchor line the block is prefixed with two
-newlines and suffixed with one only when the next line is not blank.
+Exposure and ISO are deliberately absent: diagnostics on two Insta360 Link cameras showed
+brightness, contrast, saturation, sharpness, colorTemperature, whiteBalanceMode, zoom, pan,
+tilt, focusDistance and focusMode, but no exposureMode, exposureTime or iso.
 
 ## Naming
 
-`{note} ({date} {time}) №{index}` by default.
-
-- the note title makes a file traceable back to its note
-- date and time inside the name means a folder sorted by name is sorted chronologically
-- `{index}` guarantees uniqueness per note within the target folder
-- the index is derived from files on disk, so it survives restarts and manual renames
-- a collision still produces `-2` rather than an overwrite
-- `[ ] # | ^` are stripped, because they break wikilinks; emoji are stripped too
-- characters illegal on Windows (`<>:"/\|?*`) are replaced
+`{note} ({date} {time}) №{index}` by default. The index is derived from files on disk, so it
+survives restarts and manual renames; a collision still produces `-2` rather than an
+overwrite. `[ ] # | ^` and emoji are stripped because they break wikilinks; characters
+illegal on Windows are replaced.
 
 ### Why the default index separator is not `#`
 
 A live run produced `Note (2026-12-06 20-05-19) -1.jpg` twice: the sanitizer replaces `#`
-with `-`, so `#{index}` became `-1`, and `nextIndex()` searched for `#(\d+)`, never
-matched, and returned 1 forever.
-
-`#` cannot be preserved: it is legal on disk but breaks every wikilink embed, since
-Obsidian parses `![[file#1.jpg]]` as "file, heading 1.jpg".
-
-### Migration, not just a new default
-
-Changing `DEFAULT_SETTINGS` was not enough: settings load with
-`Object.assign({}, DEFAULT_SETTINGS, await this.loadData())`, so a stored template always
-wins. `migrateSettings()` now repairs `#{index}` and `-{index}` to `№{index}` on every
-load, and coerces booleans added in later versions so a hand-edited `data.json` cannot
-leave them `undefined` or as strings.
-
-General lesson: a template placeholder containing a character the sanitizer strips is
-silently destroyed, and any change to a default needs a migration because defaults never
-reach existing users.
-
-## Localization
-
-`src/i18n.ts` holds two flat dictionaries and `translate(lang, key, vars)`. `resolveLang()`
-handles the three-way setting: `auto` reads Obsidian's interface language from
-`localStorage.language` and falls back to `navigator.language`. Every user-visible string
-goes through the plugin's `t()`. The diagnostics report body stays in English.
+with `-`, so `#{index}` became `-1`, and the index lookup searched for `#(\d+)`, never
+matched, and returned 1 forever. `#` cannot be preserved because it breaks every wikilink
+embed. `migrateSettings()` repairs stored templates on load, because changing the default
+alone never reaches existing users.
 
 ## Known constraints
 
@@ -223,6 +192,5 @@ goes through the plugin's `t()`. The diagnostics report body stays in English.
   persisted profile key is `label`
 - constraints are `ideal`, so a device that cannot do the requested resolution still
   connects
-- digital zoom is a sensor crop, so framing is done by moving the camera
+- digital zoom is a sensor crop
 - one application per camera: the capture panel holds the device, so diagnostics skips it
-  while the panel is connected
