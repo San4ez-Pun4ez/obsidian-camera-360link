@@ -7,8 +7,7 @@ import { applyPlan, InsertPlan } from "./insert-plan";
  * The reason this exists: clicking a button inside the side panel moves focus
  * away from the editor, so `getActiveViewOfType(MarkdownView)` returns null and
  * insertion failed with "open a note first" even though the note was open
- * next door. The target is now resolved through several fallbacks, and the last
- * one edits the file directly through the vault.
+ * next door.
  */
 export interface InsertTarget {
 	file: TFile;
@@ -16,12 +15,12 @@ export interface InsertTarget {
 	kind: "editor" | "file";
 	read(): Promise<string>;
 	/**
-	 * Applies the plan and reports whether the stored file actually changed.
+	 * Applies the plan and reports whether anything actually changed.
 	 *
-	 * The previous version returned void, so a no-op edit (a read-only or detached
-	 * editor, or a callout append with an empty payload) still produced a success
-	 * notice while the note stayed untouched. The result is now verified by
-	 * re-reading the file.
+	 * An editor can accept `replaceRange` and still change nothing, for example a
+	 * detached or read-only view, and an append into an empty callout can produce
+	 * an empty payload. Both cases used to end with a success notice while the note
+	 * stayed untouched, so the result is now verified.
 	 */
 	apply(plan: InsertPlan): Promise<boolean>;
 }
@@ -93,28 +92,23 @@ export async function resolveInsertTarget(app: App, preferred: TFile | null): Pr
 			kind: "editor",
 			read: async () => editor.getValue(),
 			apply: async (plan: InsertPlan) => {
-				// replaceRange, not setValue: keeps the cursor and the undo history
+				if (!plan.text) return false;
+
+				const before = editor.getValue();
 				try {
+					// replaceRange, not setValue: keeps the cursor and the undo history
 					editor.replaceRange(plan.text, { line: plan.line, ch: plan.ch });
 				} catch (e) {
 					console.warn("[camera-360link] editor edit failed, falling back to the vault", e);
-					const source = await app.vault.read(file);
-					return writeThroughVault(app, file, applyPlan(source.split("\n"), plan).join("\n"));
+					return writeThroughVault(app, file, applyPlan(before.split("\n"), plan).join("\n"));
 				}
 
-				// an editor can accept the call and still change nothing, for example a
-				// detached or read-only view, so the result is verified against the editor
-				const after = editor.getValue();
-				if (after !== editor.getValue) return true;
+				if (editor.getValue() !== before) return true;
 
-				const source = await app.vault.read(file);
-				const expected = applyPlan(source.split("\n"), plan).join("\n");
-				if (expected === source) {
-					// the plan produced no change at all: report failure instead of a
-					// success notice the user cannot see in the note
-					return false;
-				}
-				return true;
+				// the editor accepted the call but nothing changed, which happens for a
+				// detached or read-only view: write the file directly instead
+				console.warn("[camera-360link] editor did not change, writing through the vault");
+				return writeThroughVault(app, file, applyPlan(before.split("\n"), plan).join("\n"));
 			},
 		};
 	}
@@ -131,6 +125,7 @@ export async function resolveInsertTarget(app: App, preferred: TFile | null): Pr
 			return cached;
 		},
 		apply: async (plan: InsertPlan) => {
+			if (!plan.text) return false;
 			const source = cached ?? (await app.vault.read(file));
 			const next = applyPlan(source.split("\n"), plan).join("\n");
 			if (next === source) return false;
