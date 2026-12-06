@@ -31,7 +31,7 @@ async function sleep(ms: number): Promise<void> {
 
 /**
  * Attaches a stream to a detached video element and waits until a real frame
- * arrives. Without the wait, videoWidth is 0 and the frame grab fails.
+ * arrives. Without the wait videoWidth is 0 and the frame grab fails.
  */
 async function makeVideo(stream: MediaStream): Promise<HTMLVideoElement> {
 	const video = document.createElement("video");
@@ -54,7 +54,7 @@ async function makeVideo(stream: MediaStream): Promise<HTMLVideoElement> {
 	try {
 		await video.play();
 	} catch (e) {
-		/* ignore, we only need pixels */
+		/* ignore, only pixels are needed */
 	}
 
 	for (let i = 0; i < 30; i++) {
@@ -77,7 +77,21 @@ async function blobMeta(blob: Blob): Promise<string> {
 	return kb + " КБ, " + (blob.type || "без типа") + ", " + dims;
 }
 
-/** one camera, full contact: sizes, capabilities, still vs frame */
+/** resolution negotiation only: what the driver actually grants */
+async function probeResolution(device: CameraDevice, w: number, h: number): Promise<string> {
+	let stream: MediaStream | null = null;
+	try {
+		stream = await openStream({ deviceId: device.deviceId, width: w, height: h });
+		const info = streamInfo(stream);
+		return "- запрос " + w + "×" + h + " → получено **" + info.width + "×" + info.height + "**";
+	} catch (e) {
+		return "- запрос " + w + "×" + h + " → ошибка: " + String(e);
+	} finally {
+		stopStream(stream);
+	}
+}
+
+/** one camera: sizes, capabilities, still versus frame from the stream */
 async function probeDevice(device: CameraDevice, settings: CollectionCameraSettings): Promise<string[]> {
 	const out: string[] = [];
 	out.push("## " + device.label);
@@ -85,33 +99,18 @@ async function probeDevice(device: CameraDevice, settings: CollectionCameraSetti
 	out.push("- deviceId: `" + device.deviceId.slice(0, 16) + "…`");
 	out.push("");
 
-	// 1. resolution negotiation
+	out.push("### Согласование разрешения");
+	out.push("");
 	const requests: Array<[number, number]> = [
 		[settings.requestWidth, settings.requestHeight],
 		...EXTRA_RESOLUTIONS,
 	];
-
 	for (const [w, h] of requests) {
-		let stream: MediaStream | null = null;
-		try {
-			stream = await openStream({ deviceId: device.deviceId, width: w, height: h });
-			const info = streamInfo(stream);
-			const levels = requests.map(([rw, rh]) => "запрос " + rw + "×" + rh + " → " + info.width + "×" + info.height);
-			out.push("- " + levels[levels.length - 1].slice(levels[levels.length - 1].indexOf("запрос"), levels.length ? undefined : undefined));
-			// simpler, explicit line below replaces the trick above
-			out.pop();
-			out.push("- запрос " + w + "×" + h + " → получено **" + info.width + "×" + info.height + "**");
-		} catch (e) {
-			out.push("- запрос " + w + "×" + h + " → ошибка: " + String(e));
-		} finally {
-			stopStream(stream);
-		}
+		out.push(await probeResolution(device, w, h));
 		await sleep(150);
 	}
-
 	out.push("");
 
-	// 2. full probe at the configured resolution
 	let stream: MediaStream | null = null;
 	let video: HTMLVideoElement | null = null;
 	try {
@@ -124,6 +123,7 @@ async function probeDevice(device: CameraDevice, settings: CollectionCameraSetti
 
 		const track = stream.getVideoTracks()[0];
 		const info = streamInfo(stream);
+
 		out.push("### Живой поток");
 		out.push("");
 		out.push("- фактическое разрешение: " + info.width + "×" + info.height);
@@ -153,14 +153,16 @@ async function probeDevice(device: CameraDevice, settings: CollectionCameraSetti
 			try {
 				const capture = new ImageCaptureCtor(track);
 				out.push("- takePhoto: " + (typeof capture.takePhoto === "function" ? "есть" : "отсутствует"));
+
 				if (typeof capture.getPhotoCapabilities === "function") {
 					try {
 						const photoCaps = await capture.getPhotoCapabilities();
 						out.push("- getPhotoCapabilities: ```json\n" + safeJson(photoCaps) + "\n```");
 					} catch (e) {
-						out.push("- getPhotoCapabilities: ошибка " + String(e));
+						out.push("- getPhotoCapabilities → ошибка: " + String(e));
 					}
 				}
+
 				if (typeof capture.takePhoto === "function") {
 					const t0 = performance.now();
 					try {
@@ -185,7 +187,6 @@ async function probeDevice(device: CameraDevice, settings: CollectionCameraSetti
 			out.push("- кадр из потока → ошибка: " + String(e));
 		}
 
-		// full capture path as the plugin actually uses it
 		try {
 			const used = await captureStill(stream, video);
 			out.push("- captureStill() выбирает → " + (await blobMeta(used)));
@@ -196,9 +197,7 @@ async function probeDevice(device: CameraDevice, settings: CollectionCameraSetti
 	} catch (e) {
 		out.push("### Ошибка открытия потока");
 		out.push("");
-		out.push("```");
-		out.push(String(e));
-		out.push("```");
+		out.push("```\n" + String(e) + "\n```");
 		out.push("");
 	} finally {
 		stopStream(stream);
@@ -233,7 +232,7 @@ export async function runDiagnostics(app: App, settings: CollectionCameraSetting
 		lines.push("- Electron: " + (proc.versions.electron ?? "?"));
 		lines.push("- Chromium: " + (proc.versions.chrome ?? "?"));
 		lines.push("- Node в рендерере: " + (proc.versions.node ?? "?"));
-		lines.push("- платформа: " + (proc.platform ?? "?") + " " + (proc.arch ?? "?"));
+		lines.push("- платформа: " + (proc.platform ?? "?") + " / " + (proc.arch ?? "?"));
 		lines.push("");
 	}
 
@@ -270,7 +269,7 @@ export async function runDiagnostics(app: App, settings: CollectionCameraSetting
 	lines.push("## Найдено камер: " + devices.length);
 	lines.push("");
 	devices.forEach((device, i) => {
-		lines.push((i + 1) + ". " + device.label);
+		lines.push(i + 1 + ". " + device.label);
 	});
 	lines.push("");
 
