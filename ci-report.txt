@@ -1,6 +1,6 @@
 === obsidian-camera-360link CI report ===
-commit: cd394d0b9f4a9f5404e12954c1f1755de848ef06
-date:   2026-12-06T19:41:54Z
+commit: b3d64be1acdd1c56c9e2cfc5bd073f5d522fe2e4
+date:   2026-12-06T20:25:31Z
 node:   v20.20.2
 npm:    10.8.2
 
@@ -9,7 +9,8 @@ npm:    10.8.2
 > obsidian-camera-360link@0.6.0 typecheck
 > tsc -noEmit -skipLibCheck
 
-TYPECHECK_EXIT=0
+src/main.ts(205,50): error TS2353: Object literal may only specify known properties, and 'targetFile' does not exist in type 'CaptureOptions'.
+TYPECHECK_EXIT=2
 
 === tests ===
 
@@ -19,383 +20,469 @@ TYPECHECK_EXIT=0
 
   dist-test/insert-plan.test.cjs  9.8kb
 
-⚡ Done in 3ms
+⚡ Done in 2ms
 
   dist-test/settings-migration.test.cjs  11.9kb
 
-⚡ Done in 3ms
+⚡ Done in 2ms
 
   dist-test/diagnostics-body.test.cjs  3.5kb
 
-⚡ Done in 3ms
+⚡ Done in 1ms
 
-  dist-test/gallery-plan.test.cjs  10.9kb
+  dist-test/gallery-plan.test.cjs  11.5kb
 
-⚡ Done in 3ms
+⚡ Done in 1ms
 
   dist-test/folder-match.test.cjs  3.8kb
 
-⚡ Done in 3ms
+⚡ Done in 1ms
 TAP version 13
 # Subtest: a finished report has no in-progress marker
 ok 1 - a finished report has no in-progress marker
   ---
-  duration_ms: 1.498241
+  duration_ms: 1.109105
   ...
 # Subtest: an in-progress report carries the start stamp and the last step
 ok 2 - an in-progress report carries the start stamp and the last step
   ---
-  duration_ms: 0.165012
+  duration_ms: 0.127141
   ...
 # Subtest: the marker is appended, never mixed into the report content
 ok 3 - the marker is appended, never mixed into the report content
   ---
-  duration_ms: 0.199206
+  duration_ms: 0.135664
   ...
 # Subtest: a step containing a comma does not break parsing
 ok 4 - a step containing a comma does not break parsing
   ---
-  duration_ms: 0.173678
+  duration_ms: 0.10666
   ...
 # Subtest: a step containing a colon and brackets survives
 ok 5 - a step containing a colon and brackets survives
   ---
-  duration_ms: 0.164621
+  duration_ms: 0.105849
   ...
 # Subtest: an empty or junk body is not treated as in progress
 ok 6 - an empty or junk body is not treated as in progress
   ---
-  duration_ms: 0.141487
+  duration_ms: 0.11371
   ...
 # Subtest: build then parse round-trips for an empty line list
 ok 7 - build then parse round-trips for an empty line list
   ---
-  duration_ms: 0.153049
+  duration_ms: 0.108022
   ...
 # Subtest: a multiline list is split, trimmed and cleaned
 ok 8 - a multiline list is split, trimmed and cleaned
   ---
-  duration_ms: 2.767559
+  duration_ms: 1.100681
   ...
 # Subtest: slashes and backslashes are normalized away
 ok 9 - slashes and backslashes are normalized away
   ---
-  duration_ms: 0.178678
+  duration_ms: 0.10621
   ...
 # Subtest: an empty or whitespace-only list yields nothing
 ok 10 - an empty or whitespace-only list yields nothing
   ---
-  duration_ms: 0.152439
+  duration_ms: 0.068152
   ...
 # Subtest: a note directly inside a folder matches
 ok 11 - a note directly inside a folder matches
   ---
-  duration_ms: 0.218693
+  duration_ms: 0.108453
   ...
 # Subtest: a note in a nested subfolder matches the parent
 ok 12 - a note in a nested subfolder matches the parent
   ---
-  duration_ms: 0.17983
+  duration_ms: 0.065158
   ...
 # Subtest: a note in a sibling folder with a shared prefix does not match
 ok 13 - a note in a sibling folder with a shared prefix does not match
   ---
-  duration_ms: 0.145916
+  duration_ms: 0.058979
   ...
 # Subtest: one matching folder out of several is enough
 ok 14 - one matching folder out of several is enough
   ---
-  duration_ms: 0.148942
+  duration_ms: 0.059659
   ...
 # Subtest: a nested folder path in the list matches only inside itself
 ok 15 - a nested folder path in the list matches only inside itself
   ---
-  duration_ms: 0.144653
+  duration_ms: 0.05381
   ...
 # Subtest: an empty list never matches
 ok 16 - an empty list never matches
   ---
-  duration_ms: 0.333531
+  duration_ms: 0.144127
   ...
 # Subtest: a note in the vault root does not match a folder
 ok 17 - a note in the vault root does not match a folder
   ---
-  duration_ms: 0.230075
+  duration_ms: 0.110195
   ...
 # Subtest: the raw setting value works end to end
 ok 18 - the raw setting value works end to end
   ---
-  duration_ms: 1.0424
+  duration_ms: 0.727992
   ...
 # Subtest: backslashes in the note path are tolerated
 ok 19 - backslashes in the note path are tolerated
   ---
-  duration_ms: 0.166154
+  duration_ms: 0.102234
   ...
 # Subtest: an existing callout receives new embeds as quoted lines
-ok 20 - an existing callout receives new embeds as quoted lines
+not ok 20 - an existing callout receives new embeds as quoted lines
   ---
-  duration_ms: 2.635369
+  duration_ms: 3.132761
+  location: '/home/runner/work/obsidian-camera-360link/obsidian-camera-360link/dist-test/gallery-plan.test.cjs:164:27'
+  failureType: 'testCodeFailure'
+  error: |-
+    new photo appended inside the callout
+    + actual - expected
+    
+    + '>'
+    - '> ![[Camera Captures/Note №1.jpg|400]]'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: '> ![[Camera Captures/Note №1.jpg|400]]'
+  actual: '>'
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (/home/runner/work/obsidian-camera-360link/obsidian-camera-360link/dist-test/gallery-plan.test.cjs:181:29)
+    Test.runInAsyncScope (node:async_hooks:206:9)
+    Test.run (node:internal/test_runner/test:796:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:526:18)
+    node:internal/test_runner/harness:255:12
+    node:internal/process/task_queues:140:7
+    AsyncResource.runInAsyncScope (node:async_hooks:206:9)
+    AsyncResource.runMicrotask (node:internal/process/task_queues:137:8)
   ...
 # Subtest: an empty callout gets the embeds right under the header
-ok 21 - an empty callout gets the embeds right under the header
+not ok 21 - an empty callout gets the embeds right under the header
   ---
-  duration_ms: 0.37553
+  duration_ms: 0.321964
+  location: '/home/runner/work/obsidian-camera-360link/obsidian-camera-360link/dist-test/gallery-plan.test.cjs:186:27'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    + actual - expected
+    
+    + '>'
+    - '> ![[Camera Captures/Note №2.jpg|400]]'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: '> ![[Camera Captures/Note №2.jpg|400]]'
+  actual: '>'
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (/home/runner/work/obsidian-camera-360link/obsidian-camera-360link/dist-test/gallery-plan.test.cjs:193:29)
+    Test.runInAsyncScope (node:async_hooks:206:9)
+    Test.run (node:internal/test_runner/test:796:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:526:18)
+    Test.postRun (node:internal/test_runner/test:889:19)
+    Test.run (node:internal/test_runner/test:835:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:526:7)
   ...
 # Subtest: a heading without a callout gains one, separated by a blank line
-ok 22 - a heading without a callout gains one, separated by a blank line
+not ok 22 - a heading without a callout gains one, separated by a blank line
   ---
-  duration_ms: 0.399394
+  duration_ms: 0.276875
+  location: '/home/runner/work/obsidian-camera-360link/obsidian-camera-360link/dist-test/gallery-plan.test.cjs:196:27'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    + actual - expected
+    
+    + '>'
+    - '> ![[Camera Captures/Note №2.jpg|400]]'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: '> ![[Camera Captures/Note №2.jpg|400]]'
+  actual: '>'
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (/home/runner/work/obsidian-camera-360link/obsidian-camera-360link/dist-test/gallery-plan.test.cjs:205:29)
+    Test.runInAsyncScope (node:async_hooks:206:9)
+    Test.run (node:internal/test_runner/test:796:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:526:18)
+    Test.postRun (node:internal/test_runner/test:889:19)
+    Test.run (node:internal/test_runner/test:835:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:526:7)
   ...
 # Subtest: an empty gallery section gets a callout with the same spacing
-ok 23 - an empty gallery section gets a callout with the same spacing
+not ok 23 - an empty gallery section gets a callout with the same spacing
   ---
-  duration_ms: 0.335714
+  duration_ms: 0.250086
+  location: '/home/runner/work/obsidian-camera-360link/obsidian-camera-360link/dist-test/gallery-plan.test.cjs:209:27'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    + actual - expected
+    
+    + '>'
+    - '> ![[Camera Captures/Note №2.jpg|400]]'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: '> ![[Camera Captures/Note №2.jpg|400]]'
+  actual: '>'
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (/home/runner/work/obsidian-camera-360link/obsidian-camera-360link/dist-test/gallery-plan.test.cjs:218:29)
+    Test.runInAsyncScope (node:async_hooks:206:9)
+    Test.run (node:internal/test_runner/test:796:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:526:18)
+    Test.postRun (node:internal/test_runner/test:889:19)
+    Test.run (node:internal/test_runner/test:835:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:526:7)
   ...
 # Subtest: without a heading the whole section is created at the end
 ok 24 - without a heading the whole section is created at the end
   ---
-  duration_ms: 0.506697
+  duration_ms: 0.295092
   ...
 # Subtest: an empty note gains the section without leading blank lines
 ok 25 - an empty note gains the section without leading blank lines
   ---
-  duration_ms: 0.433479
+  duration_ms: 0.151578
   ...
 # Subtest: heading matching ignores emoji and case
 ok 26 - heading matching ignores emoji and case
   ---
-  duration_ms: 0.930108
+  duration_ms: 0.521592
   ...
 # Subtest: callout detection stops at the first non-quoted line
 ok 27 - callout detection stops at the first non-quoted line
   ---
-  duration_ms: 0.330916
+  duration_ms: 0.169825
   ...
 # Subtest: a foreign callout in the section is not mistaken for the gallery
 ok 28 - a foreign callout in the section is not mistaken for the gallery
   ---
-  duration_ms: 0.397812
+  duration_ms: 0.176364
   ...
 # Subtest: no embeds means no change
 ok 29 - no embeds means no change
   ---
-  duration_ms: 0.345783
+  duration_ms: 1.31996
   ...
 # Subtest: repeated insertions do not accumulate blank lines
 ok 30 - repeated insertions do not accumulate blank lines
   ---
-  duration_ms: 0.548587
+  duration_ms: 0.436255
   ...
 # Subtest: heading comparison ignores emoji, case and punctuation
 ok 31 - heading comparison ignores emoji, case and punctuation
   ---
-  duration_ms: 3.175871
+  duration_ms: 2.664709
   ...
 # Subtest: section with existing photos and a rule right after them
 ok 32 - section with existing photos and a rule right after them
   ---
-  duration_ms: 0.584515
+  duration_ms: 0.459159
   ...
 # Subtest: section without a blank line before the rule
 ok 33 - section without a blank line before the rule
   ---
-  duration_ms: 0.343469
+  duration_ms: 0.264938
   ...
 # Subtest: empty section
 ok 34 - empty section
   ---
-  duration_ms: 0.196201
+  duration_ms: 0.135874
   ...
 # Subtest: section bounded by the next heading
 ok 35 - section bounded by the next heading
   ---
-  duration_ms: 0.21677
+  duration_ms: 0.11986
   ...
 # Subtest: section at the end of the file
 ok 36 - section at the end of the file
   ---
-  duration_ms: 0.181162
+  duration_ms: 0.115533
   ...
 # Subtest: subsection inside the section does not cut it short
 ok 37 - subsection inside the section does not cut it short
   ---
-  duration_ms: 0.196952
+  duration_ms: 0.144467
   ...
 # Subtest: frontmatter does not end a section that starts after it
 ok 38 - frontmatter does not end a section that starts after it
   ---
-  duration_ms: 0.170141
+  duration_ms: 0.111648
   ...
 # Subtest: anchor tag is found by substring
 ok 39 - anchor tag is found by substring
   ---
-  duration_ms: 1.013896
+  duration_ms: 0.823776
   ...
 # Subtest: anchor with a blank line after it
 ok 40 - anchor with a blank line after it
   ---
-  duration_ms: 0.353017
+  duration_ms: 0.269955
   ...
 # Subtest: anchor followed immediately by text
 ok 41 - anchor followed immediately by text
   ---
-  duration_ms: 0.249431
+  duration_ms: 0.168262
   ...
 # Subtest: anchor at the end of the file
 ok 42 - anchor at the end of the file
   ---
-  duration_ms: 0.198184
+  duration_ms: 0.126109
   ...
 # Subtest: paths already in the note are filtered out
 ok 43 - paths already in the note are filtered out
   ---
-  duration_ms: 0.176824
+  duration_ms: 0.109695
   ...
 # Subtest: embed styles
 ok 44 - embed styles
   ---
-  duration_ms: 0.241116
+  duration_ms: 0.204597
   ...
 # Subtest: a stored template with a hash is repaired to the numero sign
 ok 45 - a stored template with a hash is repaired to the numero sign
   ---
-  duration_ms: 2.03742
+  duration_ms: 0.977817
   ...
 # Subtest: a stored template already using the numero sign is untouched
 ok 46 - a stored template already using the numero sign is untouched
   ---
-  duration_ms: 0.273697
+  duration_ms: 0.15304
   ...
 # Subtest: the sanitizer artifact -{index} is repaired as well
 ok 47 - the sanitizer artifact -{index} is repaired as well
   ---
-  duration_ms: 0.290889
+  duration_ms: 0.149624
   ...
 # Subtest: an empty or missing template falls back to the default
 ok 48 - an empty or missing template falls back to the default
   ---
-  duration_ms: 0.231818
+  duration_ms: 0.101012
   ...
 # Subtest: repair is idempotent
 ok 49 - repair is idempotent
   ---
-  duration_ms: 0.228071
+  duration_ms: 0.095223
   ...
 # Subtest: a custom template without an index is preserved
 ok 50 - a custom template without an index is preserved
   ---
-  duration_ms: 0.192514
+  duration_ms: 0.084437
   ...
 # Subtest: migrateSettings repairs the stored template instead of keeping it
 ok 51 - migrateSettings repairs the stored template instead of keeping it
   ---
-  duration_ms: 1.073598
+  duration_ms: 0.857266
   ...
 # Subtest: migrateSettings supplies defaults for missing fields
 ok 52 - migrateSettings supplies defaults for missing fields
   ---
-  duration_ms: 0.699622
+  duration_ms: 0.513922
   ...
 # Subtest: migrateSettings survives malformed stored arrays
 ok 53 - migrateSettings survives malformed stored arrays
   ---
-  duration_ms: 0.249261
+  duration_ms: 0.181072
   ...
 # Subtest: migrateSettings tolerates junk input
 ok 54 - migrateSettings tolerates junk input
   ---
-  duration_ms: 0.271282
+  duration_ms: 0.178097
   ...
 # Subtest: a missing diagnostics toggle becomes false, not undefined
 ok 55 - a missing diagnostics toggle becomes false, not undefined
   ---
-  duration_ms: 0.232289
+  duration_ms: 0.163545
   ...
 # Subtest: a stored diagnostics toggle survives the migration
 ok 56 - a stored diagnostics toggle survives the migration
   ---
-  duration_ms: 0.164661
+  duration_ms: 0.129093
   ...
 # Subtest: a non-boolean diagnostics toggle is replaced by the default
 ok 57 - a non-boolean diagnostics toggle is replaced by the default
   ---
-  duration_ms: 0.149643
+  duration_ms: 0.099319
   ...
 # Subtest: a non-boolean virtual camera toggle is replaced by the default
 ok 58 - a non-boolean virtual camera toggle is replaced by the default
   ---
-  duration_ms: 0.22192
+  duration_ms: 0.135514
   ...
 # Subtest: a stored grid toggle survives, a broken one falls back to enabled
 ok 59 - a stored grid toggle survives, a broken one falls back to enabled
   ---
-  duration_ms: 0.163559
+  duration_ms: 0.110796
   ...
 # Subtest: a stored auto-insert toggle survives, a broken one falls back to disabled
 ok 60 - a stored auto-insert toggle survives, a broken one falls back to disabled
   ---
-  duration_ms: 0.231578
+  duration_ms: 0.153881
   ...
 # Subtest: a non-string gallery heading falls back to the auto sentinel
 ok 61 - a non-string gallery heading falls back to the auto sentinel
   ---
-  duration_ms: 0.175462
+  duration_ms: 0.100431
   ...
 # Subtest: the gallery heading follows the interface language when set to auto
 ok 62 - the gallery heading follows the interface language when set to auto
   ---
-  duration_ms: 0.32288
+  duration_ms: 0.223064
   ...
 # Subtest: an empty gallery heading also resolves to the localized default
 ok 63 - an empty gallery heading also resolves to the localized default
   ---
-  duration_ms: 0.161164
+  duration_ms: 0.123145
   ...
 # Subtest: a custom gallery heading is returned as written
 ok 64 - a custom gallery heading is returned as written
   ---
-  duration_ms: 0.191502
+  duration_ms: 0.127652
   ...
 # Subtest: the camera autostart toggle defaults to on and survives storage
 ok 65 - the camera autostart toggle defaults to on and survives storage
   ---
-  duration_ms: 0.235695
+  duration_ms: 0.118288
   ...
 # Subtest: the folder autostart toggles default to off
 ok 66 - the folder autostart toggles default to off
   ---
-  duration_ms: 0.216058
+  duration_ms: 0.125499
   ...
 # Subtest: a non-string folder list falls back to empty
 ok 67 - a non-string folder list falls back to empty
   ---
-  duration_ms: 0.808378
+  duration_ms: 0.097817
   ...
 # Subtest: a malformed grouping toggle is replaced by the default
 ok 68 - a malformed grouping toggle is replaced by the default
   ---
-  duration_ms: 0.182976
+  duration_ms: 0.08038
   ...
 1..68
 # tests 68
 # suites 0
-# pass 68
-# fail 0
+# pass 64
+# fail 4
 # cancelled 0
 # skipped 0
 # todo 0
-# duration_ms 174.571162
-TEST_EXIT=0
+# duration_ms 99.228827
+TEST_EXIT=1
 
 === build ===
 
 > obsidian-camera-360link@0.6.0 build
 > tsc -noEmit -skipLibCheck && node esbuild.config.mjs production
 
-BUILD_EXIT=0
+src/main.ts(205,50): error TS2353: Object literal may only specify known properties, and 'targetFile' does not exist in type 'CaptureOptions'.
+BUILD_EXIT=2
 
 === artifacts ===
--rw-r--r-- 1 runner runner 100412 Dec  6 19:41 main.js
--rw-r--r-- 1 runner runner    370 Dec  6 19:41 manifest.json
--rw-r--r-- 1 runner runner   8406 Dec  6 19:41 styles.css
+ls: cannot access 'main.js': No such file or directory
+-rw-r--r-- 1 runner runner  370 Dec  6 20:25 manifest.json
+-rw-r--r-- 1 runner runner 8406 Dec  6 20:25 styles.css
