@@ -1,6 +1,6 @@
 === obsidian-camera-360link CI report ===
-commit: 5c39cf48e376e5c3259dabfd3c8939e0a96f8342
-date:   2026-12-06T19:02:58Z
+commit: 70bbfd8239c7185ab648e4d0c6d08260d9d4eaa5
+date:   2026-12-06T19:13:18Z
 node:   v20.20.2
 npm:    10.8.2
 
@@ -19,190 +19,190 @@ TYPECHECK_EXIT=0
 
   dist-test/insert-plan.test.cjs  9.8kb
 
-⚡ Done in 4ms
+⚡ Done in 2ms
 
-  dist-test/settings-migration.test.cjs  7.2kb
+  dist-test/settings-migration.test.cjs  7.6kb
 
-⚡ Done in 3ms
+⚡ Done in 2ms
 
   dist-test/diagnostics-body.test.cjs  3.5kb
 
-⚡ Done in 3ms
+⚡ Done in 1ms
 TAP version 13
 # Subtest: a finished report has no in-progress marker
 ok 1 - a finished report has no in-progress marker
   ---
-  duration_ms: 1.955022
+  duration_ms: 1.254806
   ...
 # Subtest: an in-progress report carries the start stamp and the last step
 ok 2 - an in-progress report carries the start stamp and the last step
   ---
-  duration_ms: 0.211448
+  duration_ms: 0.173273
   ...
 # Subtest: the marker is appended, never mixed into the report content
 ok 3 - the marker is appended, never mixed into the report content
   ---
-  duration_ms: 0.250462
+  duration_ms: 0.15182
   ...
 # Subtest: a step containing a comma does not break parsing
 ok 4 - a step containing a comma does not break parsing
   ---
-  duration_ms: 0.192693
+  duration_ms: 0.123407
   ...
 # Subtest: a step containing a colon and brackets survives
 ok 5 - a step containing a colon and brackets survives
   ---
-  duration_ms: 0.214324
+  duration_ms: 0.124509
   ...
 # Subtest: an empty or junk body is not treated as in progress
 ok 6 - an empty or junk body is not treated as in progress
   ---
-  duration_ms: 0.17541
+  duration_ms: 0.100343
   ...
 # Subtest: build then parse round-trips for an empty line list
 ok 7 - build then parse round-trips for an empty line list
   ---
-  duration_ms: 0.189187
+  duration_ms: 0.115406
   ...
 # Subtest: heading comparison ignores emoji, case and punctuation
 ok 8 - heading comparison ignores emoji, case and punctuation
   ---
-  duration_ms: 4.709019
+  duration_ms: 2.463641
   ...
 # Subtest: section with existing photos and a rule right after them
 ok 9 - section with existing photos and a rule right after them
   ---
-  duration_ms: 0.76444
+  duration_ms: 0.378484
   ...
 # Subtest: section without a blank line before the rule
 ok 10 - section without a blank line before the rule
   ---
-  duration_ms: 0.537111
+  duration_ms: 0.23703
   ...
 # Subtest: empty section
 ok 11 - empty section
   ---
-  duration_ms: 0.360669
+  duration_ms: 0.113703
   ...
 # Subtest: section bounded by the next heading
 ok 12 - section bounded by the next heading
   ---
-  duration_ms: 0.260441
+  duration_ms: 0.093241
   ...
 # Subtest: section at the end of the file
 ok 13 - section at the end of the file
   ---
-  duration_ms: 0.239572
+  duration_ms: 0.076226
   ...
 # Subtest: subsection inside the section does not cut it short
 ok 14 - subsection inside the section does not cut it short
   ---
-  duration_ms: 0.245823
+  duration_ms: 0.097298
   ...
 # Subtest: frontmatter does not end a section that starts after it
 ok 15 - frontmatter does not end a section that starts after it
   ---
-  duration_ms: 0.221387
+  duration_ms: 0.079841
   ...
 # Subtest: anchor tag is found by substring
 ok 16 - anchor tag is found by substring
   ---
-  duration_ms: 1.678691
+  duration_ms: 0.958576
   ...
 # Subtest: anchor with a blank line after it
 ok 17 - anchor with a blank line after it
   ---
-  duration_ms: 0.467621
+  duration_ms: 0.221657
   ...
 # Subtest: anchor followed immediately by text
 ok 18 - anchor followed immediately by text
   ---
-  duration_ms: 0.298042
+  duration_ms: 0.164259
   ...
 # Subtest: anchor at the end of the file
 ok 19 - anchor at the end of the file
   ---
-  duration_ms: 0.226396
+  duration_ms: 0.103628
   ...
 # Subtest: paths already in the note are filtered out
 ok 20 - paths already in the note are filtered out
   ---
-  duration_ms: 0.229963
+  duration_ms: 0.07944
   ...
 # Subtest: embed styles
 ok 21 - embed styles
   ---
-  duration_ms: 0.295657
+  duration_ms: 0.185581
   ...
 # Subtest: a stored template with a hash is repaired to the numero sign
 ok 22 - a stored template with a hash is repaired to the numero sign
   ---
-  duration_ms: 2.025144
+  duration_ms: 1.353436
   ...
 # Subtest: a stored template already using the numero sign is untouched
 ok 23 - a stored template already using the numero sign is untouched
   ---
-  duration_ms: 2.19272
+  duration_ms: 0.198211
   ...
 # Subtest: the sanitizer artifact -{index} is repaired as well
 ok 24 - the sanitizer artifact -{index} is repaired as well
   ---
-  duration_ms: 0.27625
+  duration_ms: 0.192021
   ...
 # Subtest: an empty or missing template falls back to the default
 ok 25 - an empty or missing template falls back to the default
   ---
-  duration_ms: 0.187083
+  duration_ms: 0.139852
   ...
 # Subtest: repair is idempotent
 ok 26 - repair is idempotent
   ---
-  duration_ms: 0.203243
+  duration_ms: 0.122727
   ...
 # Subtest: a custom template without an index is preserved
 ok 27 - a custom template without an index is preserved
   ---
-  duration_ms: 0.186942
+  duration_ms: 0.091298
   ...
 # Subtest: migrateSettings repairs the stored template instead of keeping it
 ok 28 - migrateSettings repairs the stored template instead of keeping it
   ---
-  duration_ms: 0.410393
+  duration_ms: 0.241828
   ...
 # Subtest: migrateSettings supplies defaults for missing fields
 ok 29 - migrateSettings supplies defaults for missing fields
   ---
-  duration_ms: 3.024677
+  duration_ms: 0.57247
   ...
 # Subtest: migrateSettings survives malformed stored arrays
 ok 30 - migrateSettings survives malformed stored arrays
   ---
-  duration_ms: 0.8069
+  duration_ms: 0.275428
   ...
 # Subtest: migrateSettings tolerates junk input
 ok 31 - migrateSettings tolerates junk input
   ---
-  duration_ms: 1.724989
+  duration_ms: 1.436902
   ...
 # Subtest: a missing diagnostics toggle becomes false, not undefined
 ok 32 - a missing diagnostics toggle becomes false, not undefined
   ---
-  duration_ms: 0.321756
+  duration_ms: 0.180865
   ...
 # Subtest: a stored diagnostics toggle survives the migration
 ok 33 - a stored diagnostics toggle survives the migration
   ---
-  duration_ms: 0.240933
+  duration_ms: 0.120483
   ...
 # Subtest: a non-boolean diagnostics toggle is replaced by the default
 ok 34 - a non-boolean diagnostics toggle is replaced by the default
   ---
-  duration_ms: 0.270119
+  duration_ms: 0.102967
   ...
 # Subtest: a non-boolean virtual camera toggle is replaced by the default
 ok 35 - a non-boolean virtual camera toggle is replaced by the default
   ---
-  duration_ms: 0.316626
+  duration_ms: 0.153063
   ...
 1..35
 # tests 35
@@ -212,7 +212,7 @@ ok 35 - a non-boolean virtual camera toggle is replaced by the default
 # cancelled 0
 # skipped 0
 # todo 0
-# duration_ms 108.154532
+# duration_ms 62.903938
 TEST_EXIT=0
 
 === build ===
@@ -223,6 +223,6 @@ TEST_EXIT=0
 BUILD_EXIT=0
 
 === artifacts ===
--rw-r--r-- 1 runner runner 76525 Dec  6 19:03 main.js
--rw-r--r-- 1 runner runner   370 Dec  6 19:02 manifest.json
--rw-r--r-- 1 runner runner  4631 Dec  6 19:02 styles.css
+-rw-r--r-- 1 runner runner 81986 Dec  6 19:13 main.js
+-rw-r--r-- 1 runner runner   370 Dec  6 19:13 manifest.json
+-rw-r--r-- 1 runner runner  4631 Dec  6 19:13 styles.css
