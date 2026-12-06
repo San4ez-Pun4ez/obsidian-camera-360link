@@ -16,7 +16,7 @@ export async function captureStill(stream: MediaStream, videoEl: HTMLVideoElemen
 				if (blob && blob.size > 0) return blob;
 			}
 		} catch (e) {
-			console.warn("[collection-camera] takePhoto unavailable, using video frame", e);
+			console.warn("[camera-360link] takePhoto unavailable, using a video frame", e);
 		}
 	}
 
@@ -24,21 +24,21 @@ export async function captureStill(stream: MediaStream, videoEl: HTMLVideoElemen
 }
 
 export async function grabFrame(videoEl: HTMLVideoElement | null): Promise<Blob> {
-	if (!videoEl) throw new Error("Видеоэлемент недоступен");
+	if (!videoEl) throw new Error("Video element is unavailable");
 	const width = videoEl.videoWidth;
 	const height = videoEl.videoHeight;
-	if (!width || !height) throw new Error("Камера ещё не отдала кадр, подожди секунду");
+	if (!width || !height) throw new Error("The camera has not delivered a frame yet, wait a moment");
 
 	const canvas = document.createElement("canvas");
 	canvas.width = width;
 	canvas.height = height;
 	const ctx = canvas.getContext("2d");
-	if (!ctx) throw new Error("Canvas 2D недоступен");
+	if (!ctx) throw new Error("Canvas 2D is unavailable");
 	ctx.drawImage(videoEl, 0, 0, width, height);
 
 	return new Promise<Blob>((resolve, reject) => {
 		canvas.toBlob(
-			(blob) => (blob ? resolve(blob) : reject(new Error("Не удалось закодировать кадр"))),
+			(blob) => (blob ? resolve(blob) : reject(new Error("Failed to encode the frame"))),
 			"image/jpeg",
 			0.97,
 		);
