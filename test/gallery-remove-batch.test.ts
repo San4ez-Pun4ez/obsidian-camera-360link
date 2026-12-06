@@ -19,7 +19,9 @@ const noteOf = (copies: number[]): string =>
 		"## Заметки",
 	].join("\n");
 
-test("two of four photos are removed and the rest keep one separator each", () => {
+const gaps = (text: string): number => text.split("\n").filter((line) => line.trim() === ">").length;
+
+test("two of four photos are removed and the survivors stay separated once", () => {
 	const note = noteOf([1, 2, 3, 4]);
 	const result = removePhotosFromNote(note, [P + " №2.jpg", P + " №4.jpg"]);
 
@@ -29,35 +31,32 @@ test("two of four photos are removed and the rest keep one separator each", () =
 	assert.ok(!result.text.includes("№4"));
 	assert.ok(result.text.includes("№1"));
 	assert.ok(result.text.includes("№3"));
-	assert.equal(
-		result.text.split("\n").filter((line) => line.trim() === ">").length,
-		0,
-		"two neighbours are adjacent now, so no separator is left between them",
+	// photos 1 and 3 are neighbours now, so exactly one separator stays between them
+	assert.equal(gaps(result.text), 1);
+	assert.ok(
+		result.text.includes(embed(1) + "\n>\n" + embed(3)),
+		"the surviving photos sit in separate paragraphs",
 	);
 });
 
-test("removing three of five leaves exactly two separators", () => {
+test("removing three of five leaves exactly one separator for two survivors", () => {
 	const note = noteOf([1, 2, 3, 4, 5]);
 	const result = removePhotosFromNote(note, [P + " №2.jpg", P + " №4.jpg", P + " №5.jpg"]);
 
 	assert.ok(result);
-	assert.equal(result.text.split("\n").filter((line) => line.trim() === ">").length, 1);
+	assert.equal(gaps(result.text), 1);
 	assert.ok(result.text.includes("№1"));
 	assert.ok(result.text.includes("№3"));
 });
 
 test("removing every photo leaves only the callout header", () => {
 	const note = noteOf([1, 2, 3]);
-	const result = removePhotosFromNote(note, [
-		P + " №1.jpg",
-		P + " №2.jpg",
-		P + " №3.jpg",
-	]);
+	const result = removePhotosFromNote(note, [P + " №1.jpg", P + " №2.jpg", P + " №3.jpg"]);
 
 	assert.ok(result);
 	assert.equal(result.removed.length, 3);
 	assert.ok(result.text.includes("> [!cc-gallery]\n\n---"));
-	assert.ok(!result.text.includes("\n>\n"));
+	assert.equal(gaps(result.text), 0);
 });
 
 test("paths that are not in the note are reported separately", () => {
@@ -67,6 +66,7 @@ test("paths that are not in the note are reported separately", () => {
 	assert.ok(result);
 	assert.deepEqual(result.removed, [P + " №2.jpg"]);
 	assert.ok(result.text.includes("№1"));
+	assert.equal(gaps(result.text), 0, "one photo left means no separator under the header");
 });
 
 test("nothing mentioned means no change", () => {
