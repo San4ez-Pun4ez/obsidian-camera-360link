@@ -1,6 +1,13 @@
 # Roadmap
 
-## 0.6.3 — insertion diagnostics (current)
+## 0.6.4 — the note file is the only proof (current)
+
+- [x] Insertion verified by reading the note **file**, never the editor buffer
+- [x] An editor change is given 1.2 s to reach the file, then the file is written directly
+- [x] A leaf in reading view is written as a file: its editor buffer is never saved
+- [x] The debug note prints the buffer and the file lengths separately and flags a disagreement
+
+## 0.6.3 — insertion diagnostics
 
 - [x] Every capture that tries to reach a note records its decisions
 - [x] The chosen note, the resolved heading, the plan, the applied method and the verified result are written to `Camera 360Link Insert Debug.md`
