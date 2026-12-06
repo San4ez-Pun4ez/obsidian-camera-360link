@@ -1,4 +1,5 @@
 import type { CollectionCameraSettings } from "../settings";
+import { withPack } from "./preset-pack";
 
 export interface Preset {
 	id: string;
@@ -129,14 +130,28 @@ export const DEFAULT_PRESETS: Preset[] = [
 /** ids shipped by the plugin, in menu order */
 export const DEFAULT_PRESET_IDS = DEFAULT_PRESETS.map((preset) => preset.id);
 
+/**
+ * The preset actually used for a photo. Looks in the effective list, so a pack
+ * preset resolves while the pack is on, and a stale id falls back to the first
+ * entry instead of leaving the selector on `undefined`.
+ */
 export function getPreset(settings: CollectionCameraSettings, id: string): Preset {
-	const presets = settings.presets && settings.presets.length ? settings.presets : DEFAULT_PRESETS;
+	const presets = listPresets(settings);
 	return presets.find((preset) => preset.id === id) ?? presets[0];
 }
 
-/** presets offered by the frame selector in the capture panel */
+/**
+ * The presets offered by the frame selector and by the settings dropdown.
+ *
+ * The optional box and cartridge pack is appended last and only while
+ * `boxPresets` is on, so a user who photographs documents or cables keeps a short
+ * menu. Pack presets that were stored by an earlier session are filtered out when
+ * the toggle is off, which is why the pack is computed here rather than merged
+ * into the stored array.
+ */
 export function listPresets(settings: CollectionCameraSettings): Preset[] {
-	return settings.presets && settings.presets.length ? settings.presets : DEFAULT_PRESETS;
+	const stored = mergePresets(settings?.presets);
+	return withPack(stored, settings?.boxPresets === true);
 }
 
 function finiteOr(value: unknown, fallback: number): number {
@@ -186,6 +201,10 @@ export function normalizePreset(stored: unknown): Preset | null {
  * selector looks the same on every machine and a ratio added by an update simply
  * appears for an existing user. Custom presets keep their relative order after
  * them. A stored array of unknown shape falls back to the shipped list.
+ *
+ * The optional pack is not merged here: it is added by `listPresets`, so that
+ * turning the toggle off really removes those entries instead of leaving stored
+ * copies behind.
  */
 export function mergePresets(stored: unknown): Preset[] {
 	if (!Array.isArray(stored) || !stored.length) return DEFAULT_PRESETS.map((preset) => ({ ...preset }));
