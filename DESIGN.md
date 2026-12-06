@@ -152,16 +152,33 @@ replaces `#` with `-`, so `#{index}` became `-1`, and `nextIndex()` — which se
 `#(\d+)` — never matched, so the counter stayed at 1 forever.
 
 The `#` cannot be preserved: it is legal on disk but breaks every wikilink embed, since
-Obsidian parses `![[file#1.jpg]]` as "file, heading 1.jpg". Renaming support for it is
-therefore not an option.
+Obsidian parses `![[file#1.jpg]]` as "file, heading 1.jpg".
 
 The default template now uses the numero sign, `№{index}`, which survives sanitizing and
-carries no meaning inside a wikilink. `nextIndex()` recognizes `№N`, `#N` and `(N)`, and
-only inspects the part of the name after the note title, so digits inside a title or
-inside a date stamp can never be mistaken for an index.
+carries no meaning inside a wikilink. `nextIndex()` recognizes `№N`, `#N`, `(N)` and a
+trailing `-N`, and only inspects the part of the name after the note title, so digits
+inside a title or inside a date stamp can never be mistaken for an index.
 
-The general lesson: a template placeholder that contains a character the sanitizer
-strips is silently destroyed. Any future placeholder must be checked against `ILLEGAL`.
+### Migration, not just a new default
+
+Changing `DEFAULT_SETTINGS` was not enough. Settings are loaded with
+`Object.assign({}, DEFAULT_SETTINGS, await this.loadData())`, so a stored template from
+an older version always wins over the new default. An existing installation kept the
+broken `#{index}` and kept producing `-1`.
+
+`migrateSettings()` now runs on every load and repairs stored values that the current
+code cannot honour:
+
+- `#{index}` and `-{index}` become `№{index}`
+- missing or malformed arrays are replaced, so a hand-edited `data.json` cannot crash
+  the settings tab
+
+The repair is idempotent: a template already using `№` is left alone. Tests live in
+`test/settings-migration.test.ts`.
+
+The general lesson: a template placeholder containing a character the sanitizer strips
+is silently destroyed. Any future placeholder must be checked against `ILLEGAL`, and any
+change to a default needs a migration, because defaults never reach existing users.
 
 ## Folder layout
 
@@ -188,3 +205,5 @@ technical artifact meant to be pasted into an issue.
 - digital zoom is a sensor crop, so framing is done by moving the camera
 - heavy per-pixel work at full resolution belongs on the local processing server, not
   the UI thread
+- the capture panel holds the camera open, so diagnostics cannot probe that device
+  until the panel is closed
