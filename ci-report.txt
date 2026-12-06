@@ -1,151 +1,152 @@
 === obsidian-camera-360link CI report ===
-commit: 9a0aaf79972313ce7bbdd24d3dcf67ea90158a83
-date:   2026-12-06T17:52:08Z
+commit: 28b7985240c7181fde3d9a885ca0b7695695c3af
+date:   2026-12-06T17:53:13Z
 node:   v20.20.2
 npm:    10.8.2
 
 === typecheck ===
 
-> obsidian-camera-360link@0.3.2 typecheck
+> obsidian-camera-360link@0.3.3 typecheck
 > tsc -noEmit -skipLibCheck
 
 src/capture/stream.ts(61,3): error TS2345: Argument of type '(error: any) => { status: string; error: string; }' is not assignable to parameter of type '(reason: any) => PromiseLike<never>'.
   Property 'then' is missing in type '{ status: string; error: string; }' but required in type 'PromiseLike<never>'.
+src/ui/CameraView.ts(446,55): error TS2339: Property 'deletePreset' does not exist on type 'CameraView'.
 TYPECHECK_EXIT=2
 
 === tests ===
 
-> obsidian-camera-360link@0.3.2 test
+> obsidian-camera-360link@0.3.3 test
 > node -e "require('fs').mkdirSync('dist-test',{recursive:true})" && esbuild test/insert-plan.test.ts --bundle --platform=node --format=cjs --outfile=dist-test/insert-plan.test.cjs && esbuild test/settings-migration.test.ts --bundle --platform=node --format=cjs --outfile=dist-test/settings-migration.test.cjs && node --test dist-test/insert-plan.test.cjs dist-test/settings-migration.test.cjs
 
 
   dist-test/insert-plan.test.cjs  9.8kb
 
-⚡ Done in 2ms
+⚡ Done in 4ms
 
   dist-test/settings-migration.test.cjs  5.7kb
 
-⚡ Done in 2ms
+⚡ Done in 3ms
 TAP version 13
 # Subtest: heading comparison ignores emoji, case and punctuation
 ok 1 - heading comparison ignores emoji, case and punctuation
   ---
-  duration_ms: 2.457017
+  duration_ms: 4.866701
   ...
 # Subtest: section with existing photos and a rule right after them
 ok 2 - section with existing photos and a rule right after them
   ---
-  duration_ms: 0.417897
+  duration_ms: 0.822288
   ...
 # Subtest: section without a blank line before the rule
 ok 3 - section without a blank line before the rule
   ---
-  duration_ms: 0.25976
+  duration_ms: 0.505606
   ...
 # Subtest: empty section
 ok 4 - empty section
   ---
-  duration_ms: 0.154562
+  duration_ms: 0.331971
   ...
 # Subtest: section bounded by the next heading
 ok 5 - section bounded by the next heading
   ---
-  duration_ms: 0.135363
+  duration_ms: 0.290494
   ...
 # Subtest: section at the end of the file
 ok 6 - section at the end of the file
   ---
-  duration_ms: 0.113531
+  duration_ms: 0.258173
   ...
 # Subtest: subsection inside the section does not cut it short
 ok 7 - subsection inside the section does not cut it short
   ---
-  duration_ms: 0.140971
+  duration_ms: 0.290273
   ...
 # Subtest: frontmatter does not end a section that starts after it
 ok 8 - frontmatter does not end a section that starts after it
   ---
-  duration_ms: 0.120591
+  duration_ms: 0.236643
   ...
 # Subtest: anchor tag is found by substring
 ok 9 - anchor tag is found by substring
   ---
-  duration_ms: 0.862405
+  duration_ms: 1.895254
   ...
 # Subtest: anchor with a blank line after it
 ok 10 - anchor with a blank line after it
   ---
-  duration_ms: 0.268824
+  duration_ms: 0.561701
   ...
 # Subtest: anchor followed immediately by text
 ok 11 - anchor followed immediately by text
   ---
-  duration_ms: 0.210146
+  duration_ms: 0.333704
   ...
 # Subtest: anchor at the end of the file
 ok 12 - anchor at the end of the file
   ---
-  duration_ms: 0.137126
+  duration_ms: 0.318967
   ...
 # Subtest: paths already in the note are filtered out
 ok 13 - paths already in the note are filtered out
   ---
-  duration_ms: 0.115123
+  duration_ms: 0.255818
   ...
 # Subtest: embed styles
 ok 14 - embed styles
   ---
-  duration_ms: 0.184176
+  duration_ms: 0.363239
   ...
 # Subtest: a stored template with a hash is repaired to the numero sign
 ok 15 - a stored template with a hash is repaired to the numero sign
   ---
-  duration_ms: 1.017567
+  duration_ms: 2.115416
   ...
 # Subtest: a stored template already using the numero sign is untouched
 ok 16 - a stored template already using the numero sign is untouched
   ---
-  duration_ms: 0.15293
+  duration_ms: 0.271027
   ...
 # Subtest: the sanitizer artifact -{index} is repaired as well
 ok 17 - the sanitizer artifact -{index} is repaired as well
   ---
-  duration_ms: 0.125408
+  duration_ms: 0.269785
   ...
 # Subtest: an empty or missing template falls back to the default
 ok 18 - an empty or missing template falls back to the default
   ---
-  duration_ms: 0.108082
+  duration_ms: 0.217076
   ...
 # Subtest: repair is idempotent
 ok 19 - repair is idempotent
   ---
-  duration_ms: 0.100501
+  duration_ms: 0.241963
   ...
 # Subtest: a custom template without an index is preserved
 ok 20 - a custom template without an index is preserved
   ---
-  duration_ms: 0.085178
+  duration_ms: 0.225091
   ...
 # Subtest: migrateSettings repairs the stored template instead of keeping it
 ok 21 - migrateSettings repairs the stored template instead of keeping it
   ---
-  duration_ms: 0.210967
+  duration_ms: 0.385851
   ...
 # Subtest: migrateSettings supplies defaults for missing fields
 ok 22 - migrateSettings supplies defaults for missing fields
   ---
-  duration_ms: 0.460652
+  duration_ms: 0.894633
   ...
 # Subtest: migrateSettings survives malformed stored arrays
 ok 23 - migrateSettings survives malformed stored arrays
   ---
-  duration_ms: 0.238528
+  duration_ms: 0.462464
   ...
 # Subtest: migrateSettings tolerates junk input
 ok 24 - migrateSettings tolerates junk input
   ---
-  duration_ms: 0.183205
+  duration_ms: 0.357318
   ...
 1..24
 # tests 24
@@ -155,19 +156,20 @@ ok 24 - migrateSettings tolerates junk input
 # cancelled 0
 # skipped 0
 # todo 0
-# duration_ms 53.878964
+# duration_ms 98.808319
 TEST_EXIT=0
 
 === build ===
 
-> obsidian-camera-360link@0.3.2 build
+> obsidian-camera-360link@0.3.3 build
 > tsc -noEmit -skipLibCheck && node esbuild.config.mjs production
 
 src/capture/stream.ts(61,3): error TS2345: Argument of type '(error: any) => { status: string; error: string; }' is not assignable to parameter of type '(reason: any) => PromiseLike<never>'.
   Property 'then' is missing in type '{ status: string; error: string; }' but required in type 'PromiseLike<never>'.
+src/ui/CameraView.ts(446,55): error TS2339: Property 'deletePreset' does not exist on type 'CameraView'.
 BUILD_EXIT=2
 
 === artifacts ===
 ls: cannot access 'main.js': No such file or directory
--rw-r--r-- 1 runner runner  370 Dec  6 17:52 manifest.json
--rw-r--r-- 1 runner runner 3894 Dec  6 17:52 styles.css
+-rw-r--r-- 1 runner runner  370 Dec  6 17:53 manifest.json
+-rw-r--r-- 1 runner runner 3894 Dec  6 17:53 styles.css
