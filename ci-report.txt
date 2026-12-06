@@ -1,6 +1,6 @@
 === collection-camera CI report ===
-commit: b2e9d6f28118db6626d52413a7d4d0e4a018e38b
-date:   2026-12-06T13:22:04Z
+commit: 3b5faee1f4d2f483b89d885749173168c6e0eb2a
+date:   2026-12-06T13:47:10Z
 node:   v20.20.2
 npm:    10.8.2
 
@@ -9,12 +9,7 @@ npm:    10.8.2
 > obsidian-collection-camera@0.1.0 typecheck
 > tsc -noEmit -skipLibCheck
 
-src/ui/SettingsTab.ts(66,5): error TS2339: Property 'setPlaceholder' does not exist on type 'Setting'.
-test/insert-plan.test.ts(2,8): error TS1259: Module '"node:assert/strict"' can only be default-imported using the 'allowSyntheticDefaultImports' flag
-test/insert-plan.test.ts(20,36): error TS2345: Argument of type 'Section | null' is not assignable to parameter of type 'Section'.
-  Type 'null' is not assignable to type 'Section'.
-test/insert-plan.test.ts(147,21): error TS18047: 'section' is possibly 'null'.
-TYPECHECK_EXIT=2
+TYPECHECK_EXIT=0
 
 === tests ===
 
@@ -22,69 +17,69 @@ TYPECHECK_EXIT=2
 > node -e "require('fs').mkdirSync('dist-test',{recursive:true})" && esbuild test/insert-plan.test.ts --bundle --platform=node --format=cjs --outfile=dist-test/insert-plan.test.cjs && node --test dist-test/insert-plan.test.cjs
 
 
-  dist-test/insert-plan.test.cjs  13.3kb
+  dist-test/insert-plan.test.cjs  12.2kb
 
-⚡ Done in 3ms
+⚡ Done in 2ms
 TAP version 13
 # Subtest: heading comparison ignores emoji, case and punctuation
 ok 1 - heading comparison ignores emoji, case and punctuation
   ---
-  duration_ms: 2.374234
+  duration_ms: 1.911501
   ...
 # Subtest: real note without blank lines, --- right after the photos
 ok 2 - real note without blank lines, --- right after the photos
   ---
-  duration_ms: 0.445217
+  duration_ms: 0.32952
   ...
 # Subtest: real note with frontmatter above the heading
 ok 3 - real note with frontmatter above the heading
   ---
-  duration_ms: 0.245608
+  duration_ms: 0.169727
   ...
 # Subtest: content, blank line and * * * separator
 ok 4 - content, blank line and * * * separator
   ---
-  duration_ms: 0.188662
+  duration_ms: 0.135456
   ...
 # Subtest: no blank line before the rule
 ok 5 - no blank line before the rule
   ---
-  duration_ms: 0.187931
+  duration_ms: 0.141305
   ...
 # Subtest: empty section
 ok 6 - empty section
   ---
-  duration_ms: 0.137757
+  duration_ms: 0.076506
   ...
 # Subtest: section bounded by the next heading
 ok 7 - section bounded by the next heading
   ---
-  duration_ms: 0.191968
+  duration_ms: 0.120914
   ...
 # Subtest: section at the end of the file
 ok 8 - section at the end of the file
   ---
-  duration_ms: 0.838947
+  duration_ms: 0.086882
   ...
 # Subtest: subsection inside the photo section does not cut it short
 ok 9 - subsection inside the photo section does not cut it short
   ---
-  duration_ms: 0.251657
+  duration_ms: 0.765131
   ...
 # Subtest: frontmatter --- does not end a section that starts after it
 ok 10 - frontmatter --- does not end a section that starts after it
   ---
-  duration_ms: 0.198147
+  duration_ms: 0.143878
   ...
 # Subtest: paths already in the note are filtered out
 ok 11 - paths already in the note are filtered out
   ---
-  duration_ms: 0.187621
+  duration_ms: 0.097177
   ...
 # Subtest: embed styles
 ok 12 - embed styles
   ---
-  duration_ms: 0.142524
+  duration_ms: 0.090878
   ...
 1..12
 # tests 12
@@ -94,7 +89,7 @@ ok 12 - embed styles
 # cancelled 0
 # skipped 0
 # todo 0
-# duration_ms 61.755048
+# duration_ms 46.10867
 TEST_EXIT=0
 
 === build ===
@@ -102,14 +97,9 @@ TEST_EXIT=0
 > obsidian-collection-camera@0.1.0 build
 > tsc -noEmit -skipLibCheck && node esbuild.config.mjs production
 
-src/ui/SettingsTab.ts(66,5): error TS2339: Property 'setPlaceholder' does not exist on type 'Setting'.
-test/insert-plan.test.ts(2,8): error TS1259: Module '"node:assert/strict"' can only be default-imported using the 'allowSyntheticDefaultImports' flag
-test/insert-plan.test.ts(20,36): error TS2345: Argument of type 'Section | null' is not assignable to parameter of type 'Section'.
-  Type 'null' is not assignable to type 'Section'.
-test/insert-plan.test.ts(147,21): error TS18047: 'section' is possibly 'null'.
-BUILD_EXIT=2
+BUILD_EXIT=0
 
 === artifacts ===
-ls: cannot access 'main.js': No such file or directory
--rw-r--r-- 1 runner runner  368 Dec  6 13:21 manifest.json
--rw-r--r-- 1 runner runner 1964 Dec  6 13:21 styles.css
+-rw-r--r-- 1 runner runner 32066 Dec  6 13:47 main.js
+-rw-r--r-- 1 runner runner   368 Dec  6 13:47 manifest.json
+-rw-r--r-- 1 runner runner  1964 Dec  6 13:47 styles.css
