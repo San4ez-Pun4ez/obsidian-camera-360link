@@ -1,12 +1,16 @@
 name: Build and release
 
-# Builds the bundle on GitHub, so Node.js is not required on the user's machine.
-# Pushing to main rebuilds and refreshes the release for the current version.
+# Builds the bundle on GitHub, so Node.js is never required on the user's machine.
+# Also writes the raw output of typecheck/tests/build into ci-report.txt and commits
+# it back to main, because the maintainer's assistant cannot read Actions logs
+# (anonymous API access, no log download tool) but can read repository files.
 
 on:
   push:
     branches:
       - main
+    paths-ignore:
+      - "ci-report.txt"
   workflow_dispatch:
 
 permissions:
@@ -25,31 +29,77 @@ jobs:
       - name: Install dependencies
         run: npm install --no-audit --no-fund
 
-      - name: Type check
-        run: npm run typecheck
-
-      - name: Unit tests
-        run: npm test
-
-      - name: Build bundle
-        run: npm run build
-
-      - name: Read version
-        id: version
+      - name: Type check, tests, build
+        id: checks
         run: |
-          node -e "const m=require('./manifest.json');console.log('version='+m.version)" >> "$GITHUB_OUTPUT"
+          set +e
+          {
+            echo "=== collection-camera CI report ==="
+            echo "commit: ${GITHUB_SHA}"
+            echo "date:   $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            echo "node:   $(node -v 2>&1)"
+            echo "npm:    $(npm -v 2>&1)"
+            echo
+            echo "=== typecheck ==="
+            npm run typecheck 2>&1
+            echo "TYPECHECK_EXIT=$?"
+            echo
+            echo "=== tests ==="
+            npm test 2>&1
+            echo "TEST_EXIT=$?"
+            echo
+            echo "=== build ==="
+            npm run build 2>&1
+            echo "BUILD_EXIT=$?"
+            echo
+            echo "=== artifacts ==="
+            ls -la main.js manifest.json styles.css 2>&1
+          } > ci-report.txt 2>&1
+          cat ci-report.txt
+          # fail the job if any step failed, but only after the report exists
+          if grep -qE "TYPECHECK_EXIT=[1-9]|TEST_EXIT=[1-9]|BUILD_EXIT=[1-9]" ci-report.txt; then
+            echo "STATUS=FAILED" >> "$GITHUB_ENV"
+          else
+            echo "STATUS=OK" >> "$GITHUB_ENV"
+          fi
+          echo "REPORT_READY=1" >> "$GITHUB_ENV"
+
+      - name: Publish CI report back to the repository
+        if: always()
+        run: |
+          if [ ! -f ci-report.txt ]; then
+            echo "ci-report.txt was not produced, writing a stub"
+            echo "CI died before producing a report, check the Actions log manually." > ci-report.txt
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add ci-report.txt
+          if git diff --staged --quiet; then
+            echo "report unchanged, nothing to commit"
+          else
+            git commit -m "ci: build report [skip ci]"
+            git push
+          fi
 
       - name: Upload bundle as a workflow artifact
+        if: env.STATUS == 'OK'
         uses: actions/upload-artifact@v4
         with:
-          name: collection-camera-${{ steps.version.outputs.version }}
+          name: collection-camera-bundle
           path: |
             main.js
             manifest.json
             styles.css
           if-no-files-found: error
 
+      - name: Read version
+        if: env.STATUS == 'OK'
+        id: version
+        run: |
+          node -e "const m=require('./manifest.json');console.log('version='+m.version)" >> "$GITHUB_OUTPUT"
+
       - name: Publish release for the current version
+        if: env.STATUS == 'OK'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.version.outputs.version }}
@@ -61,3 +111,9 @@ jobs:
             main.js
             manifest.json
             styles.css
+
+      - name: Fail the job when checks failed
+        if: env.STATUS != 'OK'
+        run: |
+          echo "Checks failed, see ci-report.txt in the repository root."
+          exit 1
