@@ -12,6 +12,7 @@ import {
 import { captureStill, grabFrame } from "./capture/photo";
 import { CameraDevice } from "./types";
 import { Lang, translate } from "./i18n";
+import { buildReportBody } from "./diagnostics-body";
 
 export const REPORT_PATH = "Camera 360Link Diagnostics.md";
 
@@ -276,10 +277,10 @@ async function probeDevice(device: CameraDevice, settings: CollectionCameraSetti
  * full-resolution still beats a frame from the video stream.
  *
  * The report is written incrementally: the header lands on disk before the first
- * camera is touched, and every camera block is appended and flushed as soon as it
- * is ready. A run that dies halfway therefore still leaves a readable trail of
- * where it stopped, instead of leaving the previous report in place and looking
- * like nothing happened.
+ * camera is touched, and every camera block is flushed as soon as it is ready. A
+ * run that dies halfway therefore still leaves a trail of where it stopped,
+ * instead of leaving the previous report in place and looking like nothing
+ * happened.
  *
  * Every open has a deadline, and a busy device is skipped instead of blocking the
  * run. Progress is reported per camera.
@@ -299,21 +300,9 @@ export async function runDiagnostics(
 	/** last thing the run was doing, embedded into the in-progress marker */
 	let step = "starting";
 
-	const writeReport = async (finished: boolean): Promise<void> => {
-		const body = finished
-			? lines.join("\n")
-			: lines.join("\n") +
-				"\n\n---\n\n_[run in progress, started " +
-				startedAt +
-				", last step: " +
-				step +
-				"]_\n";
-		await app.vault.adapter.write(REPORT_PATH, body);
-	};
-
 	const flush = async (finished: boolean): Promise<void> => {
 		try {
-			await writeReport(finished);
+			await app.vault.adapter.write(REPORT_PATH, buildReportBody(lines, startedAt, step, finished));
 		} catch (e) {
 			console.error("[camera-360link] failed to write the diagnostics report", e);
 		}
@@ -385,7 +374,7 @@ export async function runDiagnostics(
 			lines.push(index + 1 + ". " + device.label + (device.virtual ? " — virtual" : ""));
 		});
 		lines.push("");
-		step = "camera list written, " + devices.length + " device(s)";
+		step = "device list written: " + devices.length + " camera(s)";
 		await flush(false);
 
 		for (let i = 0; i < devices.length; i++) {
