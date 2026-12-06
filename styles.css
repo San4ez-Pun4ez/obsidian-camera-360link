@@ -130,3 +130,30 @@
 	font-size: 11px;
 	border-radius: 3px;
 }
+
+.cc-quicktags-list {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+	margin-top: 8px;
+}
+
+.cc-quicktag-chip {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	padding: 3px 8px;
+	border-radius: 999px;
+	border: 1px solid var(--background-modifier-border);
+	font-size: 12px;
+}
+
+.cc-quicktag-chip button {
+	padding: 0;
+	width: 16px;
+	height: 16px;
+	line-height: 1;
+	font-size: 11px;
+	border-radius: 3px;
+	box-shadow: none;
+}
