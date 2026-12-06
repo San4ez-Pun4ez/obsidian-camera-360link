@@ -6,7 +6,7 @@ import {
 	MIN_IMAGE_QUALITY,
 	clampImageQuality,
 } from "../settings";
-import { getPreset } from "../pipeline/preset";
+import { getPreset, listPresets } from "../pipeline/preset";
 import { LanguageSetting } from "../i18n";
 import type { ImageFormat } from "../types";
 
@@ -32,6 +32,7 @@ export class Camera360LinkSettingTab extends PluginSettingTab {
 		this.renderInsertion(containerEl);
 		this.renderGallery(containerEl);
 		this.renderCapture(containerEl);
+		this.renderPresetRules(containerEl);
 		this.renderAutostart(containerEl);
 		this.renderDiagnostics(containerEl);
 		this.renderProcessing(containerEl);
@@ -292,13 +293,30 @@ export class Camera360LinkSettingTab extends PluginSettingTab {
 			.setName(this.t("settings.preset"))
 			.setDesc(this.t("settings.presetDesc"))
 			.addDropdown((dropdown) => {
-				for (const preset of this.plugin.settings.presets) dropdown.addOption(preset.id, preset.name);
-				dropdown.setValue(this.plugin.settings.presetId).onChange(async (value) => {
-					this.plugin.settings.presetId = value;
+				for (const preset of listPresets(this.plugin.settings)) dropdown.addOption(preset.id, preset.name);
+				dropdown.setValue(getPreset(this.plugin.settings, this.plugin.settings.presetId).id).onChange(
+					async (value) => {
+						this.plugin.settings.presetId = value;
+						await this.plugin.saveSettings();
+						this.display();
+					},
+				);
+			});
+
+		/*
+		 * The pack is opt-in. An ordinary note does not need nineteen ratios, and a
+		 * long menu makes the four that matter harder to hit.
+		 */
+		new Setting(containerEl)
+			.setName(this.t("settings.presetPack"))
+			.setDesc(this.t("settings.presetPackDesc"))
+			.addToggle((toggle) =>
+				toggle.setValue(this.plugin.settings.boxPresets).onChange(async (value) => {
+					this.plugin.settings.boxPresets = value;
 					await this.plugin.saveSettings();
 					this.display();
-				});
-			});
+				}),
+			);
 
 		const active = getPreset(this.plugin.settings, this.plugin.settings.presetId);
 		containerEl.createEl("p", {
@@ -327,6 +345,74 @@ export class Camera360LinkSettingTab extends PluginSettingTab {
 					}
 				}),
 			);
+	}
+
+	/**
+	 * Folder → preset rules.
+	 *
+	 * A collection keeps one folder per platform, and each platform has its own
+	 * box, so the aspect for a note is really a property of where the note lives.
+	 * The rule list is the smallest thing that expresses that without a template
+	 * engine: a folder, a preset, and the same matching the camera autostart uses.
+	 */
+	private renderPresetRules(containerEl: HTMLElement): void {
+		containerEl.createEl("h3", { text: this.t("settings.presetRules") });
+		containerEl.createEl("p", { cls: "setting-item-description", text: this.t("settings.presetRulesDesc") });
+
+		const presets = listPresets(this.plugin.settings);
+		const rules = this.plugin.settings.presetFolderRules ?? [];
+
+		if (!rules.length) {
+			containerEl.createEl("p", { cls: "setting-item-description", text: this.t("settings.presetRulesEmpty") });
+		}
+
+		rules.forEach((rule, index) => {
+			const setting = new Setting(containerEl)
+				.setName(this.t("settings.presetRulesFolder") + " " + (index + 1))
+				.addText((text) =>
+					text
+						.setPlaceholder(this.t("settings.presetRulesFolderPlaceholder"))
+						.setValue(rule.folder)
+						.onChange(async (value) => {
+							rule.folder = value.trim();
+							await this.plugin.saveSettings();
+						}),
+				)
+				.addDropdown((dropdown) => {
+					for (const preset of presets) dropdown.addOption(preset.id, preset.name);
+					dropdown.setValue(rule.presetId).onChange(async (value) => {
+						rule.presetId = value;
+						await this.plugin.saveSettings();
+					});
+				});
+
+			setting.addExtraButton((button) =>
+				button
+					.setIcon("trash")
+					.setTooltip(this.t("settings.presetRulesRemove"))
+					.onClick(async () => {
+						const current = this.plugin.settings.presetFolderRules ?? [];
+						this.plugin.settings.presetFolderRules = current.filter((_, i) => i !== index);
+						await this.plugin.saveSettings();
+						this.display();
+					}),
+			);
+		});
+
+		new Setting(containerEl).addButton((button) =>
+			button
+				.setButtonText(this.t("settings.presetRulesAdd"))
+				.setCta()
+				.onClick(async () => {
+					const current = this.plugin.settings.presetFolderRules ?? [];
+					this.plugin.settings.presetFolderRules = [
+						...current,
+						{ folder: "", presetId: this.plugin.settings.presetId },
+					];
+					await this.plugin.saveSettings();
+					this.display();
+				}),
+		);
 	}
 
 	/** camera startup rules and the folder list that drives them */
