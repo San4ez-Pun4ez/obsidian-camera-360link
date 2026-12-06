@@ -1,4 +1,4 @@
-import { App, PluginSettingTab, Setting } from "obsidian";
+import { App, Notice, PluginSettingTab, Setting } from "obsidian";
 import type Camera360LinkPlugin from "../main";
 import { DEFAULT_SETTINGS } from "../settings";
 import { getPreset } from "../pipeline/preset";
@@ -211,6 +211,20 @@ export class Camera360LinkSettingTab extends PluginSettingTab {
 						this.display();
 					}),
 			);
+
+		// same action as the command, for the people who look here first
+		new Setting(containerEl)
+			.setName(this.t("settings.fillGallery"))
+			.setDesc(this.t("settings.fillGalleryDesc"))
+			.addButton((button) =>
+				button
+					.setButtonText(this.t("settings.fillGalleryButton"))
+					.setCta()
+					.onClick(async () => {
+						await this.plugin.fillGalleryNow();
+						new Notice(this.t("settings.fillGalleryButton"));
+					}),
+			);
 	}
 
 	private renderCapture(containerEl: HTMLElement): void {
@@ -407,6 +421,21 @@ export class Camera360LinkSettingTab extends PluginSettingTab {
 			.addToggle((toggle) =>
 				toggle.setValue(this.plugin.settings.diagnosticsIncludeVirtual).onChange(async (value) => {
 					this.plugin.settings.diagnosticsIncludeVirtual = value;
+					await this.plugin.saveSettings();
+				}),
+			);
+
+		/*
+		 * Off by default. The debug note is what found the buffer-versus-file bug,
+		 * but it writes into the vault root on every capture, which is noise during
+		 * normal work.
+		 */
+		new Setting(containerEl)
+			.setName(this.t("settings.insertDebug"))
+			.setDesc(this.t("settings.insertDebugDesc"))
+			.addToggle((toggle) =>
+				toggle.setValue(this.plugin.settings.writeInsertDebug).onChange(async (value) => {
+					this.plugin.settings.writeInsertDebug = value;
 					await this.plugin.saveSettings();
 				}),
 			);
