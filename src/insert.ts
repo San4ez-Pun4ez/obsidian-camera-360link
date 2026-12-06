@@ -3,6 +3,7 @@ import { Shot } from "./types";
 import { CollectionCameraSettings } from "./settings";
 import { Lang, translate } from "./i18n";
 import {
+	applyPlan,
 	buildGalleryBlock,
 	findAnchorTag,
 	findSection,
@@ -17,14 +18,11 @@ export { buildEmbed, buildGalleryBlock, findSection, normalizeHeading, planInser
  * Two insertion modes:
  *  - cursor: put the gallery wherever the caret is
  *  - anchor: after the anchor tag if present, otherwise at the end of the anchor
- *    section
+ *    section, otherwise append at the end of the note
  *
- * The target is resolved through `resolveInsertTarget()`, so insertion works even
- * when the focus is in the side panel rather than in the editor, and the result is
- * verified so a failed write cannot look like a success.
- *
- * Paths already present in the note are skipped, so a repeated insert cannot
- * produce duplicate embeds.
+ * The plan is computed inside the transform, against the content as it is at
+ * write time, and the result is verified. Paths already present in the note are
+ * skipped, so a repeated insert cannot produce duplicate embeds.
  */
 export async function insertShots(
 	app: App,
@@ -55,52 +53,60 @@ export async function insertShots(
 	}
 
 	const block = buildGalleryBlock(fresh, settings);
-	const lines = source.split("\n");
 
-	let applied = false;
-
-	if (settings.insertionMode === "anchor") {
-		const anchorLine = findAnchorTag(lines, settings.anchorTag);
-		if (anchorLine >= 0) {
-			applied = await target.apply(planInsertAfterLine(lines, anchorLine, block));
-		} else {
-			const section = findSection(lines, settings.anchorHeading);
-			if (section) {
-				applied = await target.apply(planInsertion(lines, section, block));
-			} else {
-				new Notice(t("notice.anchorMissing"));
-			}
-		}
-	}
-
-	if (!applied) {
-		// cursor mode, or an anchor that could not be found
+	// cursor mode needs the caret, so it is handled on the view directly
+	if (settings.insertionMode === "cursor") {
 		const view = findMarkdownView(app, preferredFile);
-		if (view && target.kind === "editor") {
+		if (view && target.kind === "editor" && view.file?.path === target.file.path) {
 			const before = view.editor.getValue();
 			try {
 				view.editor.replaceRange("\n" + block + "\n", view.editor.getCursor());
 			} catch (e) {
 				console.warn("[camera-360link] cursor insertion failed", e);
 			}
-			applied = view.editor.getValue() !== before;
-		}
-
-		if (!applied) {
-			// no caret to honour: append to the end instead of doing nothing
-			const lastLine = Math.max(0, lines.length - 1);
-			applied = await target.apply({
-				line: lastLine,
-				ch: (lines[lastLine] ?? "").length,
-				text: "\n\n" + block + "\n",
-			});
+			if (view.editor.getValue() !== before) {
+				new Notice(
+					skipped > 0
+						? t("notice.insertedPartial", { count: fresh.length, skipped })
+						: t("notice.inserted", { count: fresh.length }),
+				);
+				return { ok: true, inserted: fresh.length };
+			}
+			// no caret to trust: fall through and append at the end instead
 		}
 	}
 
-	if (!applied) {
+	let anchorMissing = false;
+
+	const changed = await target.applyTransform((current) => {
+		const lines = current.split("\n");
+
+		if (settings.insertionMode === "anchor") {
+			const anchorLine = findAnchorTag(lines, settings.anchorTag);
+			if (anchorLine >= 0) {
+				return applyPlan(lines, planInsertAfterLine(lines, anchorLine, block)).join("\n");
+			}
+			const section = findSection(lines, settings.anchorHeading);
+			if (section) {
+				return applyPlan(lines, planInsertion(lines, section, block)).join("\n");
+			}
+			anchorMissing = true;
+		}
+
+		// append at the end, still skipping anything already written
+		const stillFresh = fresh.filter((shot) => !current.includes(shot.finalPath));
+		if (!stillFresh.length) return null;
+		const tail = Math.max(0, lines.length - 1);
+		const text = "\n\n" + buildGalleryBlock(stillFresh, settings) + "\n";
+		return applyPlan(lines, { line: tail, ch: (lines[tail] ?? "").length, text }).join("\n");
+	});
+
+	if (!changed) {
 		new Notice(t("notice.insertFailed", { error: target.file.basename }));
 		return { ok: false, inserted: 0 };
 	}
+
+	if (anchorMissing) new Notice(t("notice.anchorMissing"));
 
 	new Notice(
 		skipped > 0
