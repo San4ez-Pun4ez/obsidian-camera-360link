@@ -1,19 +1,19 @@
 === collection-camera CI report ===
-commit: d754fbdb7239fe4a32af947f14817730be7101c4
-date:   2026-12-06T13:55:08Z
+commit: 2f33f28f01525bbee424b784b85eb40683fc035d
+date:   2026-12-06T15:29:49Z
 node:   v20.20.2
 npm:    10.8.2
 
 === typecheck ===
 
-> obsidian-collection-camera@0.1.0 typecheck
+> obsidian-camera-360link@0.2.0 typecheck
 > tsc -noEmit -skipLibCheck
 
 TYPECHECK_EXIT=0
 
 === tests ===
 
-> obsidian-collection-camera@0.1.0 test
+> obsidian-camera-360link@0.2.0 test
 > node -e "require('fs').mkdirSync('dist-test',{recursive:true})" && esbuild test/insert-plan.test.ts --bundle --platform=node --format=cjs --outfile=dist-test/insert-plan.test.cjs && node --test dist-test/insert-plan.test.cjs
 
 
@@ -24,62 +24,62 @@ TAP version 13
 # Subtest: heading comparison ignores emoji, case and punctuation
 ok 1 - heading comparison ignores emoji, case and punctuation
   ---
-  duration_ms: 2.204944
+  duration_ms: 2.304329
   ...
 # Subtest: real note without blank lines, --- right after the photos
 ok 2 - real note without blank lines, --- right after the photos
   ---
-  duration_ms: 0.442162
+  duration_ms: 0.397976
   ...
 # Subtest: real note with frontmatter above the heading
 ok 3 - real note with frontmatter above the heading
   ---
-  duration_ms: 0.239659
+  duration_ms: 0.210849
   ...
 # Subtest: content, blank line and * * * separator
 ok 4 - content, blank line and * * * separator
   ---
-  duration_ms: 0.187741
+  duration_ms: 0.149408
   ...
 # Subtest: no blank line before the rule
 ok 5 - no blank line before the rule
   ---
-  duration_ms: 0.192399
+  duration_ms: 0.157811
   ...
 # Subtest: empty section
 ok 6 - empty section
   ---
-  duration_ms: 0.141763
+  duration_ms: 0.097094
   ...
 # Subtest: section bounded by the next heading
 ok 7 - section bounded by the next heading
   ---
-  duration_ms: 0.183135
+  duration_ms: 0.164333
   ...
 # Subtest: section at the end of the file
 ok 8 - section at the end of the file
   ---
-  duration_ms: 0.134912
+  duration_ms: 0.106579
   ...
 # Subtest: subsection inside the photo section does not cut it short
 ok 9 - subsection inside the photo section does not cut it short
   ---
-  duration_ms: 0.822793
+  duration_ms: 0.74737
   ...
 # Subtest: frontmatter --- does not end a section that starts after it
 ok 10 - frontmatter --- does not end a section that starts after it
   ---
-  duration_ms: 0.191768
+  duration_ms: 0.170775
   ...
 # Subtest: paths already in the note are filtered out
 ok 11 - paths already in the note are filtered out
   ---
-  duration_ms: 0.144276
+  duration_ms: 0.122264
   ...
 # Subtest: embed styles
 ok 12 - embed styles
   ---
-  duration_ms: 0.136104
+  duration_ms: 0.108308
   ...
 1..12
 # tests 12
@@ -89,17 +89,17 @@ ok 12 - embed styles
 # cancelled 0
 # skipped 0
 # todo 0
-# duration_ms 55.838286
+# duration_ms 43.657412
 TEST_EXIT=0
 
 === build ===
 
-> obsidian-collection-camera@0.1.0 build
+> obsidian-camera-360link@0.2.0 build
 > tsc -noEmit -skipLibCheck && node esbuild.config.mjs production
 
 BUILD_EXIT=0
 
 === artifacts ===
--rw-r--r-- 1 runner runner 40621 Dec  6 13:55 main.js
--rw-r--r-- 1 runner runner   368 Dec  6 13:55 manifest.json
--rw-r--r-- 1 runner runner  1964 Dec  6 13:55 styles.css
+-rw-r--r-- 1 runner runner 40015 Dec  6 15:29 main.js
+-rw-r--r-- 1 runner runner   370 Dec  6 15:29 manifest.json
+-rw-r--r-- 1 runner runner  1964 Dec  6 15:29 styles.css
