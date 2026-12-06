@@ -142,6 +142,10 @@ const EN: Dict = {
 	"settings.sharpness": "Blur warning threshold",
 	"settings.sharpnessDesc": "Below this sharpness score the plugin suggests retaking the photo. 0 disables the check.",
 
+	"settings.diagnostics": "Diagnostics",
+	"settings.diagVirtual": "Probe virtual cameras during diagnostics",
+	"settings.diagVirtualDesc": "Also measure OBS, NVIDIA Broadcast, Animaze and similar drivers. Off by default: each of them adds several seconds and they rarely matter for capture.",
+
 	"settings.processing": "Local processing server",
 	"settings.server": "Server URL",
 	"settings.serverDesc": "Optional: background removal, tagging, duplicate search. Leave empty to stay fully offline.",
@@ -277,6 +281,10 @@ const RU: Dict = {
 	"settings.quickTagsRemove": "Удалить",
 	"settings.sharpness": "Порог предупреждения о смазе",
 	"settings.sharpnessDesc": "Ниже этого значения плагин предложит переснять. 0 — отключить проверку.",
+
+	"settings.diagnostics": "Диагностика",
+	"settings.diagVirtual": "Опрашивать виртуальные камеры при диагностике",
+	"settings.diagVirtualDesc": "Дополнительно проверять OBS, NVIDIA Broadcast, Animaze и подобные драйверы. По умолчанию выключено: каждый добавляет несколько секунд, а для съёмки они обычно не нужны.",
 
 	"settings.processing": "Локальный сервер обработки",
 	"settings.server": "Адрес сервера",
