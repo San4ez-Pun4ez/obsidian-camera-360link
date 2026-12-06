@@ -20,42 +20,37 @@ styling removes it entirely:
 What remains is the `.callout-content` grid: two columns of photographs with no
 frame around them. The body still carries the bare `>` lines between photos,
 because Obsidian joins consecutive quoted lines into one paragraph and a grid can
-place only one item per paragraph:
+place only one item per paragraph.
 
-```markdown
-## 📸 Фотография моей копии
+## Deleting photos: two modes, one order
 
-> [!cc-gallery]
-> ![[Camera Captures/PlayStation 1/текен 3 №1.jpg|400]]
->
-> ![[Camera Captures/PlayStation 1/текен 3 №2.jpg|400]]
-```
+A confirmation dialog asks **how** to delete, not only whether:
 
-## Deleting one photo
+| Mode | Note | File on disk | Raw original |
+|---|---|---|---|
+| Remove from note only | embed removed | kept in `Camera Captures` | kept in `_raw/` |
+| Remove from note and disk | embed removed | moved to the trash | moved to the trash |
 
-A photo that came out badly has to be removable where it is seen — in the note —
-not by editing markup. A markdown post processor decorates every image inside a
-gallery callout with a `×` button that appears on hover.
+The distinction is not decoration. A photo can be wrong for one note and still
+worth keeping: a second angle that belongs in another note, or a frame to
+re-render later from the raw original once a preset changes. Making "delete
+everything" the only option turns a curation mistake into data loss.
 
-Three details decide whether this works in practice.
+Three implementation rules follow.
 
-**Recovering the path.** A post processor has the rendered DOM, not the source.
-For `![[path|400]]` Obsidian renders `.internal-embed` with a `src` attribute that
-holds the link without brackets and width; for `![name](path)` it renders an
-`<img>` whose `src` is an `app://` URL with the path percent-encoded. Both shapes
-are handled, and anything with an `http` or `data` scheme is refused because there
-is no vault file behind it to trash.
+**Recovering the path.** A markdown post processor has the rendered DOM, not the
+source. For `![[path|400]]` Obsidian renders `.internal-embed` with a `src`
+attribute that holds the link without brackets and width; for `![name](path)` it
+renders an `<img>` whose `src` is an `app://` URL with the path percent-encoded.
+Both shapes are handled, and anything with an `http` or `data` scheme is refused
+because there is no vault file behind it to trash.
 
-**Idempotence.** Post processors run again on every re-render, so decorating twice
-must not stack two buttons on one image. The check is a simple "does this wrapper
-already contain a button".
+**Order of operations.** The embeds leave the note **first**, the files are
+trashed **after**. Trashing first and failing to edit the note leaves a broken
+embed — much harder to notice than a photo that is merely still there. A markup
+removal that changes nothing aborts the whole operation, whatever the mode.
 
-**Order of operations.** The embed leaves the note **first**, the files are trashed
-**after**. Trashing first and failing to edit the note leaves a broken embed —
-much harder to notice than a photo that is merely still there. A markup removal
-that changes nothing aborts the whole operation.
-
-Removal also has to clean up after itself, which is a pure function
+**Cleanup.** Removal has to clean up after itself, which is a pure function
 (`src/gallery-remove.ts`) with tests:
 
 | Situation after removing a line | Cleanup |
@@ -64,77 +59,109 @@ Removal also has to clean up after itself, which is a pure function
 | two bare `>` now adjacent | collapsed into one |
 | a bare `>` at the end of the callout | dropped |
 
-Without that, every deletion would leave an extra empty gap, and deleting ten
-photos would leave a visible hole in the note. Only quoted runs that begin with a
-`[!cc-gallery]` header are touched, so a foreign callout elsewhere keeps its own
-formatting.
+Without that, every deletion would leave an extra empty gap. Only quoted runs
+that begin with a `[!cc-gallery]` header are touched, so a foreign callout
+elsewhere keeps its own formatting.
 
-The file and its raw original are trashed with `vault.trash(file, false)`, which
-means the Obsidian trash rather than the system one, so a mistake is recoverable.
 The raw copy is matched by **file name without extension**, because it keeps the
 camera's own format and therefore usually a different extension.
 
-## Eight aspects instead of four
+## Batch removal is one write
 
-`Original`, `16:9`, `9:16`, `4:3`, `3:4`, `3:2`, `2:3`, `1:1`. Both orientations
-matter because the camera is mounted in a fixed position: a cartridge lying on the
-table and a box standing up need different crops, and turning the object is not
-always possible.
+`removePhotosFromNote(text, paths)` drops every mentioned line in a single pass and
+tidies the separators **once**, then returns the text and the list of paths that
+were really present.
 
-### Migrating the stored list
+Doing it line by line instead would run the cleanup several times over a note that
+is momentarily full of doubled gaps — and every intermediate result would be
+written to disk, which the editor would show as a jumping gallery. One transform,
+one write, one visible change.
 
-A stored `presets` array would otherwise pin an existing user to the four ratios
-of 0.7.0 forever. `mergePresets()` rebuilds the list from code:
+The return value separates "nothing was mentioned" (`null`) from "removed
+everything" (`{ text }`), so the caller can report the right notice and abort
+before touching any file.
 
-- every shipped preset is re-adopted from `DEFAULT_PRESETS`, in canonical order
-- custom presets (unknown ids) are preserved and appended after them
-- a duplicate id is kept once, the first wins
-- junk entries are skipped, and a non-array falls back to the shipped list
+## Selection state lives outside the DOM
 
-Re-adopting rather than merging is deliberate. The stored values of 0.7.0's
-presets carry `marginPct: 0.04` and `longSide: 2400`, which only made sense while
-the renderer padded the canvas and downscaled to a round number. Keeping them
-would keep shrinking every crop for no reason. A preset id that no longer exists,
-such as a removed custom one, falls back to the first entry so the selector cannot
-start on `undefined`.
+Multi-select needs state that survives a re-render: a markdown post processor runs
+again whenever the note changes, and rebuilding the DOM would otherwise drop the
+selection on every keystroke in another pane.
 
-## Global compression quality
+The state is a `Map` keyed by note path, holding `{ active, selected }`. It is read
+when the gallery is decorated, so a re-render restores the checkboxes and the
+action bar instead of starting over. It is keyed by path rather than kept globally
+so that switching notes does not leave a delete bar floating over a different
+gallery.
 
-Quality used to live only inside preset objects, which meant changing it required
-editing the data file by hand. It is now a single setting, `imageQuality`, 70–100%
-with 95% as the default.
+Three UI rules keep the note readable:
 
-Precedence is explicit: the **global setting wins** over `preset.quality`,
-because its whole purpose is to control the size/detail balance for the library
-without touching presets. The preset value remains as the fallback for a preset
-re-rendered without settings. PNG ignores both, being lossless.
+- the `×` and the checkboxes are hidden until hover, and the select toggle sits in
+  the corner of the gallery where it is out of the way of the photographs
+- in select mode the single `×` is hidden, because two competing ways to remove one
+  photo in the same square is a way to click the wrong one
+- the action bar appears only when at least one photo is selected, and says how
+  many
 
-70% is a floor rather than an arbitrary number: below it, artefacts become visible
-on the text and labels that a collection photo usually has to keep readable.
+The default of the batch dialog is "remove from note only": a wrong selection of
+twenty photos then costs one undo of the note, not twenty files.
 
-## Reset to defaults
+## Preset pack: computed, not stored
 
-The most common way a shoot goes wrong is a stray digital zoom click: it crops the
-sensor, and every following photo is soft in a way that is easy to blame on focus.
-The **Reset to defaults** button in the camera controls undoes it in one click.
+The base list holds eight generic ratios. A collection of boxes and cartridges
+needs the exact proportions of the object instead: a jewel case is 142×125 mm, a
+DVD case 135×190 mm, and a generic 4:3 always leaves a strip of the table in the
+photo.
 
-The patch is computed from `getCapabilities()`, never hardcoded:
+The pack adds thirteen presets with real millimetre proportions, and it is a
+setting, off by default: twenty-one entries in a frame menu make the four that
+matter harder to hit.
 
-- **zoom** — UVC drivers use either a multiplier (`1..4`) or a percentage
-  (`100..400`). Sending `100` to a multiplier device asks for a hundredfold
-  magnification and the constraint is rejected, so the neutral value is taken from
-  the range: `1` when it is inside, else `100` when it is inside, else the low end
-- **pan and tilt** — `0` when the range contains it, otherwise the nearest end, so
-  a camera with `pan: 10..90` resets to `10` instead of sending an invalid `0`
-- **focus and white balance** — `continuous`, which is what Chromium reports for
-  automatic modes; `auto` is only used if a driver actually lists it
-- **focus distance, brightness, contrast** are left alone: auto focus decides the
-  distance itself, and a preferred brightness is not a mistake to undo
+The important structural decision is that the pack is **not merged into the stored
+array**:
 
-Only controls the device reports are included, so the reset never sends a
-constraint the camera cannot honour. The sliders and mode selects are updated in
-place afterwards, so the block does not collapse and the numbers on screen match
-what the camera now does.
+```ts
+listPresets(settings) // mergePresets(stored) → withPack(…, settings.boxPresets)
+```
+
+Merging it into storage would make the toggle one-way: turning it off would have
+to hunt down and delete thirteen entries, and any stale copy would reappear. As a
+computed layer, `withPack` filters pack ids out when the toggle is off and appends
+them in canonical order when it is on. A stored copy from an earlier session is
+therefore harmless, and turning the toggle off really removes those entries.
+
+Custom presets keep their place after the base presets and before the pack.
+
+## Folder rules: specificity, not order
+
+`resolvePresetForPath()` answers "which preset does this note want". A collection
+keeps one folder per platform, and each platform has its own box, so the aspect is
+really a property of where the note lives.
+
+Matching reuses `isInFolders()` from the camera autostart, which means:
+
+- subfolders inherit the rule of their parent
+- a sibling with a shared prefix does not match: `PlayStation 2` does not catch
+  `PlayStation 2 Beta`
+- backslashes, doubled slashes and stray leading or trailing slashes are
+  normalized before comparing
+
+On top of that, the **most specific folder wins** — the longest normalized folder
+path among the matching rules. Writing `Collection` → `1:1` and
+`Collection/PlayStation 1` → `box-jewel` therefore behaves as expected regardless
+of the order the rules were added in.
+
+A rule is resolved against the **effective** preset list, so a rule pointing at a
+pack preset simply does not fire while the pack is off. The alternative — applying
+it and letting the lookup fall back — would silently reset the user's chosen frame
+to `Original` every time such a note opened, which looks like a bug rather than a
+rule.
+
+The switch happens on `file-open` and `active-leaf-change`, i.e. exactly when the
+user moves between notes. It only writes settings when the value actually changes,
+so switching tabs back and forth does not produce a save per keystroke. When the
+capture panel is open the selector and the frame overlay are refreshed in place,
+because a preset that changed without redrawing the frame would be worse than no
+rule at all.
 
 ## Insertion: transform, not a pre-computed plan
 
@@ -269,6 +296,35 @@ hid the result: the aspect had to be imagined. The selector now sits directly un
 the preview, writes the same `presetId` the settings use, and redraws the overlay
 on change.
 
+## Global compression quality
+
+Quality used to live only inside preset objects, which meant changing it required
+editing the data file by hand. It is now a single setting, `imageQuality`, 70–100%
+with 95% as the default.
+
+Precedence is explicit: the **global setting wins** over `preset.quality`,
+because its whole purpose is to control the size/detail balance for the library
+without touching presets. PNG ignores both, being lossless. 70% is a floor rather
+than an arbitrary number: below it, artefacts appear on the text and labels a
+collection photo usually has to keep readable.
+
+## Reset to defaults
+
+The most common way a shoot goes wrong is a stray digital zoom click: it crops the
+sensor, and every following photo is soft in a way that is easy to blame on focus.
+The **Reset to defaults** button in the camera controls undoes it in one click.
+
+The patch is computed from `getCapabilities()`, never hardcoded:
+
+- **zoom** — UVC drivers use either a multiplier (`1..4`) or a percentage
+  (`100..400`). Sending `100` to a multiplier device asks for a hundredfold
+  magnification and the constraint is rejected, so the neutral value is taken from
+  the range: `1` when it is inside, else `100` when it is inside, else the low end
+- **pan and tilt** — `0` when the range contains it, otherwise the nearest end
+- **focus and white balance** — `continuous`, which is what Chromium reports for
+  automatic modes; `auto` is only used if a driver actually lists it
+- **focus distance, brightness, contrast** are left alone
+
 ## Filling the gallery from the folder
 
 A broken insertion can leave a whole shoot on disk and unattached, and a physical
@@ -289,8 +345,8 @@ and the numbering of the callout stays in order.
 
 `Camera 360Link Insert Debug.md` is what found the buffer-versus-file bug. It is
 now off by default because it writes into the vault root on every capture, which is
-noise during normal work. Turning it on is a single toggle under Diagnostics; the
-report format stays a pure module with tests, so it cannot rot while disabled.
+noise during normal work. The report format stays a pure module with tests, so it
+cannot rot while disabled.
 
 ## Camera power
 
@@ -305,11 +361,14 @@ so a stopped camera does not silently swallow a capture.
 trimmed, both line endings accepted, backslashes converted, doubled slashes
 collapsed, leading and trailing slashes removed. A note matches a folder when the
 path equals it or starts with `folder + "/"`, so subfolders are included but a
-sibling with a shared prefix is not: `ProjectsOld` does not match `Projects`.
+sibling with a shared prefix is not.
 
 If the folder list is empty, both rules are skipped entirely. Without that guard an
 empty list would mean "nothing matches", and `autoStopOnLeave` would release the
 camera on every navigation.
+
+The same matching serves the preset rules, which is why specificity there is
+expressed as folder length rather than a second comparison implementation.
 
 ## Quick zoom
 
@@ -369,3 +428,5 @@ settles and the renderer waits forever.
 - a crop cannot invent pixels: a 4:3 preset on a 16:9 sensor keeps 75% of the
   width, every pixel of the height
 - deleting a photo goes through the Obsidian trash, not the system one
+- a folder rule only fires while its preset exists in the current list; a pack
+  preset with the pack off is ignored rather than applied
