@@ -1,95 +1,95 @@
-=== collection-camera CI report ===
-commit: 8a0923d098d3574584ffff6187b8ae2efdf0789d
-date:   2026-12-06T15:50:00Z
+=== obsidian-camera-360link CI report ===
+commit: 386d51e942e669f5ab7eb5f00438ff111051ddc4
+date:   2026-12-06T16:54:05Z
 node:   v20.20.2
 npm:    10.8.2
 
 === typecheck ===
 
-> obsidian-camera-360link@0.2.0 typecheck
+> obsidian-camera-360link@0.3.0 typecheck
 > tsc -noEmit -skipLibCheck
 
 TYPECHECK_EXIT=0
 
 === tests ===
 
-> obsidian-camera-360link@0.2.0 test
+> obsidian-camera-360link@0.3.0 test
 > node -e "require('fs').mkdirSync('dist-test',{recursive:true})" && esbuild test/insert-plan.test.ts --bundle --platform=node --format=cjs --outfile=dist-test/insert-plan.test.cjs && node --test dist-test/insert-plan.test.cjs
 
 
   dist-test/insert-plan.test.cjs  9.8kb
 
-⚡ Done in 3ms
+⚡ Done in 2ms
 TAP version 13
 # Subtest: heading comparison ignores emoji, case and punctuation
 ok 1 - heading comparison ignores emoji, case and punctuation
   ---
-  duration_ms: 3.437103
+  duration_ms: 2.46717
   ...
 # Subtest: section with existing photos and a rule right after them
 ok 2 - section with existing photos and a rule right after them
   ---
-  duration_ms: 0.60569
+  duration_ms: 0.476855
   ...
 # Subtest: section without a blank line before the rule
 ok 3 - section without a blank line before the rule
   ---
-  duration_ms: 0.409161
+  duration_ms: 0.272028
   ...
 # Subtest: empty section
 ok 4 - empty section
   ---
-  duration_ms: 0.213412
+  duration_ms: 0.141482
   ...
 # Subtest: section bounded by the next heading
 ok 5 - section bounded by the next heading
   ---
-  duration_ms: 0.206539
+  duration_ms: 0.127
   ...
 # Subtest: section at the end of the file
 ok 6 - section at the end of the file
   ---
-  duration_ms: 0.210626
+  duration_ms: 0.11344
   ...
 # Subtest: subsection inside the section does not cut it short
 ok 7 - subsection inside the section does not cut it short
   ---
-  duration_ms: 0.211148
+  duration_ms: 0.174011
   ...
 # Subtest: frontmatter does not end a section that starts after it
 ok 8 - frontmatter does not end a section that starts after it
   ---
-  duration_ms: 0.181533
+  duration_ms: 0.126279
   ...
 # Subtest: anchor tag is found by substring
 ok 9 - anchor tag is found by substring
   ---
-  duration_ms: 1.170394
+  duration_ms: 0.794271
   ...
 # Subtest: anchor with a blank line after it
 ok 10 - anchor with a blank line after it
   ---
-  duration_ms: 0.379345
+  duration_ms: 0.269985
   ...
 # Subtest: anchor followed immediately by text
 ok 11 - anchor followed immediately by text
   ---
-  duration_ms: 0.246564
+  duration_ms: 0.177336
   ...
 # Subtest: anchor at the end of the file
 ok 12 - anchor at the end of the file
   ---
-  duration_ms: 0.199846
+  duration_ms: 0.134883
   ...
 # Subtest: paths already in the note are filtered out
 ok 13 - paths already in the note are filtered out
   ---
-  duration_ms: 0.200698
+  duration_ms: 0.118217
   ...
 # Subtest: embed styles
 ok 14 - embed styles
   ---
-  duration_ms: 0.250623
+  duration_ms: 0.209404
   ...
 1..14
 # tests 14
@@ -99,17 +99,17 @@ ok 14 - embed styles
 # cancelled 0
 # skipped 0
 # todo 0
-# duration_ms 77.670201
+# duration_ms 51.969377
 TEST_EXIT=0
 
 === build ===
 
-> obsidian-camera-360link@0.2.0 build
+> obsidian-camera-360link@0.3.0 build
 > tsc -noEmit -skipLibCheck && node esbuild.config.mjs production
 
 BUILD_EXIT=0
 
 === artifacts ===
--rw-r--r-- 1 runner runner 49765 Dec  6 15:50 main.js
--rw-r--r-- 1 runner runner   370 Dec  6 15:49 manifest.json
--rw-r--r-- 1 runner runner  2391 Dec  6 15:49 styles.css
+-rw-r--r-- 1 runner runner 49765 Dec  6 16:54 main.js
+-rw-r--r-- 1 runner runner   370 Dec  6 16:53 manifest.json
+-rw-r--r-- 1 runner runner  2391 Dec  6 16:53 styles.css
