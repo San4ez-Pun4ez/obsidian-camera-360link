@@ -1,5 +1,5 @@
 import type { CameraPreset } from "../types";
-import { hasAnyControl, RangeCap, readControls, readState } from "../capture/controls";
+import { hasAnyControl, RangeCap, readControls, readState, resetCameraPatch } from "../capture/controls";
 import { renderPresetsPanel } from "./presets-panel";
 
 export interface ControlsPanelOptions {
@@ -104,8 +104,12 @@ export function renderControlsPanel(options: ControlsPanelOptions): ControlsHand
 				if (slider) patch.colorTemperature = Number(slider.value);
 			}
 			queueApply(patch);
+			selects[key] = select;
 		});
+		selects[key] = select;
 	};
+
+	const selects: Record<string, HTMLSelectElement> = {};
 
 	const details = host.createEl("details", { cls: "cc-ctl-block" });
 	const summary = details.createEl("summary", { text: t("panel.controls") });
@@ -130,6 +134,39 @@ export function renderControlsPanel(options: ControlsPanelOptions): ControlsHand
 	const extra = body.createDiv({ cls: "cc-ctl-group" });
 	addSlider(extra, "brightness", "panel.brightness", controls.brightness);
 	addSlider(extra, "contrast", "panel.contrast", controls.contrast);
+
+	/*
+	 * A stray digital zoom is the most common way a photo session goes wrong: one
+	 * accidental click crops the sensor and every following photo is soft. The reset
+	 * undoes that, centres the gimbal and hands focus and white balance back to the
+	 * camera, and it updates the sliders in place so the block does not collapse.
+	 */
+	const resetRow = body.createDiv({ cls: "cc-ctl-group cc-ctl-reset" });
+	const resetBtn = resetRow.createEl("button", {
+		text: t("panel.resetControls"),
+		cls: "cc-ctl-reset-btn",
+		attr: { title: t("panel.resetControlsTooltip") },
+	});
+	resetBtn.addEventListener("click", () => {
+		const patch = resetCameraPatch(controls);
+		if (!Object.keys(patch).length) return;
+		queueApply(patch);
+		for (const key of Object.keys(patch)) {
+			const value = patch[key];
+			if (typeof value !== "number") continue;
+			const input = inputs[key];
+			if (!input) continue;
+			input.value = String(value);
+			const label = values[key];
+			if (label) label.setText(String(value));
+		}
+		for (const key of Object.keys(patch)) {
+			if (key !== "focusMode" && key !== "whiteBalanceMode") continue;
+			const select = selects[key];
+			const value = patch[key];
+			if (select && typeof value === "string") select.value = value;
+		}
+	});
 
 	renderPresetsPanel({
 		host: body,
