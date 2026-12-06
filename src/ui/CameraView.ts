@@ -1,4 +1,4 @@
-import { ItemView, Notice, WorkspaceLeaf } from "obsidian";
+import { ItemView, Notice, TFile, WorkspaceLeaf } from "obsidian";
 import type Camera360LinkPlugin from "../main";
 import { CameraDevice, CameraPreset, Shot } from "../types";
 import { findDeviceByLabel, listCameras, warmUpPermissions } from "../capture/devices";
@@ -28,6 +28,8 @@ export const VIEW_TYPE_CAMERA = "camera-360link-view";
 export interface CaptureOptions {
 	/** write the photo into the note right away, regardless of the setting */
 	insertImmediately?: boolean;
+	/** explicit note to write into; the block processor passes the note it sits in */
+	targetFile?: TFile | null;
 }
 
 export class CameraView extends ItemView {
@@ -53,7 +55,6 @@ export class CameraView extends ItemView {
 	private powerBtn: HTMLButtonElement | null = null;
 	private stageEl: HTMLElement | null = null;
 	private zoomBar: HTMLElement | null = null;
-	private zoomValueEl: HTMLElement | null = null;
 	private controlsHandle: ControlsHandle | null = null;
 	private applyTimer: number | null = null;
 
@@ -207,8 +208,9 @@ export class CameraView extends ItemView {
 	private updatePowerButton(): void {
 		if (!this.powerBtn) return;
 		this.powerBtn.setText(this.running ? this.t("panel.cameraOff") : this.t("panel.cameraOn"));
-		this.powerBtn.setAttr("aria-label", this.running ? this.t("panel.cameraOffTooltip") : this.t("panel.cameraOnTooltip"));
-		this.powerBtn.setAttr("title", this.running ? this.t("panel.cameraOffTooltip") : this.t("panel.cameraOnTooltip"));
+		const tip = this.running ? this.t("panel.cameraOffTooltip") : this.t("panel.cameraOnTooltip");
+		this.powerBtn.setAttr("aria-label", tip);
+		this.powerBtn.setAttr("title", tip);
 		if (this.running) this.powerBtn.addClass("is-active");
 		else this.powerBtn.removeClass("is-active");
 	}
@@ -236,7 +238,6 @@ export class CameraView extends ItemView {
 		this.controlsHandle = null;
 		if (this.controlsHost) this.controlsHost.empty();
 		if (this.zoomBar) this.zoomBar.empty();
-		this.zoomValueEl = null;
 		this.setStatus(this.t("panel.cameraStopped"));
 		this.updatePowerButton();
 	}
@@ -269,14 +270,13 @@ export class CameraView extends ItemView {
 	// ---------------------------------------------------------------- quick zoom
 
 	/**
-	 * Compact zoom control under the preview, so the framing can be nudged without
+	 * Compact zoom control over the preview, so the framing can be nudged without
 	 * expanding the full camera controls block. Only rendered when the device
 	 * actually reports a zoom range.
 	 */
 	private renderZoomBar(): void {
 		if (!this.zoomBar) return;
 		this.zoomBar.empty();
-		this.zoomValueEl = null;
 
 		const cap = readControls(this.stream).zoom;
 		if (!cap) {
@@ -302,8 +302,6 @@ export class CameraView extends ItemView {
 			cls: "cc-zoom-btn",
 			attr: { "aria-label": this.t("panel.zoomIn"), title: this.t("panel.zoomIn") },
 		});
-
-		this.zoomValueEl = value;
 
 		const apply = (delta: number): void => {
 			const now = Number(value.textContent ?? start);
@@ -549,7 +547,10 @@ export class CameraView extends ItemView {
 		if (this.shootBtn) this.shootBtn.disabled = true;
 
 		try {
-			const activeFile = this.app.workspace.getActiveFile() ?? this.plugin.lastMarkdownFile;
+			// an explicit target wins: the block processor knows which note holds the
+			// button, while the active file is unreliable once focus moved
+			const activeFile =
+				options.targetFile ?? this.app.workspace.getActiveFile() ?? this.plugin.lastMarkdownFile;
 			const noteTitle = activeFile ? activeFile.basename : "Untitled";
 			const noteBase = sanitizeName(noteTitle);
 			const provider = getStorageProvider(this.app);
@@ -631,8 +632,13 @@ export class CameraView extends ItemView {
 			const sourceLabel =
 				captured.source === "still" ? this.t("panel.sourceStill") : this.t("panel.sourceFrame");
 			const score = await sharpnessScore(framed).catch(() => -1);
+
 			if (score >= 0 && score < this.plugin.settings.sharpnessThreshold) {
 				new Notice(this.t("notice.blurry", { score: score.toFixed(1) }));
+			} else if (shouldInsert && !inserted) {
+				// the photo exists on disk but did not reach the note: say so instead of
+				// claiming success, which is exactly what confused the first live test
+				new Notice(this.t("notice.savedNotInserted", { path: finalPath }));
 			} else if (inserted) {
 				new Notice(
 					this.t("notice.savedAndInserted", {
