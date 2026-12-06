@@ -1,5 +1,5 @@
 import { ItemView, Notice, WorkspaceLeaf } from "obsidian";
-import type CollectionCameraPlugin from "../main";
+import type Camera360LinkPlugin from "../main";
 import { CameraDevice, Shot } from "../types";
 import { findDeviceByLabel, listCameras, warmUpPermissions } from "../capture/devices";
 import { describeCapabilities, openStream, stopStream, streamInfo } from "../capture/stream";
@@ -7,19 +7,18 @@ import { captureStill } from "../capture/photo";
 import { getPreset } from "../pipeline/preset";
 import { renderToPreset, sharpnessScore } from "../pipeline/frame";
 import { CaptureSession } from "../session";
-import { buildBaseName, sanitizeName, stampOf, uniquePath } from "../naming";
+import { buildBaseName, nextIndex, sanitizeName, stampOf, uniquePath } from "../naming";
 import { ensureFolder, rawFolder, shotFolder } from "../storage";
-import { resolvePlatform } from "../settings";
 import { insertShots } from "../insert";
 
-export const VIEW_TYPE_CAMERA = "collection-camera-view";
+export const VIEW_TYPE_CAMERA = "camera-360link-view";
 
 export class CameraView extends ItemView {
-	plugin: CollectionCameraPlugin;
+	plugin: Camera360LinkPlugin;
 	stream: MediaStream | null = null;
 	devices: CameraDevice[] = [];
 	session = new CaptureSession();
-	activeSide = "";
+	activeTag = "";
 	busy = false;
 
 	private videoEl: HTMLVideoElement | null = null;
@@ -27,10 +26,10 @@ export class CameraView extends ItemView {
 	private targetEl: HTMLElement | null = null;
 	private stripEl: HTMLElement | null = null;
 	private deviceSelect: HTMLSelectElement | null = null;
-	private sideRow: HTMLElement | null = null;
+	private tagRow: HTMLElement | null = null;
 	private shootBtn: HTMLButtonElement | null = null;
 
-	constructor(leaf: WorkspaceLeaf, plugin: CollectionCameraPlugin) {
+	constructor(leaf: WorkspaceLeaf, plugin: Camera360LinkPlugin) {
 		super(leaf);
 		this.plugin = plugin;
 	}
@@ -40,11 +39,15 @@ export class CameraView extends ItemView {
 	}
 
 	getDisplayText(): string {
-		return "Collection Camera";
+		return this.plugin.t("plugin.name");
 	}
 
 	getIcon(): string {
 		return "camera";
+	}
+
+	private t(key: string, vars?: Record<string, string | number>): string {
+		return this.plugin.t(key, vars);
 	}
 
 	async onOpen(): Promise<void> {
@@ -56,10 +59,10 @@ export class CameraView extends ItemView {
 		this.deviceSelect = header.createEl("select", { cls: "dropdown cc-device" });
 		this.deviceSelect.addEventListener("change", () => void this.connect());
 
-		const refreshBtn = header.createEl("button", { text: "Обновить" });
+		const refreshBtn = header.createEl("button", { text: this.t("panel.refresh") });
 		refreshBtn.addEventListener("click", () => void this.refreshDevices(true));
 
-		this.statusEl = root.createDiv({ cls: "cc-status", text: "Запуск камеры..." });
+		this.statusEl = root.createDiv({ cls: "cc-status", text: this.t("panel.starting") });
 
 		const stage = root.createDiv({ cls: "cc-stage" });
 		this.videoEl = stage.createEl("video", { cls: "cc-video" });
@@ -70,17 +73,17 @@ export class CameraView extends ItemView {
 
 		this.targetEl = root.createDiv({ cls: "cc-target" });
 
-		this.sideRow = root.createDiv({ cls: "cc-sides" });
-		this.renderSides();
+		this.tagRow = root.createDiv({ cls: "cc-sides" });
+		this.renderTags();
 
 		const actions = root.createDiv({ cls: "cc-actions" });
-		this.shootBtn = actions.createEl("button", { text: "Снять", cls: "mod-cta" });
+		this.shootBtn = actions.createEl("button", { text: this.t("panel.shoot"), cls: "mod-cta" });
 		this.shootBtn.addEventListener("click", () => void this.takeShot());
 
-		const insertBtn = actions.createEl("button", { text: "Вставить в карточку" });
+		const insertBtn = actions.createEl("button", { text: this.t("panel.insert") });
 		insertBtn.addEventListener("click", () => void this.insertAll());
 
-		const clearBtn = actions.createEl("button", { text: "Очистить сессию" });
+		const clearBtn = actions.createEl("button", { text: this.t("panel.clear") });
 		clearBtn.addEventListener("click", () => {
 			this.session.clear();
 			this.renderStrip();
@@ -111,34 +114,37 @@ export class CameraView extends ItemView {
 		this.session.clear();
 	}
 
-	/** shows where the next file will land, before a single shot is taken */
+	/** shows where the next file will land, before a single photo is taken */
 	private renderTarget(): void {
 		if (!this.targetEl) return;
 		const file = this.app.workspace.getActiveFile();
 		this.targetEl.empty();
 		if (!file) {
-			this.targetEl.setText("Активная карточка не найдена");
+			this.targetEl.setText(this.t("panel.noActiveNote"));
 			return;
 		}
-		const platform = resolvePlatform(this.app, file, this.plugin.settings);
-		const folder = this.plugin.settings.groupByPlatform
-			? this.plugin.settings.photosFolder + "/" + platform
-			: this.plugin.settings.photosFolder || "корень волта";
-		const side = this.activeSide ? " - " + this.activeSide : "";
-		this.targetEl.createDiv({ text: "Карточка: " + file.basename });
-		this.targetEl.createDiv({ text: "Папка: " + folder });
-		this.targetEl.createDiv({ text: "Имя: " + sanitizeName(file.basename) + " (дата время)" + side + ".jpg" });
+
+		const folder = shotFolder(this.plugin.settings, file) || this.t("panel.vaultRoot");
+		const noteBase = sanitizeName(file.basename);
+		const index = nextIndex(this.app, shotFolder(this.plugin.settings, file), noteBase);
+		const tagPart = this.activeTag ? " - " + sanitizeName(this.activeTag, 40) : "";
+
+		this.targetEl.createDiv({ text: this.t("panel.targetNote", { note: file.basename }) });
+		this.targetEl.createDiv({ text: this.t("panel.targetFolder", { folder }) });
+		this.targetEl.createDiv({
+			text: this.t("panel.targetName", { name: noteBase + " (date time) #" + index + tagPart + ".jpg" }),
+		});
 	}
 
-	private renderSides(): void {
-		if (!this.sideRow) return;
-		this.sideRow.empty();
-		for (const side of this.plugin.settings.sides ?? []) {
-			const btn = this.sideRow.createEl("button", { text: side, cls: "cc-side" });
-			if (side === this.activeSide) btn.addClass("is-active");
+	private renderTags(): void {
+		if (!this.tagRow) return;
+		this.tagRow.empty();
+		for (const tag of this.plugin.settings.quickTags ?? []) {
+			const btn = this.tagRow.createEl("button", { text: tag, cls: "cc-side" });
+			if (tag === this.activeTag) btn.addClass("is-active");
 			btn.addEventListener("click", () => {
-				this.activeSide = this.activeSide === side ? "" : side;
-				this.renderSides();
+				this.activeTag = this.activeTag === tag ? "" : tag;
+				this.renderTags();
 				this.renderTarget();
 			});
 		}
@@ -149,7 +155,7 @@ export class CameraView extends ItemView {
 		try {
 			this.devices = await listCameras();
 		} catch (e) {
-			this.setStatus("Не удалось получить список камер: " + String(e));
+			this.setStatus(this.t("panel.deviceListError", { error: String(e) }));
 			return;
 		}
 
@@ -165,7 +171,7 @@ export class CameraView extends ItemView {
 		if (target && this.deviceSelect) this.deviceSelect.value = target.deviceId;
 
 		if (!this.devices.length) {
-			this.setStatus("Камеры не найдены");
+			this.setStatus(this.t("panel.noCameras"));
 			return;
 		}
 		await this.connect();
@@ -174,11 +180,11 @@ export class CameraView extends ItemView {
 	async connect(): Promise<void> {
 		if (!this.deviceSelect) return;
 		const deviceId = this.deviceSelect.value || undefined;
-		const label = this.devices.find((d) => d.deviceId === deviceId)?.label ?? "";
+		const label = this.devices.find((device) => device.deviceId === deviceId)?.label ?? "";
 
 		stopStream(this.stream);
 		this.stream = null;
-		this.setStatus("Подключение...");
+		this.setStatus(this.t("panel.connecting"));
 
 		try {
 			this.stream = await openStream({
@@ -187,7 +193,7 @@ export class CameraView extends ItemView {
 				height: this.plugin.settings.requestHeight,
 			});
 		} catch (e) {
-			this.setStatus("Ошибка камеры: " + String(e));
+			this.setStatus(this.t("panel.cameraError", { error: String(e) }));
 			return;
 		}
 
@@ -215,7 +221,7 @@ export class CameraView extends ItemView {
 	async takeShot(): Promise<void> {
 		if (this.busy) return;
 		if (!this.stream) {
-			new Notice("Камера не подключена");
+			new Notice(this.t("notice.cameraNotConnected"));
 			return;
 		}
 		this.busy = true;
@@ -224,7 +230,7 @@ export class CameraView extends ItemView {
 		try {
 			const activeFile = this.app.workspace.getActiveFile();
 			const noteTitle = activeFile ? activeFile.basename : "Untitled";
-			const platform = resolvePlatform(this.app, activeFile, this.plugin.settings);
+			const noteBase = sanitizeName(noteTitle);
 
 			const raw = await captureStill(this.stream, this.videoEl);
 			const preset = getPreset(this.plugin.settings, this.plugin.settings.presetId);
@@ -237,38 +243,42 @@ export class CameraView extends ItemView {
 				width = rendered.width;
 				height = rendered.height;
 			} catch (e) {
-				console.warn("[collection-camera] preset render failed, saving unstyled capture", e);
+				console.warn("[camera-360link] preset render failed, saving the untouched capture", e);
 			}
 
 			const now = new Date();
 			const stamp = stampOf(now);
+			const folder = shotFolder(this.plugin.settings, activeFile);
+			const index = nextIndex(this.app, folder, noteBase);
+
 			const base = buildBaseName(this.plugin.settings.filenameTemplate, {
-				title: noteTitle,
-				platform,
+				note: noteBase,
 				date: stamp.date,
 				time: stamp.time,
+				index: String(index),
+				tag: this.activeTag,
 			});
-			const sidePart = this.activeSide ? " - " + sanitizeName(this.activeSide, 40) : "";
-			const name = base + sidePart;
+			const tagPart = this.activeTag ? " - " + sanitizeName(this.activeTag, 40) : "";
+			const name = base + tagPart;
 
-			const finalDir = await ensureFolder(this.app, shotFolder(this.plugin.settings, platform));
-			const rawDir = await ensureFolder(this.app, rawFolder(this.plugin.settings));
+			const finalDir = await ensureFolder(this.app, folder);
+			const rawDir = await ensureFolder(this.app, rawFolder(this.plugin.settings, activeFile));
 
-			const finalPath = await uniquePath(this.app, finalDir, name, ".jpg");
-			const rawPath = await uniquePath(this.app, rawDir, name, ".jpg");
+			const finalPath = uniquePath(this.app, finalDir, name, ".jpg");
+			const rawPath = uniquePath(this.app, rawDir, name, ".jpg");
 
 			await this.app.vault.createBinary(rawPath, await raw.arrayBuffer());
 			await this.app.vault.createBinary(finalPath, await framed.arrayBuffer());
 
 			const shot: Shot = {
 				id: "shot-" + now.getTime() + "-" + Math.random().toString(36).slice(2, 7),
-				side: this.activeSide,
+				tag: this.activeTag,
 				finalPath,
 				rawPath,
 				url: URL.createObjectURL(framed),
 				createdAt: now.getTime(),
 				noteTitle,
-				platform,
+				folder: finalDir,
 				width,
 				height,
 			};
@@ -277,20 +287,20 @@ export class CameraView extends ItemView {
 
 			const score = await sharpnessScore(framed).catch(() => -1);
 			if (score >= 0 && score < this.plugin.settings.sharpnessThreshold) {
-				new Notice("Похоже на смаз (резкость " + score.toFixed(1) + "), стоит переснять");
+				new Notice(this.t("notice.blurry", { score: score.toFixed(1) }));
 			} else {
-				new Notice("Сохранено: " + finalPath);
+				new Notice(this.t("notice.saved", { path: finalPath }));
 			}
 
-			const suggested = this.session.nextSide(this.plugin.settings.sides ?? []);
-			if (suggested && !this.activeSide) {
-				this.activeSide = suggested;
-				this.renderSides();
+			const suggested = this.session.nextTag(this.plugin.settings.quickTags ?? []);
+			if (suggested && !this.activeTag) {
+				this.activeTag = suggested;
+				this.renderTags();
 				this.renderTarget();
 			}
 		} catch (e) {
-			console.error("[collection-camera] capture failed", e);
-			new Notice("Ошибка съёмки: " + String(e));
+			console.error("[camera-360link] capture failed", e);
+			new Notice(this.t("notice.captureFailed", { error: String(e) }));
 		} finally {
 			this.busy = false;
 			if (this.shootBtn) this.shootBtn.disabled = false;
@@ -298,7 +308,7 @@ export class CameraView extends ItemView {
 	}
 
 	async insertAll(): Promise<void> {
-		const result = await insertShots(this.app, this.session.shots, this.plugin.settings);
+		const result = await insertShots(this.app, this.session.shots, this.plugin.settings, this.plugin.lang);
 		if (result.ok) {
 			this.session.clear();
 			this.renderStrip();
@@ -309,7 +319,7 @@ export class CameraView extends ItemView {
 		if (!this.stripEl) return;
 		this.stripEl.empty();
 		if (!this.session.shots.length) {
-			this.stripEl.createDiv({ cls: "cc-strip-empty", text: "Сессия пуста" });
+			this.stripEl.createDiv({ cls: "cc-strip-empty", text: this.t("panel.sessionEmpty") });
 			return;
 		}
 		for (const shot of this.session.shots) {
@@ -317,8 +327,12 @@ export class CameraView extends ItemView {
 			const img = cell.createEl("img", { cls: "cc-thumb" });
 			img.src = shot.url;
 			img.alt = shot.finalPath;
-			cell.createDiv({ cls: "cc-cell-meta", text: shot.side || shot.platform || "без стороны" });
-			const remove = cell.createEl("button", { text: "×", cls: "cc-cell-remove" });
+			cell.createDiv({ cls: "cc-cell-meta", text: shot.tag || this.t("panel.noTag") });
+			const remove = cell.createEl("button", {
+				text: "×",
+				cls: "cc-cell-remove",
+				attr: { "aria-label": this.t("panel.remove"), title: this.t("panel.remove") },
+			});
 			remove.addEventListener("click", () => {
 				this.session.remove(shot.id);
 				this.renderStrip();
