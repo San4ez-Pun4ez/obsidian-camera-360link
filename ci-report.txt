@@ -1,6 +1,6 @@
 === obsidian-camera-360link CI report ===
-commit: 386d51e942e669f5ab7eb5f00438ff111051ddc4
-date:   2026-12-06T16:54:05Z
+commit: 6bce09d14dc49ee6d8f2f45049ad40ab59fa0f6f
+date:   2026-12-06T16:54:58Z
 node:   v20.20.2
 npm:    10.8.2
 
@@ -9,7 +9,16 @@ npm:    10.8.2
 > obsidian-camera-360link@0.3.0 typecheck
 > tsc -noEmit -skipLibCheck
 
-TYPECHECK_EXIT=0
+src/ui/CameraView.ts(11,10): error TS2305: Module '"../storage"' has no exported member 'ensureFolder'.
+src/ui/CameraView.ts(129,27): error TS2345: Argument of type 'App' is not assignable to parameter of type 'StorageProvider'.
+  Type 'App' is missing the following properties from type 'StorageProvider': id, name, ensureFolder, exists, and 2 more.
+src/ui/CameraView.ts(252,28): error TS2345: Argument of type 'App' is not assignable to parameter of type 'StorageProvider'.
+  Type 'App' is missing the following properties from type 'StorageProvider': id, name, ensureFolder, exists, and 2 more.
+src/ui/CameraView.ts(267,33): error TS2345: Argument of type 'App' is not assignable to parameter of type 'StorageProvider'.
+  Type 'App' is missing the following properties from type 'StorageProvider': id, name, ensureFolder, exists, and 2 more.
+src/ui/CameraView.ts(268,31): error TS2345: Argument of type 'App' is not assignable to parameter of type 'StorageProvider'.
+  Type 'App' is missing the following properties from type 'StorageProvider': id, name, ensureFolder, exists, and 2 more.
+TYPECHECK_EXIT=2
 
 === tests ===
 
@@ -24,72 +33,72 @@ TAP version 13
 # Subtest: heading comparison ignores emoji, case and punctuation
 ok 1 - heading comparison ignores emoji, case and punctuation
   ---
-  duration_ms: 2.46717
+  duration_ms: 2.097786
   ...
 # Subtest: section with existing photos and a rule right after them
 ok 2 - section with existing photos and a rule right after them
   ---
-  duration_ms: 0.476855
+  duration_ms: 0.346152
   ...
 # Subtest: section without a blank line before the rule
 ok 3 - section without a blank line before the rule
   ---
-  duration_ms: 0.272028
+  duration_ms: 0.236437
   ...
 # Subtest: empty section
 ok 4 - empty section
   ---
-  duration_ms: 0.141482
+  duration_ms: 0.101533
   ...
 # Subtest: section bounded by the next heading
 ok 5 - section bounded by the next heading
   ---
-  duration_ms: 0.127
+  duration_ms: 0.085629
   ...
 # Subtest: section at the end of the file
 ok 6 - section at the end of the file
   ---
-  duration_ms: 0.11344
+  duration_ms: 0.073361
   ...
 # Subtest: subsection inside the section does not cut it short
 ok 7 - subsection inside the section does not cut it short
   ---
-  duration_ms: 0.174011
+  duration_ms: 0.095564
   ...
 # Subtest: frontmatter does not end a section that starts after it
 ok 8 - frontmatter does not end a section that starts after it
   ---
-  duration_ms: 0.126279
+  duration_ms: 0.077697
   ...
 # Subtest: anchor tag is found by substring
 ok 9 - anchor tag is found by substring
   ---
-  duration_ms: 0.794271
+  duration_ms: 0.727117
   ...
 # Subtest: anchor with a blank line after it
 ok 10 - anchor with a blank line after it
   ---
-  duration_ms: 0.269985
+  duration_ms: 0.217719
   ...
 # Subtest: anchor followed immediately by text
 ok 11 - anchor followed immediately by text
   ---
-  duration_ms: 0.177336
+  duration_ms: 0.1195
   ...
 # Subtest: anchor at the end of the file
 ok 12 - anchor at the end of the file
   ---
-  duration_ms: 0.134883
+  duration_ms: 0.120933
   ...
 # Subtest: paths already in the note are filtered out
 ok 13 - paths already in the note are filtered out
   ---
-  duration_ms: 0.118217
+  duration_ms: 0.07996
   ...
 # Subtest: embed styles
 ok 14 - embed styles
   ---
-  duration_ms: 0.209404
+  duration_ms: 0.130276
   ...
 1..14
 # tests 14
@@ -99,7 +108,7 @@ ok 14 - embed styles
 # cancelled 0
 # skipped 0
 # todo 0
-# duration_ms 51.969377
+# duration_ms 45.302885
 TEST_EXIT=0
 
 === build ===
@@ -107,9 +116,18 @@ TEST_EXIT=0
 > obsidian-camera-360link@0.3.0 build
 > tsc -noEmit -skipLibCheck && node esbuild.config.mjs production
 
-BUILD_EXIT=0
+src/ui/CameraView.ts(11,10): error TS2305: Module '"../storage"' has no exported member 'ensureFolder'.
+src/ui/CameraView.ts(129,27): error TS2345: Argument of type 'App' is not assignable to parameter of type 'StorageProvider'.
+  Type 'App' is missing the following properties from type 'StorageProvider': id, name, ensureFolder, exists, and 2 more.
+src/ui/CameraView.ts(252,28): error TS2345: Argument of type 'App' is not assignable to parameter of type 'StorageProvider'.
+  Type 'App' is missing the following properties from type 'StorageProvider': id, name, ensureFolder, exists, and 2 more.
+src/ui/CameraView.ts(267,33): error TS2345: Argument of type 'App' is not assignable to parameter of type 'StorageProvider'.
+  Type 'App' is missing the following properties from type 'StorageProvider': id, name, ensureFolder, exists, and 2 more.
+src/ui/CameraView.ts(268,31): error TS2345: Argument of type 'App' is not assignable to parameter of type 'StorageProvider'.
+  Type 'App' is missing the following properties from type 'StorageProvider': id, name, ensureFolder, exists, and 2 more.
+BUILD_EXIT=2
 
 === artifacts ===
--rw-r--r-- 1 runner runner 49765 Dec  6 16:54 main.js
--rw-r--r-- 1 runner runner   370 Dec  6 16:53 manifest.json
--rw-r--r-- 1 runner runner  2391 Dec  6 16:53 styles.css
+ls: cannot access 'main.js': No such file or directory
+-rw-r--r-- 1 runner runner  370 Dec  6 16:54 manifest.json
+-rw-r--r-- 1 runner runner 2391 Dec  6 16:54 styles.css
