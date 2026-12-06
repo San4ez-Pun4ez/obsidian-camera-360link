@@ -1,9 +1,9 @@
-import { App, normalizePath } from "obsidian";
+import { App, normalizePath, TFile, TFolder } from "obsidian";
 
 /**
  * Characters Windows forbids in file names, plus the ones that break Obsidian
- * wikilinks ([ ] # | ^). Emoji are stripped too: they are legal on disk but
- * unreadable in a link and a nightmare to type.
+ * wikilinks ([ ] # | ^). Emoji are stripped as well: they are legal on disk but
+ * unreadable in a link and awkward to type.
  */
 const ILLEGAL = /[<>:"/\\|?*\[\]#^\u0000-\u001F]/g;
 const EMOJI = /[\u{1F300}-\u{1FAFF}\u{1F000}-\u{1F02F}\u{2600}-\u{27BF}\u{FE0F}\u{2190}-\u{21FF}]/gu;
@@ -12,7 +12,7 @@ export function sanitizeName(input: string, maxLen = 110): string {
 	let s = (input ?? "").replace(EMOJI, "").replace(ILLEGAL, "-");
 	s = s.replace(/\s+/g, " ").trim();
 	// Windows silently drops trailing dots and spaces, which makes the file
-	// unreachable by the path Obsidian just wrote.
+	// unreachable by the path that was just written.
 	s = s.replace(/^[.\s-]+/, "").replace(/[.\s-]+$/, "");
 	s = s.replace(/-{2,}/g, "-").replace(/\s*-\s*$/g, "").trim();
 	if (s.length > maxLen) s = s.slice(0, maxLen).trim();
@@ -21,8 +21,7 @@ export function sanitizeName(input: string, maxLen = 110): string {
 
 /**
  * Cyrillic and CJK are legal on disk and in wikilinks, so they are preserved.
- * Only length is a real constraint: the whole path must stay under the Windows
- * limit of 260 characters, hence the smaller default here.
+ * Only length is constrained, to stay under the Windows 260 character path limit.
  */
 export function sanitizePathSegment(input: string, maxLen = 60): string {
 	return sanitizeName(input, maxLen);
@@ -39,7 +38,7 @@ export function stampOf(d: Date): { date: string; time: string } {
 }
 
 export function buildBaseName(template: string, vars: Record<string, string>): string {
-	let out = template || "{title} ({date} {time})";
+	let out = template || "{note} ({date} {time}) #{index}";
 	for (const key of Object.keys(vars)) {
 		out = out.split("{" + key + "}").join(vars[key]);
 	}
@@ -49,16 +48,40 @@ export function buildBaseName(template: string, vars: Record<string, string>): s
 }
 
 /**
+ * Next per-note index in the target folder. Derived from the files already on
+ * disk rather than from stored counters, so it survives restarts, manual
+ * renames and syncing between machines.
+ */
+export function nextIndex(app: App, folderPath: string, noteBase: string): number {
+	const folder = app.vault.getAbstractFileByPath(normalizePath(folderPath || ""));
+	if (!folder || !(folder instanceof TFolder)) return 1;
+
+	const needle = sanitizeName(noteBase);
+	let max = 0;
+	for (const child of folder.children) {
+		if (!(child instanceof TFile)) continue;
+		if (!child.basename.includes(needle)) continue;
+		// the last #N in the name wins, so a tag appended after the index is fine
+		const matches = child.basename.match(/#(\d+)/g);
+		if (!matches || !matches.length) continue;
+		const last = matches[matches.length - 1];
+		const value = Number(last.slice(1));
+		if (Number.isFinite(value) && value > max) max = value;
+	}
+	return max + 1;
+}
+
+/**
  * Never overwrite silently. The upstream camera plugin did
  * `if (!fileExists) createBinary(...)` and still inserted the link, so a second
- * shot within the same second produced a broken embed and no file.
+ * shot produced a broken embed and no file.
  */
-export async function uniquePath(app: App, folderPath: string, base: string, ext: string): Promise<string> {
+export function uniquePath(app: App, folderPath: string, base: string, ext: string): string {
 	const cleanBase = sanitizeName(base);
-	let candidate = normalizePath(folderPath + "/" + cleanBase + ext);
+	let candidate = normalizePath((folderPath || "") + "/" + cleanBase + ext);
 	let i = 2;
 	while (app.vault.getAbstractFileByPath(candidate)) {
-		candidate = normalizePath(folderPath + "/" + cleanBase + "-" + i + ext);
+		candidate = normalizePath((folderPath || "") + "/" + cleanBase + "-" + i + ext);
 		i += 1;
 		if (i > 999) break;
 	}
