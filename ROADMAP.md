@@ -1,6 +1,15 @@
 # Roadmap
 
-## 0.7.1 — gallery polish and capture quality (current)
+## 0.7.2 — delete modes, batch selection and folder framing (current)
+
+- [x] Deletion asks **how**, not only whether: "remove from note only" or "remove from note and disk"
+- [x] Multi-select in the gallery: a select toggle, per-photo checkboxes and a compact action bar
+- [x] Batch removal in `src/gallery-remove.ts`, with the separator cleanup applied once per write
+- [x] Optional preset pack for boxes and cartridges (13 presets with real millimetre proportions), off by default
+- [x] Automatic framing preset by note folder, with per-rule folder and preset, most specific folder wins
+- [x] The preset selector and the frame overlay follow a folder switch immediately
+
+## 0.7.1 — gallery polish and capture quality
 
 - [x] The gallery callout lost its title bar, background, border and padding: only photos remain
 - [x] A hover `×` on every gallery photo, with a confirmation dialog
@@ -105,7 +114,7 @@ runs on the home NAS or a small Ubuntu box on the same LAN.
 - [ ] Optional overlay: custom aspect frame, safe-area markers
 - [ ] Reprocess existing raws with the current framing preset
 - [ ] Contact sheet for one note
-- [ ] Remember the last used framing preset per folder
+- [ ] Remember the last used framing preset per folder without a rule
 - [ ] Framing preset editor in the interface instead of defaults in code
 
 ## 1.0.0 — community release
