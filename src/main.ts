@@ -67,8 +67,13 @@ export default class Camera360LinkPlugin extends Plugin {
 			},
 		});
 
-		this.registerMarkdownCodeBlockProcessor(ACTIONS_BLOCK, (_source, el) => {
-			this.renderActionsBlock(el);
+		/*
+		 * The block processor receives the path of the note it lives in, which is a
+		 * far better insertion target than guessing from the workspace: the click
+		 * moves focus away from the editor, so the active view is unreliable.
+		 */
+		this.registerMarkdownCodeBlockProcessor(ACTIONS_BLOCK, (_source, el, ctx) => {
+			this.renderActionsBlock(el, ctx.sourcePath);
 		});
 
 		// track the last note, and apply the folder based autostart rules
@@ -116,8 +121,11 @@ export default class Camera360LinkPlugin extends Plugin {
 	/**
 	 * Two buttons inside a note: quick capture writes a photo straight into the
 	 * gallery section, setup opens the side panel for manual adjustment.
+	 *
+	 * `sourcePath` comes from the block processor and points at the note containing
+	 * the block, so the photo lands there even if the panel had focus before.
 	 */
-	private renderActionsBlock(el: HTMLElement): void {
+	private renderActionsBlock(el: HTMLElement, sourcePath: string): void {
 		const row = el.createDiv({ cls: "cc-inline-actions" });
 
 		const quick = row.createEl("button", {
@@ -125,7 +133,7 @@ export default class Camera360LinkPlugin extends Plugin {
 			cls: "cc-inline-btn mod-cta",
 			attr: { title: this.t("block.quickCaptureTooltip") },
 		});
-		quick.addEventListener("click", () => void this.quickCapture());
+		quick.addEventListener("click", () => void this.quickCapture(this.resolveNote(sourcePath)));
 
 		const setup = row.createEl("button", {
 			text: this.t("block.cameraSetup"),
@@ -133,6 +141,18 @@ export default class Camera360LinkPlugin extends Plugin {
 			attr: { title: this.t("block.cameraSetupTooltip") },
 		});
 		setup.addEventListener("click", () => void this.activateView());
+	}
+
+	/** turns a block `sourcePath` into a file, so insertion does not depend on focus */
+	private resolveNote(sourcePath: string): TFile | null {
+		if (sourcePath) {
+			const file = this.app.vault.getAbstractFileByPath(sourcePath);
+			if (file instanceof TFile) {
+				this.lastMarkdownFile = file;
+				return file;
+			}
+		}
+		return this.app.workspace.getActiveFile() ?? this.lastMarkdownFile;
 	}
 
 	/** translation helper used by every interface element */
@@ -168,7 +188,7 @@ export default class Camera360LinkPlugin extends Plugin {
 	}
 
 	/** inline button: always write the photo into the note, whatever the setting */
-	async quickCapture(): Promise<void> {
+	async quickCapture(note: TFile | null = null): Promise<void> {
 		const view = await this.ensureView();
 		if (!view) {
 			new Notice(this.t("notice.panelNotReady"));
@@ -182,7 +202,7 @@ export default class Camera360LinkPlugin extends Plugin {
 			return;
 		}
 
-		await view.takeShot({ insertImmediately: true });
+		await view.takeShot({ insertImmediately: true, targetFile: note });
 	}
 
 	async insertNow(): Promise<void> {
