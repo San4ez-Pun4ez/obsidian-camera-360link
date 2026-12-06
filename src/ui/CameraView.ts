@@ -11,7 +11,8 @@ import {
 } from "../capture/stream";
 import { captureStill } from "../capture/photo";
 import { applyCameraPreset, applyControls, buildPresetFromState, readControls, readState } from "../capture/controls";
-import { getPreset } from "../pipeline/preset";
+import { getPreset, listPresets } from "../pipeline/preset";
+import { cropFractions } from "../pipeline/crop";
 import { extForFormat, extForMime, renderToPreset, sharpnessScore } from "../pipeline/frame";
 import { CaptureSession } from "../session";
 import { buildBaseName, nextIndex, sanitizeName, stampOf, uniquePath } from "../naming";
@@ -55,6 +56,8 @@ export class CameraView extends ItemView {
 	private powerBtn: HTMLButtonElement | null = null;
 	private stageEl: HTMLElement | null = null;
 	private zoomBar: HTMLElement | null = null;
+	private presetSelectEl: HTMLSelectElement | null = null;
+	private frameEl: HTMLElement | null = null;
 	private controlsHandle: ControlsHandle | null = null;
 	private applyTimer: number | null = null;
 
@@ -145,7 +148,26 @@ export class CameraView extends ItemView {
 		// rule of thirds plus a centre cross, hidden by the class on the stage
 		this.stageEl.createDiv({ cls: "cc-thirds" });
 		this.stageEl.createDiv({ cls: "cc-crosshair" });
+		// the framing frame: dims everything the preset will crop away
+		this.frameEl = this.stageEl.createDiv({ cls: "cc-frame" });
 		this.zoomBar = this.stageEl.createDiv({ cls: "cc-zoom-bar" });
+
+		/*
+		 * The framing preset lives here, right below the preview, because it is the
+		 * one setting that is changed per shot. Going into the settings tab for it
+		 * broke the rhythm of a photo session, and the overlay makes the result
+		 * visible before the photo is taken.
+		 */
+		const framing = top.createDiv({ cls: "cc-framing" });
+		framing.createSpan({ cls: "cc-framing-label", text: this.t("panel.frame") });
+		this.presetSelectEl = framing.createEl("select", {
+			cls: "dropdown cc-framing-select",
+			attr: { title: this.t("panel.frameTooltip"), "aria-label": this.t("panel.frameTooltip") },
+		});
+		this.presetSelectEl.addEventListener("change", () => {
+			void this.onPresetChanged(this.presetSelectEl ? this.presetSelectEl.value : "");
+		});
+		this.renderPresetSelect();
 
 		this.targetEl = scroll.createDiv({ cls: "cc-target" });
 
@@ -161,6 +183,13 @@ export class CameraView extends ItemView {
 		const insertBtn = actions.createEl("button", { text: this.t("panel.insert") });
 		insertBtn.addEventListener("click", () => void this.insertAll());
 
+		// photos taken before insertion worked can be re-attached from the folder
+		const fillBtn = actions.createEl("button", {
+			text: this.t("panel.fillGallery"),
+			attr: { title: this.t("panel.fillGalleryTooltip") },
+		});
+		fillBtn.addEventListener("click", () => void this.plugin.fillGalleryNow());
+
 		const clearBtn = actions.createEl("button", { text: this.t("panel.clear") });
 		clearBtn.addEventListener("click", () => {
 			this.session.clear();
@@ -171,6 +200,7 @@ export class CameraView extends ItemView {
 		this.renderStrip();
 		this.applyGridState();
 		this.updatePowerButton();
+		this.applyFrameOverlay();
 
 		this.registerDomEvent(root, "keydown", (evt: KeyboardEvent) => {
 			// typing in a field or pressing space on a button must not take a photo
@@ -188,6 +218,11 @@ export class CameraView extends ItemView {
 			}),
 		);
 
+		// the frame depends on the real frame size, which is only known once metadata
+		// arrives; resizing the panel changes the letterboxing inside the video element
+		this.registerDomEvent(this.videoEl, "loadedmetadata", () => this.applyFrameOverlay());
+		this.registerDomEvent(window, "resize", () => this.applyFrameOverlay());
+
 		// deliberately not awaited: the panel must appear immediately, the camera
 		// connects in the background. Awaiting here would block the workspace while
 		// getUserMedia is pending, which is exactly how the app used to freeze.
@@ -201,6 +236,80 @@ export class CameraView extends ItemView {
 		this.running = false;
 		this.session.clear();
 		this.markReady();
+	}
+
+	// ---------------------------------------------------------------- framing
+
+	/** fills the selector from the settings, so custom presets appear as well */
+	renderPresetSelect(): void {
+		if (!this.presetSelectEl) return;
+		this.presetSelectEl.empty();
+
+		for (const preset of listPresets(this.plugin.settings)) {
+			const label = preset.aspect > 0 ? preset.name : this.t("panel.frameOriginal");
+			const option = this.presetSelectEl.createEl("option", { text: label });
+			option.value = preset.id;
+		}
+
+		this.presetSelectEl.value = getPreset(this.plugin.settings, this.plugin.settings.presetId).id;
+	}
+
+	/** framing is stored in the settings, so the choice survives a restart */
+	private async onPresetChanged(id: string): Promise<void> {
+		if (!id) return;
+		this.plugin.settings.presetId = id;
+		await this.plugin.saveSettings();
+		this.applyFrameOverlay();
+		this.renderTarget();
+		const preset = getPreset(this.plugin.settings, id);
+		new Notice(this.t("notice.frameChanged", { name: preset.name }));
+	}
+
+	/**
+	 * Draws the crop region over the preview: everything outside it is dimmed, so
+	 * the framing is visible before the photo is taken.
+	 *
+	 * The maths comes from `cropFractions`, the same function the renderer uses,
+	 * so the frame and the saved file cannot disagree. The video element uses
+	 * `object-fit: contain`, so the drawn content can be smaller than the element;
+	 * the content box is computed first and the frame is placed inside it.
+	 */
+	applyFrameOverlay(): void {
+		const frame = this.frameEl;
+		const video = this.videoEl;
+		if (!frame || !video) return;
+
+		const preset = getPreset(this.plugin.settings, this.plugin.settings.presetId);
+		const vw = video.videoWidth;
+		const vh = video.videoHeight;
+
+		if (!(preset.aspect > 0) || !vw || !vh) {
+			frame.style.display = "none";
+			frame.removeClass("is-on");
+			return;
+		}
+
+		const elW = video.clientWidth;
+		const elH = video.clientHeight;
+		if (!elW || !elH) {
+			frame.style.display = "none";
+			frame.removeClass("is-on");
+			return;
+		}
+
+		const fractions = cropFractions(vw, vh, preset.aspect, preset.marginPct);
+		const scale = Math.min(elW / vw, elH / vh);
+		const contentW = vw * scale;
+		const contentH = vh * scale;
+		const offsetX = (elW - contentW) / 2 + video.offsetLeft;
+		const offsetY = (elH - contentH) / 2 + video.offsetTop;
+
+		frame.style.display = "block";
+		frame.style.left = Math.round(offsetX + fractions.fx * contentW) + "px";
+		frame.style.top = Math.round(offsetY + fractions.fy * contentH) + "px";
+		frame.style.width = Math.round(fractions.fw * contentW) + "px";
+		frame.style.height = Math.round(fractions.fh * contentH) + "px";
+		frame.addClass("is-on");
 	}
 
 	// ---------------------------------------------------------------- camera power
@@ -240,6 +349,7 @@ export class CameraView extends ItemView {
 		if (this.zoomBar) this.zoomBar.empty();
 		this.setStatus(this.t("panel.cameraStopped"));
 		this.updatePowerButton();
+		this.applyFrameOverlay();
 	}
 
 	/** makes sure the stream is open before a capture, used by the commands */
@@ -334,6 +444,7 @@ export class CameraView extends ItemView {
 		const index = nextIndex(provider, shotFolder(this.plugin.settings, file), noteBase);
 		const tagPart = this.activeTag ? " - " + sanitizeName(this.activeTag, 40) : "";
 		const ext = extForFormat(this.plugin.settings.imageFormat);
+		const preset = getPreset(this.plugin.settings, this.plugin.settings.presetId);
 
 		this.targetEl.createDiv({ text: this.t("panel.targetNote", { note: file.basename }) });
 		this.targetEl.createDiv({ text: this.t("panel.targetFolder", { folder }) });
@@ -342,6 +453,12 @@ export class CameraView extends ItemView {
 				name: noteBase + " (date time) №" + index + tagPart + "." + ext,
 			}),
 		});
+		if (preset.aspect > 0) {
+			this.targetEl.createDiv({
+				cls: "cc-target-frame",
+				text: this.t("panel.frame") + ": " + preset.name,
+			});
+		}
 	}
 
 	private renderTags(): void {
@@ -465,6 +582,7 @@ export class CameraView extends ItemView {
 		this.renderTarget();
 		this.renderControls();
 		this.renderZoomBar();
+		this.applyFrameOverlay();
 	}
 
 	private queueApply(patch: Record<string, unknown>): void {
