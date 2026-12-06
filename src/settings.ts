@@ -1,6 +1,6 @@
 import { Preset, DEFAULT_PRESETS } from "./pipeline/preset";
 import type { CameraPreset, ImageFormat } from "./types";
-import type { LanguageSetting } from "./i18n";
+import { Lang, LanguageSetting } from "./i18n";
 
 export type EmbedStyle = "wikilink" | "markdown";
 
@@ -34,6 +34,12 @@ export interface CollectionCameraSettings {
 	showVirtualCameras: boolean;
 	/** also probe virtual devices during diagnostics; off to keep the run short */
 	diagnosticsIncludeVirtual: boolean;
+	/** draw the rule of thirds grid and the centre cross over the preview */
+	showGridOverlay: boolean;
+	/** write the photo into the gallery section right after capture */
+	autoInsert: boolean;
+	/** gallery section heading; "auto" resolves to the interface language */
+	galleryHeading: string;
 	/** remembered camera, matched by label: deviceId is not stable between sessions */
 	preferredDeviceLabel: string;
 	/** active framing preset id */
@@ -68,6 +74,10 @@ export const DEFAULT_SETTINGS: CollectionCameraSettings = {
 	showVirtualCameras: false,
 	// virtual drivers add several seconds each and rarely matter for capture
 	diagnosticsIncludeVirtual: false,
+	showGridOverlay: true,
+	autoInsert: false,
+	// sentinel: the real heading depends on the interface language
+	galleryHeading: "auto",
 	preferredDeviceLabel: "",
 	presetId: "original",
 	presets: DEFAULT_PRESETS,
@@ -76,6 +86,22 @@ export const DEFAULT_SETTINGS: CollectionCameraSettings = {
 	sharpnessThreshold: 12,
 	serverUrl: "",
 };
+
+const GALLERY_DEFAULT: Record<Lang, string> = {
+	en: "## Gallery",
+	ru: "## Галерея",
+};
+
+/**
+ * Resolves the gallery heading. The stored value may be the "auto" sentinel, in
+ * which case the heading follows the interface language, so a Russian vault gets
+ * `## Галерея` without the user configuring anything.
+ */
+export function resolveGalleryHeading(settings: CollectionCameraSettings, lang: Lang): string {
+	const raw = (settings.galleryHeading ?? "").trim();
+	if (!raw || raw === "auto") return GALLERY_DEFAULT[lang] ?? GALLERY_DEFAULT.en;
+	return raw;
+}
 
 /**
  * Characters the file name sanitizer strips from a template, mapped to the
@@ -126,6 +152,15 @@ export function migrateSettings(stored: unknown): CollectionCameraSettings {
 	}
 	if (typeof merged.showVirtualCameras !== "boolean") {
 		merged.showVirtualCameras = DEFAULT_SETTINGS.showVirtualCameras;
+	}
+	if (typeof merged.showGridOverlay !== "boolean") {
+		merged.showGridOverlay = DEFAULT_SETTINGS.showGridOverlay;
+	}
+	if (typeof merged.autoInsert !== "boolean") {
+		merged.autoInsert = DEFAULT_SETTINGS.autoInsert;
+	}
+	if (typeof merged.galleryHeading !== "string") {
+		merged.galleryHeading = DEFAULT_SETTINGS.galleryHeading;
 	}
 
 	return merged;
