@@ -10,15 +10,7 @@ import {
 	streamInfo,
 } from "../capture/stream";
 import { captureStill } from "../capture/photo";
-import {
-	applyCameraPreset,
-	applyControls,
-	buildPresetFromState,
-	hasAnyControl,
-	RangeCap,
-	readControls,
-	readState,
-} from "../capture/controls";
+import { applyCameraPreset, applyControls, buildPresetFromState } from "../capture/controls";
 import { getPreset } from "../pipeline/preset";
 import { extForFormat, extForMime, renderToPreset, sharpnessScore } from "../pipeline/frame";
 import { CaptureSession } from "../session";
@@ -26,6 +18,7 @@ import { buildBaseName, nextIndex, sanitizeName, stampOf, uniquePath } from "../
 import { rawFolder, shotFolder } from "../storage";
 import { getStorageProvider } from "../storage-provider";
 import { insertShots } from "../insert";
+import { renderControlsPanel } from "./controls-panel";
 
 export const VIEW_TYPE_CAMERA = "camera-360link-view";
 
@@ -46,7 +39,6 @@ export class CameraView extends ItemView {
 	private deviceSelect: HTMLSelectElement | null = null;
 	private tagRow: HTMLElement | null = null;
 	private shootBtn: HTMLButtonElement | null = null;
-	private controlInputs: Record<string, HTMLInputElement> = {};
 	private applyTimer: number | null = null;
 
 	/** resolved once the first connection attempt has finished, success or not */
@@ -107,30 +99,35 @@ export class CameraView extends ItemView {
 		root.empty();
 		root.addClass("cc-root");
 
-		const header = root.createDiv({ cls: "cc-header" });
+		// two regions: the top stays put so the preview is always visible while the
+		// gimbal is being adjusted, the bottom scrolls on its own
+		const top = root.createDiv({ cls: "cc-top" });
+		const scroll = root.createDiv({ cls: "cc-scroll" });
+
+		const header = top.createDiv({ cls: "cc-header" });
 		this.deviceSelect = header.createEl("select", { cls: "dropdown cc-device" });
 		this.deviceSelect.addEventListener("change", () => void this.connect());
 
 		const refreshBtn = header.createEl("button", { text: this.t("panel.refresh") });
 		refreshBtn.addEventListener("click", () => void this.refreshDevices(true));
 
-		this.statusEl = root.createDiv({ cls: "cc-status", text: this.t("panel.starting") });
+		this.statusEl = top.createDiv({ cls: "cc-status", text: this.t("panel.starting") });
 
-		const stage = root.createDiv({ cls: "cc-stage" });
+		const stage = top.createDiv({ cls: "cc-stage" });
 		this.videoEl = stage.createEl("video", { cls: "cc-video" });
 		this.videoEl.autoplay = true;
 		this.videoEl.muted = true;
 		this.videoEl.playsInline = true;
 		stage.createDiv({ cls: "cc-guide" });
 
-		this.targetEl = root.createDiv({ cls: "cc-target" });
+		this.targetEl = scroll.createDiv({ cls: "cc-target" });
 
-		this.tagRow = root.createDiv({ cls: "cc-sides" });
+		this.tagRow = scroll.createDiv({ cls: "cc-sides" });
 		this.renderTags();
 
-		this.controlsHost = root.createDiv({ cls: "cc-controls-host" });
+		this.controlsHost = scroll.createDiv({ cls: "cc-controls-host" });
 
-		const actions = root.createDiv({ cls: "cc-actions" });
+		const actions = scroll.createDiv({ cls: "cc-actions" });
 		this.shootBtn = actions.createEl("button", { text: this.t("panel.shoot"), cls: "mod-cta" });
 		this.shootBtn.addEventListener("click", () => void this.takeShot());
 
@@ -143,7 +140,7 @@ export class CameraView extends ItemView {
 			this.renderStrip();
 		});
 
-		this.stripEl = root.createDiv({ cls: "cc-strip" });
+		this.stripEl = scroll.createDiv({ cls: "cc-strip" });
 		this.renderStrip();
 
 		this.registerDomEvent(root, "keydown", (evt: KeyboardEvent) => {
@@ -324,148 +321,26 @@ export class CameraView extends ItemView {
 		}, 60);
 	}
 
-	private addSlider(parent: HTMLElement, key: string, labelKey: string, cap: RangeCap | undefined): void {
-		if (!cap) return;
-		const row = parent.createDiv({ cls: "cc-ctl-row" });
-		row.createSpan({ text: this.t(labelKey), cls: "cc-ctl-label" });
-		const valueEl = row.createSpan({ cls: "cc-ctl-value" });
-
-		const input = row.createEl("input", { cls: "cc-ctl-range" });
-		input.type = "range";
-		input.min = String(cap.min);
-		input.max = String(cap.max);
-		input.step = String(cap.step && cap.step > 0 ? cap.step : 1);
-
-		const state = readState(this.stream) as any;
-		const initial = state[key];
-		if (typeof initial === "number" && Number.isFinite(initial)) {
-			input.value = String(initial);
-		} else {
-			input.value = String(Math.round((cap.min + cap.max) / 2));
-		}
-		valueEl.setText(input.value);
-		this.controlInputs[key] = input;
-
-		input.addEventListener("input", () => {
-			valueEl.setText(input.value);
-			this.queueApply({ [key]: Number(input.value) });
-		});
-	}
-
-	private addModeSelect(parent: HTMLElement, key: string, labelKey: string, modes: string[] | undefined): void {
-		if (!modes || !modes.length) return;
-		const row = parent.createDiv({ cls: "cc-ctl-row" });
-		row.createSpan({ text: this.t(labelKey), cls: "cc-ctl-label" });
-
-		const select = row.createEl("select", { cls: "dropdown cc-ctl-select" });
-		for (const mode of modes) {
-			const option = select.createEl("option", { text: mode });
-			option.value = mode;
-		}
-		const state = readState(this.stream) as any;
-		if (typeof state[key] === "string" && modes.includes(state[key])) select.value = state[key];
-
-		select.addEventListener("change", () => {
-			const patch: Record<string, unknown> = { [key]: select.value };
-			// switching to manual needs a concrete value, otherwise the camera keeps
-			// whatever it had while auto was driving the lens
-			if (key === "focusMode" && select.value === "manual") {
-				const slider = this.controlInputs["focusDistance"];
-				if (slider) patch.focusDistance = Number(slider.value);
-			}
-			if (key === "whiteBalanceMode" && select.value === "manual") {
-				const slider = this.controlInputs["colorTemperature"];
-				if (slider) patch.colorTemperature = Number(slider.value);
-			}
-			this.queueApply(patch);
-		});
-	}
-
-	/** collapsible camera controls, built strictly from what the track reports */
 	private renderControls(): void {
 		if (!this.controlsHost) return;
-		this.controlsHost.empty();
-		this.controlInputs = {};
-
-		const controls = readControls(this.stream);
-		if (!hasAnyControl(controls)) {
-			if (this.stream) {
-				this.controlsHost.createDiv({ cls: "cc-ctl-empty", text: this.t("panel.noControls") });
-			}
-			return;
-		}
-
-		const details = this.controlsHost.createEl("details", { cls: "cc-ctl-block" });
-		const summary = details.createEl("summary", { text: this.t("panel.controls") });
-		summary.addClass("cc-ctl-summary");
-
-		const body = details.createDiv({ cls: "cc-ctl-body" });
-		body.createDiv({ cls: "cc-ctl-hint", text: this.t("panel.controlsHint") });
-
-		const ptz = body.createDiv({ cls: "cc-ctl-group" });
-		this.addSlider(ptz, "pan", "panel.pan", controls.pan);
-		this.addSlider(ptz, "tilt", "panel.tilt", controls.tilt);
-		this.addSlider(ptz, "zoom", "panel.zoom", controls.zoom);
-
-		const focus = body.createDiv({ cls: "cc-ctl-group" });
-		this.addModeSelect(focus, "focusMode", "panel.focusMode", controls.focusMode);
-		this.addSlider(focus, "focusDistance", "panel.focusDistance", controls.focusDistance);
-
-		const wb = body.createDiv({ cls: "cc-ctl-group" });
-		this.addModeSelect(wb, "whiteBalanceMode", "panel.whiteBalanceMode", controls.whiteBalanceMode);
-		this.addSlider(wb, "colorTemperature", "panel.colorTemperature", controls.colorTemperature);
-
-		const extra = body.createDiv({ cls: "cc-ctl-group" });
-		this.addSlider(extra, "brightness", "panel.brightness", controls.brightness);
-		this.addSlider(extra, "contrast", "panel.contrast", controls.contrast);
-
-		this.renderPresets(body);
-	}
-
-	/** named camera states, scoped to the currently connected device label */
-	private renderPresets(parent: HTMLElement): void {
-		const group = parent.createDiv({ cls: "cc-ctl-group cc-presets" });
-		group.createDiv({ cls: "cc-ctl-group-title", text: this.t("panel.cameraPresets") });
-
-		const all = this.plugin.settings.cameraPresets ?? [];
-		const mine = all.filter((preset) => preset.deviceLabel === this.currentLabel);
-
-		const applyRow = group.createDiv({ cls: "cc-ctl-row cc-preset-row" });
-		const select = applyRow.createEl("select", { cls: "dropdown cc-preset-select" });
-		for (const preset of mine) {
-			const option = select.createEl("option", { text: preset.name });
-			option.value = preset.id;
-		}
-
-		const applyBtn = applyRow.createEl("button", { text: this.t("panel.presetApply") });
-		applyBtn.disabled = !mine.length;
-		applyBtn.addEventListener("click", () => void this.applyPreset(select.value, mine));
-
-		const deleteBtn = applyRow.createEl("button", { text: this.t("panel.presetDelete") });
-		deleteBtn.disabled = !mine.length;
-		deleteBtn.addEventListener("click", () => void this.deletePreset(select.value));
-
-		if (!mine.length) {
-			group.createDiv({ cls: "cc-ctl-hint", text: this.t("panel.noPresets") });
-		}
-
-		const saveRow = group.createDiv({ cls: "cc-ctl-row cc-preset-row" });
-		const nameInput = saveRow.createEl("input", { cls: "cc-preset-name" });
-		nameInput.type = "text";
-		nameInput.placeholder = this.t("panel.presetNamePlaceholder");
-		nameInput.addEventListener("keydown", (evt: KeyboardEvent) => {
-			evt.stopPropagation();
-			if (evt.key !== "Enter") return;
-			evt.preventDefault();
-			void this.savePreset(nameInput.value);
+		renderControlsPanel({
+			host: this.controlsHost,
+			stream: this.stream,
+			t: (key, vars) => this.t(key, vars),
+			queueApply: (patch) => this.queueApply(patch),
+			presets: this.plugin.settings.cameraPresets ?? [],
+			deviceLabel: this.currentLabel,
+			onApplyPreset: (presetId) => void this.applyPreset(presetId),
+			onDeletePreset: (presetId) => void this.deletePreset(presetId),
+			onSavePreset: (name) => void this.savePreset(name),
 		});
-
-		const saveBtn = saveRow.createEl("button", { text: this.t("panel.presetSave") });
-		saveBtn.addEventListener("click", () => void this.savePreset(nameInput.value));
 	}
 
-	private async applyPreset(presetId: string, presets: CameraPreset[]): Promise<void> {
-		const preset = presets.find((item) => item.id === presetId);
+	private async applyPreset(presetId: string): Promise<void> {
+		const mine = (this.plugin.settings.cameraPresets ?? []).filter(
+			(preset) => preset.deviceLabel === this.currentLabel,
+		);
+		const preset = mine.find((item) => item.id === presetId);
 		if (!preset) return;
 		try {
 			await applyCameraPreset(this.stream, preset);
