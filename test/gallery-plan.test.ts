@@ -56,27 +56,32 @@ test("an empty callout gets the embeds right under the header", () => {
 	assert.ok(text.includes("## Next"));
 });
 
-test("a heading without a callout gains one", () => {
+test("a heading without a callout gains one, separated by a blank line", () => {
 	const source = ["# Note", "", "## Gallery", "", "## After"].join("\n");
 	const { text, mode } = insertInto(source);
 	assert.equal(mode, "section");
 	const lines = text.split("\n");
 	assert.equal(lines[2], "## Gallery");
-	assert.equal(lines[3], "");
+	assert.equal(lines[3], "", "blank line between heading and callout");
 	assert.equal(lines[4], "> [!cc-gallery]");
 	assert.equal(lines[5], quoteLine(EMBEDS[0]));
-	assert.ok(text.includes("## After"), "following section untouched");
+	assert.equal(lines[6], quoteLine(EMBEDS[1]));
+	assert.equal(lines[7], "", "blank line before the next heading");
+	assert.equal(lines[8], "## After", "following section untouched");
 });
 
-test("an empty gallery section gets a callout without stray blank lines", () => {
+test("an empty gallery section gets a callout with the same spacing", () => {
 	const source = ["## Gallery", "", "## After"].join("\n");
 	const { text, mode } = insertInto(source);
 	assert.equal(mode, "section");
 	const lines = text.split("\n");
 	assert.equal(lines[0], "## Gallery");
-	assert.equal(lines[1], "> [!cc-gallery]");
-	assert.equal(lines[2], quoteLine(EMBEDS[0]));
-	assert.ok(text.includes("## After"));
+	assert.equal(lines[1], "", "blank line between heading and callout");
+	assert.equal(lines[2], "> [!cc-gallery]");
+	assert.equal(lines[3], quoteLine(EMBEDS[0]));
+	assert.equal(lines[4], quoteLine(EMBEDS[1]));
+	assert.equal(lines[5], "", "blank line before the next heading");
+	assert.equal(lines[6], "## After");
 });
 
 test("without a heading the whole section is created at the end", () => {
@@ -87,6 +92,7 @@ test("without a heading the whole section is created at the end", () => {
 	const lines = text.split("\n");
 	const headingIndex = lines.findIndex((line) => line === HEADING);
 	assert.notEqual(headingIndex, -1, "heading was added");
+	assert.equal(lines[headingIndex + 1], "", "blank line after the created heading");
 	assert.equal(lines[headingIndex + 2], "> [!cc-gallery]");
 	assert.equal(lines[headingIndex + 3], quoteLine(EMBEDS[0]));
 });
@@ -131,4 +137,19 @@ test("no embeds means no change", () => {
 	const { text } = insertInto(source, []);
 	assert.ok(text.includes("> [!cc-gallery]"));
 	assert.equal(text.split("\n").filter((line) => line.startsWith("> ![[")).length, 0);
+});
+
+test("repeated insertions do not accumulate blank lines", () => {
+	const first = insertInto(["# Note", "", "## Gallery", "", "## After"].join("\n")).text;
+	const second = insertInto(first).text;
+	const third = insertInto(second).text;
+
+	// one callout only, and the surrounding spacing stays stable
+	assert.equal(third.split("\n").filter((line) => line === "> [!cc-gallery]").length, 1);
+	assert.ok(!/\n\n\n/.test(third), "no triple newlines anywhere");
+
+	const lines = third.split("\n");
+	assert.equal(lines[2], "## Gallery");
+	assert.equal(lines[3], "");
+	assert.equal(lines[4], "> [!cc-gallery]");
 });
