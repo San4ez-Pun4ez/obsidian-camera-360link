@@ -1,6 +1,6 @@
 === collection-camera CI report ===
-commit: 4e1dd411ed7fb68bf417e98a916105a981f9bc02
-date:   2026-12-06T15:33:42Z
+commit: 8a0923d098d3574584ffff6187b8ae2efdf0789d
+date:   2026-12-06T15:50:00Z
 node:   v20.20.2
 npm:    10.8.2
 
@@ -24,72 +24,72 @@ TAP version 13
 # Subtest: heading comparison ignores emoji, case and punctuation
 ok 1 - heading comparison ignores emoji, case and punctuation
   ---
-  duration_ms: 3.100443
+  duration_ms: 3.437103
   ...
 # Subtest: section with existing photos and a rule right after them
 ok 2 - section with existing photos and a rule right after them
   ---
-  duration_ms: 0.550506
+  duration_ms: 0.60569
   ...
 # Subtest: section without a blank line before the rule
 ok 3 - section without a blank line before the rule
   ---
-  duration_ms: 0.343226
+  duration_ms: 0.409161
   ...
 # Subtest: empty section
 ok 4 - empty section
   ---
-  duration_ms: 0.214925
+  duration_ms: 0.213412
   ...
 # Subtest: section bounded by the next heading
 ok 5 - section bounded by the next heading
   ---
-  duration_ms: 0.189126
+  duration_ms: 0.206539
   ...
 # Subtest: section at the end of the file
 ok 6 - section at the end of the file
   ---
-  duration_ms: 0.166754
+  duration_ms: 0.210626
   ...
 # Subtest: subsection inside the section does not cut it short
 ok 7 - subsection inside the section does not cut it short
   ---
-  duration_ms: 0.215234
+  duration_ms: 0.211148
   ...
 # Subtest: frontmatter does not end a section that starts after it
 ok 8 - frontmatter does not end a section that starts after it
   ---
-  duration_ms: 0.189927
+  duration_ms: 0.181533
   ...
 # Subtest: anchor tag is found by substring
 ok 9 - anchor tag is found by substring
   ---
-  duration_ms: 1.015171
+  duration_ms: 1.170394
   ...
 # Subtest: anchor with a blank line after it
 ok 10 - anchor with a blank line after it
   ---
-  duration_ms: 0.358936
+  duration_ms: 0.379345
   ...
 # Subtest: anchor followed immediately by text
 ok 11 - anchor followed immediately by text
   ---
-  duration_ms: 0.232718
+  duration_ms: 0.246564
   ...
 # Subtest: anchor at the end of the file
 ok 12 - anchor at the end of the file
   ---
-  duration_ms: 0.204014
+  duration_ms: 0.199846
   ...
 # Subtest: paths already in the note are filtered out
 ok 13 - paths already in the note are filtered out
   ---
-  duration_ms: 0.16481
+  duration_ms: 0.200698
   ...
 # Subtest: embed styles
 ok 14 - embed styles
   ---
-  duration_ms: 0.251583
+  duration_ms: 0.250623
   ...
 1..14
 # tests 14
@@ -99,7 +99,7 @@ ok 14 - embed styles
 # cancelled 0
 # skipped 0
 # todo 0
-# duration_ms 67.478286
+# duration_ms 77.670201
 TEST_EXIT=0
 
 === build ===
@@ -110,6 +110,6 @@ TEST_EXIT=0
 BUILD_EXIT=0
 
 === artifacts ===
--rw-r--r-- 1 runner runner 49765 Dec  6 15:33 main.js
--rw-r--r-- 1 runner runner   370 Dec  6 15:33 manifest.json
--rw-r--r-- 1 runner runner  2391 Dec  6 15:33 styles.css
+-rw-r--r-- 1 runner runner 49765 Dec  6 15:50 main.js
+-rw-r--r-- 1 runner runner   370 Dec  6 15:49 manifest.json
+-rw-r--r-- 1 runner runner  2391 Dec  6 15:49 styles.css
