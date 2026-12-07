@@ -8,8 +8,10 @@ import { join } from "node:path";
  *
  * Every rule here was already broken once, in a way no unit test could catch:
  * the plugin id carried the word the catalog reserves, then a pair of digits it
- * does not allow, and the description lived outside any check at all. The rules
- * are cheap to test, so they are tested instead of remembered.
+ * does not allow, the description lived outside any check at all, and three
+ * releases in a row were rejected by the reviewer for API usage that this file
+ * now refuses to let back in. The rules are cheap to test, so they are tested
+ * instead of remembered.
  *
  * The source scans look at **code lines only**: a comment that names a rejected
  * API to explain why it is not used is documentation, and failing on it would
@@ -19,6 +21,9 @@ import { join } from "node:path";
  */
 
 const ROOT = process.cwd();
+
+/** the oldest app the code is allowed to require, see the reviewer's API floor */
+const REQUIRED_MIN_APP = "1.8.0";
 
 function readJson(path: string): any {
 	return JSON.parse(readFileSync(join(ROOT, path), "utf8"));
@@ -45,10 +50,24 @@ function codeLines(text: string): string[] {
 	});
 }
 
+function offendersIn(patterns: RegExp[]): string[] {
+	const offenders: string[] = [];
+	for (const file of sourceFiles(join(ROOT, "src"))) {
+		const code = codeLines(readFileSync(file, "utf8")).join("\n");
+		if (patterns.some((pattern) => pattern.test(code))) offenders.push(file.slice(ROOT.length + 1));
+	}
+	return offenders;
+}
+
+/** "1.8.0" -> 1008000, so versions can be compared without a dependency */
+function versionValue(version: string): number {
+	const [major, minor, patch] = String(version).split(".").map((part) => Number(part) || 0);
+	return major * 1000000 + minor * 1000 + patch;
+}
+
 const manifest = readJson("manifest.json");
 const versions = readJson("versions.json");
 const pkg = readJson("package.json");
-const sources = sourceFiles(join(ROOT, "src"));
 
 test("the plugin id is lowercase letters and hyphens only", () => {
 	assert.match(manifest.id, /^[a-z]+(-[a-z]+)*$/, "id: " + manifest.id);
@@ -85,6 +104,17 @@ test("manifest, package and versions agree", () => {
 	assert.equal(versions[manifest.version], manifest.minAppVersion);
 });
 
+test("minAppVersion is high enough for the APIs in use", () => {
+	assert.ok(
+		versionValue(manifest.minAppVersion) >= versionValue(REQUIRED_MIN_APP),
+		"minAppVersion is " +
+			manifest.minAppVersion +
+			", the code needs at least " +
+			REQUIRED_MIN_APP +
+			": getLanguage(), Setting.setHeading() and the DOM helpers the reviewer checks against it",
+	);
+});
+
 test("every released version is listed with a compatible app version", () => {
 	for (const [version, appVersion] of Object.entries(versions)) {
 		assert.match(version, /^\d+\.\d+\.\d+$/, "bad version key: " + version);
@@ -93,27 +123,59 @@ test("every released version is listed with a compatible app version", () => {
 });
 
 test("no source file hardcodes a plugin id", () => {
-	const ids = [/(["'`])obsidian-camera-360link\1/, /(["'`])camera-360link\1/];
-	const offenders: string[] = [];
-
-	for (const file of sources) {
-		const code = codeLines(readFileSync(file, "utf8")).join("\n");
-		if (ids.some((pattern) => pattern.test(code))) offenders.push(file.slice(ROOT.length + 1));
-	}
-
+	const offenders = offendersIn([/(["'`])obsidian-camera-360link\1/, /(["'`])camera-360link\1/]);
 	assert.deepEqual(offenders, [], "these files still carry a plugin id: " + offenders.join(", "));
 });
 
 test("no source file uses innerHTML or an internal plugin registry", () => {
-	const forbidden = [/\binnerHTML\b/, /\bapp\.plugins\b/];
-	const offenders: string[] = [];
-
-	for (const file of sources) {
-		const code = codeLines(readFileSync(file, "utf8")).join("\n");
-		if (forbidden.some((pattern) => pattern.test(code))) offenders.push(file.slice(ROOT.length + 1));
-	}
-
+	const offenders = offendersIn([/\binnerHTML\b/, /\bapp\.plugins\b/]);
 	assert.deepEqual(offenders, [], "these files call a rejected API: " + offenders.join(", "));
+});
+
+test("no source file detects the platform through navigator", () => {
+	const offenders = offendersIn([
+		/\bnavigator\.userAgent\b/,
+		/\bnavigator\.platform\b/,
+		/\bnavigator\.language\b/,
+		/\bnavigator\.oscpu\b/,
+	]);
+	assert.deepEqual(
+		offenders,
+		[],
+		"use Platform from 'obsidian' instead of navigator: " + offenders.join(", "),
+	);
+});
+
+test("no source file reads the interface language from localStorage", () => {
+	const offenders = offendersIn([/\blocalStorage\b/, /\bsessionStorage\b/]);
+	assert.deepEqual(
+		offenders,
+		[],
+		"use getLanguage() from 'obsidian' instead: " + offenders.join(", "),
+	);
+});
+
+test("no source file creates elements through document.createElement", () => {
+	const offenders = offendersIn([/\bdocument\.createElement\b/]);
+	assert.deepEqual(offenders, [], "use createEl()/createDiv() instead: " + offenders.join(", "));
+});
+
+test("no source file trashes a file through the deprecated vault API", () => {
+	const offenders = offendersIn([/\bvault\.trash\b/]);
+	assert.deepEqual(
+		offenders,
+		[],
+		"use app.fileManager.trashFile() instead: " + offenders.join(", "),
+	);
+});
+
+test("the settings tab does not build headings out of raw html", () => {
+	const text = readFileSync(join(ROOT, "src/ui/SettingsTab.ts"), "utf8");
+	assert.equal(
+		/createEl\(\s*["'`]h[1-6]/i.test(text),
+		false,
+		"section headings go through new Setting(el).setName(...).setHeading()",
+	);
 });
 
 test("the license file is the MIT text", () => {
