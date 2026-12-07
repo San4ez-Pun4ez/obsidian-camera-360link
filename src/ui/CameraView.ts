@@ -204,8 +204,9 @@ export class CameraView extends ItemView {
 
 		this.registerDomEvent(root, "keydown", (evt: KeyboardEvent) => {
 			// typing in a field or pressing space on a button must not take a photo
-			const target = evt.target as HTMLElement | null;
-			if (target && /^(INPUT|SELECT|TEXTAREA|BUTTON)$/.test(target.tagName)) return;
+			if (evt.target instanceof HTMLElement && /^(INPUT|SELECT|TEXTAREA|BUTTON)$/.test(evt.target.tagName)) {
+				return;
+			}
 			if (evt.key === " " && !this.busy) {
 				evt.preventDefault();
 				void this.takeShot();
@@ -390,6 +391,11 @@ export class CameraView extends ItemView {
 	 * Compact zoom control over the preview, so the framing can be nudged without
 	 * expanding the full camera controls block. Only rendered when the device
 	 * actually reports a zoom range.
+	 *
+	 * Every node here comes from an Obsidian DOM helper: `createEl` for the two
+	 * buttons and `createSpan` for the readout, with the attributes passed at
+	 * creation time. Building a node by hand and setting its fields afterwards is
+	 * what `obsidianmd/prefer-create-el` asks to avoid.
 	 */
 	private renderZoomBar(): void {
 		if (!this.zoomBar) return;
@@ -415,7 +421,7 @@ export class CameraView extends ItemView {
 			cls: "cc-zoom-btn",
 			attr: { "aria-label": this.t("panel.zoomOut"), title: this.t("panel.zoomOut") },
 		});
-		const value = this.zoomBar.createEl("span", { cls: "cc-zoom-value", text: String(start) });
+		const value = this.zoomBar.createSpan({ cls: "cc-zoom-value", text: String(start) });
 		const plus = this.zoomBar.createEl("button", {
 			text: "+",
 			cls: "cc-zoom-btn",
@@ -831,9 +837,12 @@ export class CameraView extends ItemView {
 		}
 		for (const shot of this.session.shots) {
 			const cell = this.stripEl.createDiv({ cls: "cc-cell" });
-			const img = cell.createEl("img", { cls: "cc-thumb" });
-			img.src = shot.url;
-			img.alt = shot.finalPath;
+			// the source and the alt text are passed at creation time: the helper
+			// builds the whole element, so no field is assigned afterwards
+			cell.createEl("img", {
+				cls: "cc-thumb",
+				attr: { src: shot.url, alt: shot.finalPath },
+			});
 			cell.createDiv({ cls: "cc-cell-meta", text: shot.tag || this.t("panel.noTag") });
 			const remove = cell.createEl("button", {
 				text: "×",
