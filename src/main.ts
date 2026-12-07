@@ -9,7 +9,6 @@ import {
 	resolveGalleryHeading,
 } from "./settings";
 import { Lang, resolveLang, translate } from "./i18n";
-import { translateExtra } from "./i18n-ptz";
 import { runDiagnostics } from "./diagnostics";
 import { matchesFolderList, normalizeFolderList } from "./folder-match";
 import { getStorageProvider } from "./storage-provider";
@@ -38,10 +37,15 @@ export default class Camera360LinkPlugin extends Plugin {
 	 * Separate from the queue of the panel wheel by design: a Crown spin and a
 	 * Stream Deck key are different devices, each has to coalesce its own burst,
 	 * and neither should cancel the clicks of the other.
+	 *
+	 * `onApplied` pushes the new values into the open panel, so a hotkey press
+	 * moves the sliders the user is looking at instead of leaving them stale until
+	 * the next re-render.
 	 */
 	private ptzQueue = new PtzQueue({
 		getStream: () => this.getView()?.stream ?? null,
 		getSettings: () => this.settings,
+		onApplied: (patch) => this.getView()?.applyExternalPtzPatch(patch),
 		onError: (error) => {
 			new Notice(this.t("notice.controlsFailed", { error }));
 		},
@@ -228,7 +232,12 @@ export default class Camera360LinkPlugin extends Plugin {
 			return;
 		}
 		const moved = await this.ptzQueue.reset();
-		if (!moved) new Notice(this.t("panel.ptzUnsupported"));
+		if (!moved) {
+			new Notice(this.t("panel.ptzUnsupported"));
+			return;
+		}
+		// the panel re-reads the device state, so the sliders show the centre
+		view.applyExternalPtzPatch({});
 	}
 
 	/** the slot the user asked for by number */
@@ -245,13 +254,15 @@ export default class Camera360LinkPlugin extends Plugin {
 			return;
 		}
 
+		const patch = presetToPtzPatch(preset);
 		try {
-			await applyControls(view.stream, presetToPtzPatch(preset));
+			await applyControls(view.stream, patch);
 		} catch (error) {
 			new Notice(this.t("notice.controlsFailed", { error: String(error) }));
 			return;
 		}
 		this.ptzCursor = slot;
+		view.applyExternalPtzPatch(patch);
 		new Notice(this.t("panel.ptzApplied", { name: preset.name }));
 	}
 
@@ -370,16 +381,9 @@ export default class Camera360LinkPlugin extends Plugin {
 		return this.app.workspace.getActiveFile() ?? this.lastMarkdownFile;
 	}
 
-	/**
-	 * Translation helper used by every interface element.
-	 *
-	 * The 0.8.0 strings live in their own table (see `i18n-ptz.ts`), so this asks
-	 * there first and falls back to the base dictionary. Two lookups, no behaviour
-	 * change at any call site.
-	 */
+	/** translation helper used by every interface element */
 	t(key: string, vars?: Record<string, string | number>): string {
-		const extra = translateExtra(this.lang, key, vars);
-		return extra === null ? translate(this.lang, key, vars) : extra;
+		return translate(this.lang, key, vars);
 	}
 
 	private getView(): CameraView | null {
