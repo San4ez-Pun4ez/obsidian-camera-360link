@@ -124,32 +124,56 @@ test("the checkbox shows a check mark only when selected", () => {
 
 // ---------------------------------------------------------------- the wiring
 
-test("the renderer really calls setIcon for both delete buttons", () => {
-	const source = readFileSync(join(ROOT, "src/ui/gallery-photos.ts"), "utf8");
+function read(relative: string): string {
+	return readFileSync(join(ROOT, relative), "utf8");
+}
 
-	assert.ok(/import\s*\{[^}]*setIcon[^}]*\}\s*from\s*"obsidian"/.test(source), "setIcon is imported");
-	assert.ok(source.includes("setIcon(remove, spec.icon)"), "the per-photo button gets the icon");
-	assert.ok(source.includes("setIcon(del, spec.icon)"), "the bulk button gets the icon");
+test("the renderer calls the injected setIcon for both delete buttons", () => {
+	const shell = read("src/ui/gallery-photos.ts");
+	const render = read("src/ui/gallery-render.ts");
+
+	// the Obsidian import lives in the shell, which passes it down
+	assert.ok(/import\s*\{[^}]*setIcon[^}]*\}\s*from\s*"obsidian"/.test(shell), "setIcon is imported");
+	assert.ok(shell.includes("setIcon,") || shell.includes("setIcon:"), "setIcon is injected into the renderer");
+	assert.ok(render.includes("deps.setIcon(remove, spec.icon)"), "the per-photo button gets the icon");
+	assert.ok(render.includes("deps.setIcon(del, spec.icon)"), "the bulk button gets the icon");
+});
+
+test("the renderer imports nothing from obsidian, so JSDOM can run it", () => {
+	const render = read("src/ui/gallery-render.ts");
+	assert.equal(
+		/from\s+"obsidian"/.test(render),
+		false,
+		"an obsidian import would make the module untestable outside the app",
+	);
 });
 
 test("no glyph character stands in for the icon any more", () => {
-	const source = readFileSync(join(ROOT, "src/ui/gallery-photos.ts"), "utf8");
-	assert.equal(source.includes('text: "×"'), false, "the multiplication sign was a placeholder, not an icon");
+	const render = read("src/ui/gallery-render.ts");
+	assert.equal(render.includes('text: "×"'), false, "the multiplication sign was a placeholder, not an icon");
 });
 
 test("the bulk label goes into a child span so setIcon is never wiped", () => {
-	const source = readFileSync(join(ROOT, "src/ui/gallery-photos.ts"), "utf8");
+	const render = read("src/ui/gallery-render.ts");
 
 	// writing the text of the button itself would replace its children, SVG included
-	assert.equal(/\bdel\.setText\(/.test(source), false, "never setText on the icon host");
-	assert.ok(source.includes("PANEL_DELETE_LABEL_CLASS"), "the label has its own span");
+	assert.equal(/\bdel\.setText\(/.test(render), false, "never setText on the icon host");
+	assert.ok(render.includes("PANEL_DELETE_LABEL_CLASS"), "the label has its own span");
 });
 
 test("both delete buttons carry an accessible name", () => {
-	const source = readFileSync(join(ROOT, "src/ui/gallery-photos.ts"), "utf8");
-	assert.ok(/attr:\s*\{\s*"aria-label":\s*spec\.title,\s*title:\s*spec\.title\s*\}/.test(source));
-	assert.ok(source.includes('del.setAttr("aria-label", spec.title)'));
+	const render = read("src/ui/gallery-render.ts");
+	assert.ok(
+		regexIn(render, 'attr: { "aria-label": spec.title, title: spec.title }'),
+		"the per-photo button names itself",
+	);
+	assert.ok(render.includes('del.setAttr("aria-label", spec.title)'), "the bulk button is re-labelled on sync");
 });
+
+/** a plain substring check, written out so the assertion message stays readable */
+function regexIn(haystack: string, needle: string): boolean {
+	return haystack.split(needle).length > 1;
+}
 
 // ---------------------------------------------------------------- the removal
 
@@ -204,8 +228,21 @@ test("tidy is idempotent, so a second pass changes nothing", () => {
 });
 
 test("the stylesheet reveals the delete controls without a hover pointer", () => {
-	const css = readFileSync(join(ROOT, "styles.css"), "utf8");
+	const css = read("styles.css");
 	assert.ok(/@media\s*\(hover:\s*none\)/.test(css), "a touch device never fires :hover");
 	assert.ok(css.includes(".cc-photo-remove svg"), "the icon is sized, not the glyph");
 	assert.ok(css.includes(".cc-gallery-selection-delete:disabled"), "the disabled state is styled");
+});
+
+test("the toolbar is not positioned over the grid any more", () => {
+	const css = read("styles.css");
+	const block = css.slice(css.indexOf(".cc-gallery-toolbar {"));
+	const rule = block.slice(0, block.indexOf("}"));
+
+	assert.equal(
+		rule.includes("position: absolute"),
+		false,
+		"`right: 0` against the callout landed on the second photo of a two column grid",
+	);
+	assert.ok(rule.includes("justify-content: flex-end"), "a right aligned row in the flow instead");
 });
