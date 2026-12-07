@@ -43,7 +43,9 @@ export async function grabFrame(videoEl: HTMLVideoElement | null): Promise<Blob>
 	const height = videoEl.videoHeight;
 	if (!width || !height) throw new Error("The camera has not delivered a frame yet, wait a moment");
 
-	const canvas = document.createElement("canvas");
+	// the Obsidian helper instead of document.createElement: same element, and it
+	// keeps the plugin free of raw document access the review objects to
+	const canvas = createEl("canvas");
 	canvas.width = width;
 	canvas.height = height;
 	const ctx = canvas.getContext("2d");
