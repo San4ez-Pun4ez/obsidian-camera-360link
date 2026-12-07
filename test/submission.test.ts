@@ -9,8 +9,8 @@ import { join } from "node:path";
  * Every rule here was already broken once, in a way no ordinary unit test could
  * catch: the plugin id carried the word the catalog reserves, then a pair of
  * digits it does not allow, the description lived outside any check at all, and
- * five releases in a row were rejected by the reviewer for API usage. The rules
- * are cheap to test, so they are tested instead of remembered.
+ * six releases in a row were rejected by the reviewer for API usage or typing.
+ * The rules are cheap to test, so they are tested instead of remembered.
  *
  * The source scans look at **code lines only**: a comment that names a rejected
  * API to explain why it is not used is documentation, and failing on it would
@@ -32,7 +32,7 @@ const ROOT = process.cwd();
  * reviewer flagged on `src/main.ts` as `obsidianmd/no-unsupported-api`. The
  * typings carry no `@since` for it, so the floor is taken from the app release the
  * plugin is verified against: 1.9.0 is the first stable that certainly ships it.
- * Every older release keeps a 1.8.0 floor through `versions.json`.
+ * Every older release keeps its own floor through `versions.json`.
  */
 const REQUIRED_MIN_APP = "1.9.0";
 
@@ -166,6 +166,17 @@ test("no source file uses innerHTML or an internal plugin registry", () => {
 	assert.deepEqual(offenders, [], "these files call a rejected API: " + offenders.join(", "));
 });
 
+test("no source file declares or casts to any", () => {
+	// no-explicit-any and the no-unsafe-* family: an escape hatch is a warning now
+	// and an error on the next pass of the reviewer
+	const offenders = offendersIn([/:\s*any\b/, /\bas\s+any\b/, /<any>/, /\bany\[\]/]);
+	assert.deepEqual(
+		offenders,
+		[],
+		"these files still use any, declare an interface or a type guard instead: " + offenders.join(", "),
+	);
+});
+
 test("no source file detects the platform through navigator", () => {
 	const offenders = offendersIn([
 		/\bnavigator\.userAgent\b/,
@@ -238,6 +249,37 @@ test("the settings tab has real headings, not raw html", () => {
 		"section headings go through new Setting(el).setName(...).setHeading()",
 	);
 	assert.ok(code.includes(".setHeading()"), "the settings tab has no headings at all, which cannot be right");
+});
+
+test("the settings tab does not use the deprecated slider tooltip", () => {
+	const code = readCode("src/ui/SettingsTab.ts");
+	assert.equal(
+		code.includes(".setDynamicTooltip("),
+		false,
+		"setDynamicTooltip() is deprecated, the slider shows its value on its own",
+	);
+});
+
+test("no source file hands a Promise to a void callback slot", () => {
+	// addEventListener and DOM handlers expect no return value; an async callback
+	// therefore has to be wrapped in `void` or a synchronous arrow
+	const offenders = offendersIn([
+		/addEventListener\(\s*["'`][a-z]+["'`]\s*,\s*async\b/,
+		/setTimeout\(\s*async\b/,
+		/setInterval\(\s*async\b/,
+	]);
+	assert.deepEqual(offenders, [], "wrap the call in a sync handler instead: " + offenders.join(", "));
+});
+
+test("the bundler does not depend on the builtin-modules package", () => {
+	const config = readFileSync(join(ROOT, "esbuild.config.mjs"), "utf8");
+	assert.equal(/from\s+["']builtin-modules["']/.test(config), false, "import builtinModules from node:module");
+	assert.ok(/from\s+["']node:module["']/.test(config), "the esbuild config should import node:module");
+	assert.equal(
+		Object.keys(pkg.devDependencies ?? {}).includes("builtin-modules"),
+		false,
+		"builtin-modules is no longer needed as a devDependency",
+	);
 });
 
 test("the license file is the MIT text", () => {
