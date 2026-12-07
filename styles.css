@@ -165,6 +165,26 @@
 	display: block;
 }
 
+/*
+ * Burst flash.
+ *
+ * One frame was taken: a white wash over the preview for a moment. It is a class
+ * toggled by the view, never an inline style, and an animation rather than a
+ * transition so a second frame in quick succession restarts it from opaque.
+ */
+@keyframes cc-flash {
+	from {
+		box-shadow: inset 0 0 0 9999px rgba(255, 255, 255, 0.55);
+	}
+	to {
+		box-shadow: inset 0 0 0 9999px rgba(255, 255, 255, 0);
+	}
+}
+
+.cc-stage.cc-flash {
+	animation: cc-flash 140ms ease-out;
+}
+
 /* quick zoom overlay in the corner of the preview */
 
 .cc-zoom-bar {
@@ -294,6 +314,18 @@
 	display: flex;
 	gap: 6px;
 	flex-wrap: wrap;
+}
+
+.cc-burst-toggle.is-active {
+	background: var(--interactive-accent);
+	color: var(--text-on-accent);
+	border-color: var(--interactive-accent);
+}
+
+.cc-burst-count {
+	font-size: 10px;
+	opacity: 0.65;
+	font-variant-numeric: tabular-nums;
 }
 
 .cc-strip {
@@ -460,6 +492,157 @@
 	flex: 1 1 auto;
 	min-width: 0;
 	font-size: 11px;
+}
+
+/* PTZ block: arrows, reset, zoom slider and five position chips */
+
+.cc-ptz-host {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	flex: 0 0 auto;
+}
+
+.cc-ptz {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+
+.cc-ptz-empty {
+	font-size: 11px;
+	opacity: 0.6;
+	line-height: 1.35;
+}
+
+.cc-ptz-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 6px;
+}
+
+.cc-ptz-title {
+	font-size: 11px;
+	font-weight: 600;
+	opacity: 0.85;
+}
+
+.cc-ptz-reset {
+	font-size: 10px;
+	padding: 2px 8px;
+	border-radius: 4px;
+	box-shadow: none;
+}
+
+.cc-ptz-hint {
+	font-size: 10px;
+	opacity: 0.55;
+	line-height: 1.3;
+}
+
+/*
+ * The arrow pad is a 3×3 grid with only the four edge-centre cells used, so the
+ * same markup works when the camera reports only pan, only tilt, or both.
+ */
+.cc-ptz-pad {
+	display: grid;
+	grid-template-columns: repeat(3, 28px);
+	grid-template-rows: repeat(3, 28px);
+	gap: 2px;
+	justify-content: center;
+	margin: 2px auto;
+}
+
+.cc-ptz-btn {
+	padding: 0;
+	line-height: 1;
+	font-size: 14px;
+	border-radius: 4px;
+	box-shadow: none;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+}
+
+.cc-ptz-up {
+	grid-area: 1 / 2;
+}
+
+.cc-ptz-left {
+	grid-area: 2 / 1;
+}
+
+.cc-ptz-right {
+	grid-area: 2 / 3;
+}
+
+.cc-ptz-down {
+	grid-area: 3 / 2;
+}
+
+.cc-ptz-zoom {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+}
+
+.cc-ptz-zoom-input {
+	flex: 1 1 auto;
+	min-width: 0;
+}
+
+.cc-ptz-zoom-value {
+	font-size: 11px;
+	font-variant-numeric: tabular-nums;
+	min-width: 34px;
+	text-align: right;
+	opacity: 0.7;
+}
+
+.cc-ptz-subtitle {
+	font-size: 10px;
+	opacity: 0.65;
+	margin-top: 2px;
+}
+
+.cc-ptz-presets {
+	display: flex;
+	gap: 4px;
+	flex-wrap: wrap;
+}
+
+.cc-ptz-chip {
+	min-width: 26px;
+	padding: 2px 0;
+	font-size: 11px;
+	border-radius: 4px;
+	box-shadow: none;
+	font-variant-numeric: tabular-nums;
+}
+
+.cc-ptz-chip.is-empty {
+	opacity: 0.45;
+}
+
+.cc-ptz-save {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	flex-wrap: wrap;
+}
+
+.cc-ptz-slot {
+	flex: 1 1 auto;
+	min-width: 0;
+	font-size: 11px;
+}
+
+.cc-ptz-save-btn {
+	font-size: 10px;
+	padding: 2px 8px;
+	border-radius: 4px;
+	box-shadow: none;
 }
 
 /* inline block inside a note: ```camera-actions */
