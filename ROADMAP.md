@@ -1,66 +1,67 @@
 # Roadmap
 
-## 0.7.5 — the reviewer's three errors (current)
+## 0.7.6 — the last of the reviewer's findings (current)
 
-The community reviewer runs ESLint with the `obsidianmd` ruleset. It rejected
-0.7.4 with three errors and a list of warnings; this release answers all of them.
+The 0.7.5 report still named three errors. Two of them were already answered in
+0.7.5 source, but the file the reviewer reads still contained the offending call,
+and one rule had never been addressed at all. This release makes the source
+unambiguous and adds a gate for each rule.
 
-- [x] **Platform instead of `navigator`**: the diagnostics report no longer sniffs
-  `navigator.userAgent` for the operating system. It uses `Platform.isWin`,
-  `isMacOS`, `isLinux` and `isMobile`, and the Electron and Chromium versions come
-  from the renderer's own `process.versions`
-- [x] **`minAppVersion` raised to 1.8.0** in `manifest.json`, and the 0.7.5 entry in
-  `versions.json` says so: the code calls `getLanguage()`, `Setting.setHeading()`,
-  `FileManager.trashFile()` and the DOM helpers, which is the floor the reviewer
-  checks every call against. `obsidian` in `devDependencies` was bumped to `^1.8.0`
-  so the typings cannot be older than the declared minimum
-- [x] **Settings headings through the documented pattern**: nine raw
-  `createEl("h2"/"h3")` calls became `new Setting(el).setName(...).setHeading()`
-- [x] **Interface language** comes from `getLanguage()`, not from
-  `localStorage.getItem("language")`. `i18n.ts` stays free of Obsidian imports: the
-  language is passed into `resolveLang(setting, appLanguage)`
-- [x] **Deletion** goes through `app.fileManager.trashFile()`; the deprecated
-  `vault.trash()` is gone, so the user's "deleted files" preference is honoured
-- [x] **Timers** are `window.setTimeout` everywhere (`diagnostics.ts`, `target.ts`,
-  `CameraView.ts`)
-- [x] **Elements** are built with `createEl`/`createDiv`, including the canvases and
-  the diagnostics video element: no `document.createElement` remains
-- [x] The leftover `console.log` in the diagnostics command is gone; the report
-  still goes to the note and to the console through the command's own return value
-- [x] **Build provenance**: the workflow now asks for `contents: write`,
-  `id-token: write` and `attestations: write`, and attests `main.js`, `styles.css`
-  and `manifest.json` with `actions/attest-build-provenance@v2`, so anyone can run
-  `gh attestation verify` on an asset and see the commit that produced it
-- [x] The submission gate in `test/submission.test.ts` grew to cover every finding:
-  id alphabet, description rules, version sync, the API floor, `navigator`,
-  `localStorage`, `document.createElement`, `vault.trash` and raw heading markup.
-  The gate reads code lines only, so a comment that explains why an API is avoided
-  is documentation, not a violation
+- [x] **`src/diagnostics.ts` contains no `navigator` at all**, not even in a
+  comment: the constraint list moved to `src/capture/media.ts`, the operating
+  system comes from `Platform`. The report is a text artifact read by the review,
+  so the safest form is the one where the word never appears
+- [x] **Settings headings** stay on `new Setting(el).setName(...).setHeading()`; the
+  gate checks the settings tab for `createEl("h2")`-style markup on code lines and
+  requires `.setHeading()` to be present, so a regression cannot pass CI silently
+- [x] **`obsidianmd/no-static-styles-assignment`** fixed everywhere: the framing
+  rectangle, the zoom bar and the gallery action bar write their runtime style
+  through `setCssStyles()` instead of assigning `.style.left = …` by hand. Static
+  appearance stays in `styles.css` (`.cc-frame.is-on`, the default `display: none`
+  on both bars)
+- [x] `setCssStyles()` is a documented `HTMLElement` helper, so `minAppVersion`
+  stays at 1.8.0 — the same floor as `getLanguage()` and `Setting.setHeading()`
+- [x] The submission gate grew two tests: any `.style.<prop> = …` assignment and any
+  `createEl("h1"–"h6")` or `setAttr("style", …)` in `src/` now fails CI
+- [x] Version 0.7.6 in `manifest.json`, `package.json` and `versions.json`
+- [ ] Application itself filed on community.obsidian.md
+
+On ordering: the release is produced by the workflow, not by hand. A push to `main`
+runs typecheck, tests and the production build, and only then does the workflow read
+the version from `manifest.json`, tag it and attach `main.js`, `manifest.json` and
+`styles.css` to the release, with build provenance attested. The tag therefore
+cannot point at a commit that did not pass the gate — which is exactly what an
+out-of-order `git tag` would risk.
+
+## 0.7.5 — the reviewer's first pass
+
+- [x] **Platform instead of `navigator`** for the operating system in the diagnostics report; Electron and Chromium versions come from the renderer's own `process.versions`
+- [x] **`minAppVersion` raised to 1.8.0** in `manifest.json`, and the `versions.json` entry says so
+- [x] **Settings headings through `Setting.setHeading()`** instead of nine raw `createEl("h2"/"h3")` calls
+- [x] **Interface language** from `getLanguage()`, not from `localStorage`
+- [x] **Deletion** through `app.fileManager.trashFile()`; the deprecated `vault.trash()` is gone
+- [x] **Timers** are `window.setTimeout` everywhere
+- [x] **Elements** are built with `createEl`/`createDiv`, including canvases and the diagnostics video element
+- [x] The leftover `console.log` in the diagnostics command is gone
+- [x] **Build provenance**: `contents: write`, `id-token: write`, `attestations: write`, and `actions/attest-build-provenance@v2` over `main.js`, `styles.css` and `manifest.json`
 
 ## 0.7.4 — the id the catalog accepts
 
-- [x] Plugin id is `camera-link`. The validator rejected `camera-360link`: an id may contain only lowercase Latin letters and hyphens, so digits are not allowed, and the word `obsidian` is reserved. The display name stays `Camera 360Link`, the repository keeps its name
+- [x] Plugin id is `camera-link`. An id may contain only lowercase Latin letters and hyphens: digits are not allowed and `obsidian` is reserved. The display name stays `Camera 360Link`, the repository keeps its name
 - [x] Version 0.7.4 in `manifest.json`, `package.json` and `versions.json`
-- [x] README manual install points at `.obsidian/plugins/camera-link/`, and the id history is a table: `obsidian-camera-360link` up to 0.7.2, `camera-360link` in 0.7.3, `camera-link` from 0.7.4
-- [x] No source file hardcodes a plugin id; the view type `camera-360link-view` and the console tags are not ids and stay, so an open panel still restores after the update
-- [x] A submission gate in `test/submission.test.ts` now enforces what three releases learnt by rejection
-
-What an id change costs: settings live in `data.json` inside the plugin folder, so the
-new id starts with an empty settings file. The README explains the one-time copy. This
-is the second move in two releases and the last one available: after the catalog
-listing an id cannot change again without losing the settings a second time, which is
-why the gate above exists — the rule is now tested, not remembered.
+- [x] README manual install points at `.obsidian/plugins/camera-link/`, with the id history as a table
+- [x] No source file hardcodes a plugin id
+- [x] A submission gate in `test/submission.test.ts` enforces what the releases learnt by rejection
 
 ## 0.7.3 — community catalog submission prep
 
-- [x] Plugin id renamed from `obsidian-camera-360link`, because the catalog forbids the word `obsidian` in an id (corrected again in 0.7.4: digits are not allowed either)
+- [x] Plugin id renamed from `obsidian-camera-360link`, because the catalog forbids the word `obsidian` in an id
 - [x] Manifest description checked against the catalog rules: English, under 250 characters, no emoji, no "This is a plugin…", final period
 - [x] Command ids audited: none repeats the plugin id, which Obsidian already prefixes itself
-- [x] `app.plugins` dropped: the insert debug note and the diagnostics report take the version from `Plugin.manifest`, a public field, instead of the internal plugin registry
-- [x] The hardcoded `0.4.0` in the diagnostics header removed — every report used to name a build two releases old
-- [x] Startup audited: with the panel closed and the folder rules off, loading the plugin only reads settings and registers the view, the commands, the block processors and two workspace events. No camera access, no network, no timers
-- [x] DOM audited: every element is built through `createEl`/`setText`, no `innerHTML` anywhere
-- [x] LICENSE (MIT) present, README manual install updated for the new folder
+- [x] `app.plugins` dropped: the insert debug note and the diagnostics report take the version from `Plugin.manifest`
+- [x] The hardcoded `0.4.0` in the diagnostics header removed
+- [x] Startup audited: no camera access, no network, no timers while the panel is closed
+- [x] LICENSE (MIT) present, README manual install updated
 
 ## 0.7.2 — delete modes, batch selection and folder framing
 
@@ -68,38 +69,34 @@ why the gate above exists — the rule is now tested, not remembered.
 - [x] Multi-select in the gallery: a select toggle, per-photo checkboxes and a compact action bar
 - [x] Batch removal in `src/gallery-remove.ts`, with the separator cleanup applied once per write
 - [x] Optional preset pack for boxes and cartridges (13 presets with real millimetre proportions), off by default
-- [x] Automatic framing preset by note folder, with per-rule folder and preset, most specific folder wins
+- [x] Automatic framing preset by note folder, most specific folder wins
 - [x] The preset selector and the frame overlay follow a folder switch immediately
 
 ## 0.7.1 — gallery polish and capture quality
 
 - [x] The gallery callout lost its title bar, background, border and padding: only photos remain
 - [x] A hover `×` on every gallery photo, with a confirmation dialog
-- [x] Deleting a photo removes the embed without leaving stray separators, and trashes the file **and** its raw original
-- [x] Eight framing aspects: `Original`, `16:9`, `9:16`, `4:3`, `3:4`, `3:2`, `2:3`, `1:1`
-- [x] Stored preset lists migrate to the full set, and padding-era values are dropped
-- [x] Global JPEG/WebP quality slider, 70–100%, default 95%, overriding the preset value
-- [x] **Reset to defaults** button in the camera controls: no digital zoom, gimbal centred, focus and white balance automatic
+- [x] Eight framing aspects, with the separator cleanup after a removal
+- [x] Global JPEG/WebP quality slider, 70–100%, default 95%
+- [x] **Reset to defaults** button in the camera controls
 
 ## 0.7.0 — framing and recovery
 
 - [x] Framing presets **crop** the capture instead of fitting it into a padded canvas
-- [x] The canvas takes the size of the cropped region: `4:3` on a 3840×2160 capture saves 2880×2160, with no bars
-- [x] Framing preset selector in the capture panel, under the preview, with a live frame overlay
-- [x] `Fill gallery from folder files` command: re-attaches photos already on disk, in `№N` order
+- [x] The canvas takes the size of the cropped region
+- [x] Framing preset selector in the capture panel, with a live frame overlay
+- [x] `Fill gallery from folder files` command
 - [x] The insertion debug note is a setting, off by default
 
 ## 0.6.4 — the note file is the only proof
 
 - [x] Insertion verified by reading the note **file**, never the editor buffer
 - [x] An editor change is given 1.2 s to reach the file, then the file is written directly
-- [x] A leaf in reading view is written as a file: its editor buffer is never saved
-- [x] The debug note prints the buffer and the file lengths separately and flags a disagreement
+- [x] A leaf in reading view is written as a file
 
 ## 0.6.3 — insertion diagnostics
 
 - [x] Every capture that tries to reach a note records its decisions
-- [x] The chosen note, the resolved heading, the plan, the applied method and the verified result are written to `Camera 360Link Insert Debug.md`
 - [x] Only the latest attempt is kept, so one photo reproduces the failure
 
 ## 0.6.2 — insertion rewrite
@@ -107,15 +104,12 @@ why the gate above exists — the rule is now tested, not remembered.
 - [x] Insertion expressed as a text transform, so line numbers are computed at write time
 - [x] Minimal diff applied to the editor, keeping the cursor and the undo history
 - [x] Fallback path writes the file **and** syncs the editor buffer
-- [x] The result is verified against the note content before success is reported
-- [x] The preferred note (from `ctx.sourcePath`) wins over the focused leaf
 - [x] `src/text-diff.ts` extracted as a pure module with round-trip tests
 
 ## 0.6.1 — separator and verification patch
 
 - [x] Insertion result verified; a no-op plan is no longer reported as success
 - [x] Gallery photos separated by a bare `>` so Obsidian renders distinct paragraphs
-- [x] Separator not doubled when the callout already ends with one
 
 ## 0.6.0 — reliability and camera power
 
@@ -148,26 +142,26 @@ runs on the home NAS or a small Ubuntu box on the same LAN.
 
 - [ ] FastAPI service, Docker image, `docker compose` for a one-command start
 - [ ] `GET /health` and a settings field for the base URL, with a connection test
-- [ ] Token auth over plain HTTP for the LAN, so the endpoint is not open to everything
+- [ ] Token auth over plain HTTP for the LAN
 - [ ] Job queue with progress polling, so a batch of forty photos does not block the UI
 - [ ] Idempotent jobs: the same file sent twice is processed once
 
 ### Photo improvement
 
 - [ ] Auto crop to subject bounds, replacing the manual framing guess
-- [ ] Background removal for a uniform canvas, with a transparent or white result
+- [ ] Background removal for a uniform canvas
 - [ ] Perspective and glare correction for shiny boxes and disc cases
-- [ ] White balance and exposure normalisation across a whole shoot, so a note looks uniform
+- [ ] White balance and exposure normalisation across a whole shoot
 - [ ] Automatic sharpness and noise pass for the 1/1.3″ sensor at close range
 
 ### Recognition and note building
 
-- [ ] OCR for labels, spines and barcode text (PaddleOCR or Tesseract as a baseline)
+- [ ] OCR for labels, spines and barcode text
 - [ ] Barcode and QR reading for disc codes such as `SLPS-00222`
 - [ ] VLM recognition of the platform, edition, region and completeness
-- [ ] Auto-fill of the note frontmatter fields (`платформа`, `регион`, `комплектация`, `состояние`)
-- [ ] Renaming the file from the recognised title, with a dry-run preview before anything is renamed
-- [ ] Perceptual hashes and duplicate search across the collection
+- [ ] Auto-fill of the note frontmatter fields
+- [ ] Renaming the file from the recognised title, with a dry-run preview
+- [ ] Perceptual hashes and duplicate search
 - [ ] Everything above degrades gracefully: a missing server changes nothing in the capture path
 
 ## 0.9.0 — capture ergonomics
