@@ -1,8 +1,6 @@
-import { asRecord, } from "./media";
+import { asRecord } from "./media";
 import {
 	CameraFailure,
-	describeAttempts,
-	describeCameraError,
 	OpenStreamOptions,
 	openWithFallback,
 } from "./stream-fallback";
@@ -98,21 +96,14 @@ export async function openStreamWithTimeout(
 	};
 }
 
-/** `NotReadableError: Could not start video source` */
+/** `NotReadableError: Could not start video source`, or just the name when empty */
 export function describeFailure(failure: CameraFailure): string {
-	return failure.message ? failure.failure_label ?? failure.name + ": " + failure.message : failure.name;
+	if (!failure.message) return failure.name;
+	return failure.name + ": " + failure.message;
 }
 
-/** one line for the status bar: the failure and the attempts that led to it */
-export function describeOutcome(outcome: OpenOutcome): string {
-	if (outcome.status === "ok") return "opened";
-	if (outcome.status === "busy") {
-		return "no answer in " + outcome.afterMs + " ms (" + describeAttemptsFrom(outcome.attempts) + ")";
-	}
-	return outcome.error + " (" + describeAttemptsFrom(outcome.attempts) + ")";
-}
-
-function describeAttemptsFrom(attempts: string[]): string {
+/** `full:ok, device:OverconstrainedError` for a report line */
+export function describeAttemptsList(attempts: string[]): string {
 	return attempts.join(", ");
 }
 
