@@ -56,12 +56,20 @@ function markdownViews(app: App): MarkdownView[] {
 		.filter((view): view is MarkdownView => view instanceof MarkdownView);
 }
 
-/** "source" covers live preview and source mode, "preview" is reading view */
+/**
+ * The mode of a markdown view.
+ *
+ * `getMode()` is declared on `MarkdownView`, but a leaf restored from a layout can
+ * hold a view whose class is a lighter variant, so the call is guarded instead of
+ * being reached through `any`.
+ */
 function viewMode(view: MarkdownView): string {
+	const getMode: (() => string) | undefined = view.getMode;
+	if (typeof getMode !== "function") return "unknown";
 	try {
-		const mode = (view as any).getMode?.();
+		const mode = getMode.call(view);
 		return typeof mode === "string" ? mode : "unknown";
-	} catch (e) {
+	} catch {
 		return "unknown";
 	}
 }
@@ -104,9 +112,13 @@ export function findMarkdownView(
 		return direct;
 	}
 
-	const activeEditor = (app.workspace as any).activeEditor;
-	const activeEditorFile = activeEditor?.file instanceof TFile ? (activeEditor.file as TFile) : null;
-	if (activeEditorFile) {
+	/*
+	 * `workspace.activeEditor` is public API and keeps pointing at the last editor
+	 * even while focus sits in a side panel. It is typed as `MarkdownFileInfo`, so
+	 * `file` is a `TFile | null` and needs no cast and no `instanceof` dance.
+	 */
+	const activeEditorFile = app.workspace.activeEditor?.file ?? null;
+	if (activeEditorFile instanceof TFile) {
 		const match = views.find((view) => view.file?.path === activeEditorFile.path);
 		if (match) {
 			trace("view chosen", activeEditorFile.path + " — from workspace.activeEditor");
@@ -133,10 +145,11 @@ async function writeThroughVault(
 	next: string,
 	trace: TraceFn = silent,
 ): Promise<boolean> {
-	const vault = app.vault as any;
 	try {
-		if (typeof vault.process === "function") {
-			await vault.process(file, () => next);
+		// `vault.process` is public API, so the guard is a runtime courtesy for
+		// older builds rather than a way around the type system
+		if (typeof app.vault.process === "function") {
+			await app.vault.process(file, () => next);
 			trace("vault write", "vault.process wrote " + next.length + " chars into " + file.path);
 		} else {
 			await app.vault.modify(file, next);
