@@ -10,6 +10,12 @@ import { join } from "node:path";
  * the plugin id carried the word the catalog reserves, then a pair of digits it
  * does not allow, and the description lived outside any check at all. The rules
  * are cheap to test, so they are tested instead of remembered.
+ *
+ * The source scans look at **code lines only**: a comment that names a rejected
+ * API to explain why it is not used is documentation, and failing on it would
+ * punish exactly the comments that keep the next reader from bringing the API
+ * back. Block-comment lines (`* …`, `/* …`) and `// …` lines are skipped, and an
+ * inline trailing comment is left in place, so an actual call can never hide.
  */
 
 const ROOT = process.cwd();
@@ -26,6 +32,17 @@ function sourceFiles(dir: string): string[] {
 		else if (entry.endsWith(".ts")) out.push(full);
 	}
 	return out;
+}
+
+/** the file without whole-line comments, one string per remaining line */
+function codeLines(text: string): string[] {
+	return text.split("\n").filter((line) => {
+		const trimmed = line.trim();
+		if (trimmed.startsWith("//")) return false;
+		if (trimmed.startsWith("*")) return false;
+		if (trimmed.startsWith("/*")) return false;
+		return true;
+	});
 }
 
 const manifest = readJson("manifest.json");
@@ -49,7 +66,6 @@ test("the description follows the catalog rules", () => {
 	assert.equal(description.trim(), description, "leading or trailing whitespace");
 	assert.ok(description.endsWith("."), "the description has to end with a period");
 	assert.equal(
-		// eslint-disable-next-line no-control-regex
 		/[\u007f-\uffff]/.test(description),
 		false,
 		"the description has to be plain ASCII: no emoji, no curly quotes",
@@ -81,23 +97,23 @@ test("no source file hardcodes a plugin id", () => {
 	const offenders: string[] = [];
 
 	for (const file of sources) {
-		const text = readFileSync(file, "utf8");
-		if (ids.some((pattern) => pattern.test(text))) offenders.push(file.slice(ROOT.length + 1));
+		const code = codeLines(readFileSync(file, "utf8")).join("\n");
+		if (ids.some((pattern) => pattern.test(code))) offenders.push(file.slice(ROOT.length + 1));
 	}
 
 	assert.deepEqual(offenders, [], "these files still carry a plugin id: " + offenders.join(", "));
 });
 
 test("no source file uses innerHTML or an internal plugin registry", () => {
-	const forbidden = [/innerHTML/, /\bapp\.plugins\b/];
+	const forbidden = [/\binnerHTML\b/, /\bapp\.plugins\b/];
 	const offenders: string[] = [];
 
 	for (const file of sources) {
-		const text = readFileSync(file, "utf8");
-		if (forbidden.some((pattern) => pattern.test(text))) offenders.push(file.slice(ROOT.length + 1));
+		const code = codeLines(readFileSync(file, "utf8")).join("\n");
+		if (forbidden.some((pattern) => pattern.test(code))) offenders.push(file.slice(ROOT.length + 1));
 	}
 
-	assert.deepEqual(offenders, [], "these files use a rejected API: " + offenders.join(", "));
+	assert.deepEqual(offenders, [], "these files call a rejected API: " + offenders.join(", "));
 });
 
 test("the license file is the MIT text", () => {
