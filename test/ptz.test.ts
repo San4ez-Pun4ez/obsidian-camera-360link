@@ -2,6 +2,7 @@ import { test } from "node:test";
 import { strict as assert } from "node:assert";
 import {
 	applyStep,
+	applyStepCount,
 	clampToRange,
 	describePtzPreset,
 	emptyPtzPresets,
@@ -70,6 +71,36 @@ test("an axis with no current value starts from the middle of its range", () => 
 test("a negative range is as valid as a positive one", () => {
 	assert.equal(applyStep(0, PAN_RANGE, 1, 10), 72);
 	assert.equal(applyStep(0, PAN_RANGE, -1, 10), -72);
+});
+
+test("several accumulated clicks move by the whole distance in one call", () => {
+	// 7 clicks of 30 is 210, in a single constraint change
+	assert.equal(applyStepCount(100, ZOOM_PERCENT, 7, 10), 310);
+	assert.equal(applyStepCount(400, ZOOM_PERCENT, -7, 10), 190);
+});
+
+test("a burst of clicks cannot push the axis past its end", () => {
+	assert.equal(applyStepCount(390, ZOOM_PERCENT, 40, 10), 400);
+	assert.equal(applyStepCount(110, ZOOM_PERCENT, -40, 10), 100);
+});
+
+test("zero or nonsense counts leave the axis where it is, snapped to the grid", () => {
+	assert.equal(applyStepCount(250, ZOOM_PERCENT, 0, 10), 250);
+	assert.equal(applyStepCount(250, ZOOM_PERCENT, Number.NaN, 10), 250);
+});
+
+test("one accumulated call equals one single step, so the two paths agree", () => {
+	for (const direction of [-1, 1] as const) {
+		assert.equal(
+			applyStepCount(220, ZOOM_PERCENT, direction, 10),
+			applyStep(220, ZOOM_PERCENT, direction, 10),
+		);
+	}
+});
+
+test("accumulated clicks honour the inverted axis too", () => {
+	assert.equal(applyStepCount(200, ZOOM_PERCENT, 3, 10, true), 110);
+	assert.equal(applyStepCount(200, ZOOM_PERCENT, -3, 10, true), 290);
 });
 
 test("there are exactly five slots with stable ids", () => {
