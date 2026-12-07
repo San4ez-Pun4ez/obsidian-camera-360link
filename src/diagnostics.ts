@@ -141,14 +141,20 @@ function describeOutcome(outcome: OpenOutcome): string {
 
 	const kind = classifyCameraFailure(outcome.failure.name);
 	const detail = describeFailure(outcome.failure);
+	const attempts = describeAttemptsList(outcome.attempts);
 
 	if (outcome.status === "busy") {
 		return (
-			"no answer within " + outcome.afterMs + " ms, class `" + kind + "`, so the device was skipped " +
-			"(attempts: " + describeAttemptsList(outcome.attempts) + ")"
+			"no answer within " +
+			outcome.afterMs +
+			" ms, class `" +
+			kind +
+			"`, so the device was skipped (attempts: " +
+			attempts +
+			")"
 		);
 	}
-	return "error `" + detail + "`, class `" + kind + "` (attempts: " + describeAttemptsList(outcome.attempts) + ")";
+	return "error `" + detail + "`, class `" + kind + "` (attempts: " + attempts + ")";
 }
 
 /** resolution negotiation only: what the driver actually grants */
@@ -159,16 +165,17 @@ async function probeResolution(
 ): Promise<{ line: string; outcome: OpenOutcome }> {
 	const outcome = await openStreamWithTimeout({ deviceId: device.deviceId, width: w, height: h }, OPEN_TIMEOUT_MS);
 	const request = "- request " + w + "×" + h;
+	const attempts = describeAttemptsList(outcome.attempts);
 
 	if (outcome.status === "busy") {
 		return {
-			line: request + " → **no answer in " + outcome.afterMs + " ms** (`Timeout`, attempts: " + describeAttemptsList(outcome.attempts) + ")",
+			line: request + " → **no answer in " + outcome.afterMs + " ms** (`Timeout`, attempts: " + attempts + ")",
 			outcome,
 		};
 	}
 	if (outcome.status === "error") {
 		return {
-			line: request + " → error `" + describeFailure(outcome.failure) + "` (attempts: " + describeAttemptsList(outcome.attempts) + ")",
+			line: request + " → error `" + describeFailure(outcome.failure) + "` (attempts: " + attempts + ")",
 			outcome,
 		};
 	}
@@ -202,38 +209,43 @@ async function probeDevice(device: CameraDevice, settings: CollectionCameraSetti
 	out.push("### Resolution negotiation");
 	out.push("");
 
-	let blocked = false;
 	for (let i = 0; i < requests.length; i++) {
 		const [w, h] = requests[i];
 		const result = await probeResolution(device, w, h);
 		out.push(result.line);
-		// the configured resolution is tried first: if the device is occupied,
-		// trying the others would only add more timeouts
+
+		/*
+		 * The configured resolution is tried first. If the very first request fails,
+		 * the remaining ones are not tried: a permission error or a held device fails
+		 * the same way at every resolution, and three timeouts turn a diagnostic run
+		 * into half a minute of waiting for the same answer.
+		 */
 		if (i === 0 && result.outcome.status !== "ok") {
-			blocked = true;
+			const failure = result.outcome;
 			out.push("");
 			out.push("### Skipped");
 			out.push("");
 			out.push(
 				"The first request failed, so the remaining resolutions were not tried. " +
-					"Failure: `" +
-					(outcomeFailureName(result.outcome) || "unknown") +
-					"` after " +
-					describeAttemptsList(outcomeAttempts(result.outcome)) +
+					"Failure `" +
+					failure.failure.name +
+					"`, class `" +
+					classifyCameraFailure(failure.failure.name) +
+					"`, attempts: " +
+					describeAttemptsList(failure.attempts) +
 					".",
 			);
 			out.push("");
 			out.push(
-				"`NotAllowedError` means Windows or macOS is blocking camera access for Obsidian, not that the camera is busy. " +
+				"`NotAllowedError` means the operating system is blocking camera access for Obsidian, not that the camera is busy. " +
 					"`NotReadableError` means another process holds the device. " +
-					"`OverconstrainedError` means the driver refused the requested resolution — the plugin retried with minimal constraints before giving up.",
+					"`OverconstrainedError` means the driver refused the requested resolution — the plugin retried with minimal constraints before giving up, and the attempt list above shows how far it got.",
 			);
 			out.push("");
-			break;
+			return out;
 		}
 		if (i > 0 && result.outcome.status === "ok") await sleep(150);
 	}
-	if (blocked) return out;
 	out.push("");
 
 	let stream: MediaStream | null = null;
@@ -254,7 +266,11 @@ async function probeDevice(device: CameraDevice, settings: CollectionCameraSetti
 		stream = opened.stream;
 		out.push("### Open attempts");
 		out.push("");
-		out.push("- " + describeAttemptsList(opened.attempts) + " (a retry means the first constraint set was refused)");
+		out.push(
+			"- " +
+				describeAttemptsList(opened.attempts) +
+				" — a retry means the first constraint set was refused and a cheaper one succeeded",
+		);
 		out.push("");
 		video = await makeVideo(stream);
 
@@ -343,16 +359,6 @@ async function probeDevice(device: CameraDevice, settings: CollectionCameraSetti
 	return out;
 }
 
-/** the failure name of a non-ok outcome, for the summary line */
-function outcomeFailureName(outcome: OpenOutcome): string {
-	return outcome.status === "ok" ? "" : outcome.failure.name;
-}
-
-/** the attempt list of any outcome, flattened for the summary line */
-function outcomeAttempts(outcome: OpenOutcome): string[] {
-	return outcome.status === "ok" ? outcome.attempts : outcome.attempts;
-}
-
 /**
  * Collects everything needed to reason about the camera without physical access:
  * what the device really delivers, which UVC controls it exposes, and whether a
@@ -370,7 +376,8 @@ function outcomeAttempts(outcome: OpenOutcome): string[] {
  * Every open has a deadline, and a failing device is skipped instead of blocking
  * the run. The failure is reported by name (`NotAllowedError`, `NotReadableError`,
  * `OverconstrainedError`, `Timeout`) together with the constraint sets that were
- * tried, so a permission problem is not mistaken for a busy camera.
+ * tried, so a permission problem is not mistaken for a busy camera — which is
+ * exactly the mistake that made a working office webcam look broken.
  *
  * The operating system comes from `Platform`, the constraint list and
  * `ImageCapture` from `capture/media`: this file reads no browser globals of its
