@@ -24,7 +24,7 @@ const PERSIST_TIMEOUT_MS = 1200;
 const PERSIST_STEP_MS = 150;
 
 function sleep(ms: number): Promise<void> {
-	return new Promise((resolve) => setTimeout(resolve, ms));
+	return new Promise((resolve) => window.setTimeout(resolve, ms));
 }
 
 export interface InsertTarget {
