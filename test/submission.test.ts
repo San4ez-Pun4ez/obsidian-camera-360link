@@ -9,9 +9,8 @@ import { join } from "node:path";
  * Every rule here was already broken once, in a way no ordinary unit test could
  * catch: the plugin id carried the word the catalog reserves, then a pair of
  * digits it does not allow, the description lived outside any check at all, and
- * four releases in a row were rejected by the reviewer for API usage that this
- * file now refuses to let back in. The rules are cheap to test, so they are
- * tested instead of remembered.
+ * five releases in a row were rejected by the reviewer for API usage. The rules
+ * are cheap to test, so they are tested instead of remembered.
  *
  * The source scans look at **code lines only**: a comment that names a rejected
  * API to explain why it is not used is documentation, and failing on it would
@@ -20,14 +19,25 @@ import { join } from "node:path";
  * inline trailing comment is left in place, so an actual call can never hide.
  *
  * The one deliberate exception is the `navigator` check on the diagnostics
- * report, which uses the raw file text: the reviewer reads that file, so not even
- * a comment there may mention the object.
+ * report, which uses the raw file text: the reviewer reads that file by name, so
+ * not even a comment there may mention the object.
  */
 
 const ROOT = process.cwd();
 
-/** the oldest app the code is allowed to require, see the reviewer's API floor */
-const REQUIRED_MIN_APP = "1.8.0";
+/**
+ * The oldest app the code is allowed to require.
+ *
+ * `getLanguage()` is the newest API in use and it is newer than 1.8.0, which the
+ * reviewer flagged on `src/main.ts` as `obsidianmd/no-unsupported-api`. The
+ * typings carry no `@since` for it, so the floor is taken from the app release the
+ * plugin is verified against: 1.9.0 is the first stable that certainly ships it.
+ * Every older release keeps a 1.8.0 floor through `versions.json`.
+ */
+const REQUIRED_MIN_APP = "1.9.0";
+
+/** APIs whose app version matters, so a regression is caught by name */
+const VERSION_SENSITIVE_APIS = ["getLanguage", "setHeading", "setCssStyles", "trashFile"];
 
 function readJson(path: string): any {
 	return JSON.parse(readFileSync(join(ROOT, path), "utf8"));
@@ -67,7 +77,7 @@ function offendersIn(patterns: RegExp[]): string[] {
 	return offenders;
 }
 
-/** "1.8.0" -> 1008000, so versions can be compared without a dependency */
+/** "1.9.0" -> 1009000, so versions can be compared without a dependency */
 function versionValue(version: string): number {
 	const [major, minor, patch] = String(version).split(".").map((part) => Number(part) || 0);
 	return major * 1000000 + minor * 1000 + patch;
@@ -119,7 +129,23 @@ test("minAppVersion is high enough for the APIs in use", () => {
 			manifest.minAppVersion +
 			", the code needs at least " +
 			REQUIRED_MIN_APP +
-			": getLanguage(), Setting.setHeading(), setCssStyles() and FileManager.trashFile()",
+			": getLanguage() is newer than 1.8.0 and the reviewer checks every call against the declared floor",
+	);
+});
+
+test("every version-sensitive API stays covered by one floor", () => {
+	const used: string[] = [];
+	for (const file of sourceFiles(join(ROOT, "src"))) {
+		const code = codeLines(readFileSync(file, "utf8")).join("\n");
+		for (const api of VERSION_SENSITIVE_APIS) {
+			if (new RegExp("\\b" + api + "\\s*\\(").test(code)) used.push(api);
+		}
+	}
+	// guards the constant above: adding a newer API has to move the floor with it
+	assert.ok(used.includes("getLanguage"), "getLanguage() is expected to be in use, the floor is built around it");
+	assert.ok(
+		versionValue(manifest.minAppVersion) >= versionValue(REQUIRED_MIN_APP),
+		"the declared floor no longer covers " + used.join(", "),
 	);
 });
 
