@@ -98,13 +98,38 @@ export function stepSizeFor(range: RangeLike, percent: number): number {
 	return Math.max(driverStep, fromPercent);
 }
 
+/** the value a step starts from: the current one, or the middle of the range */
+function stepOrigin(current: number | undefined, range: RangeLike): number {
+	if (typeof current === "number" && Number.isFinite(current)) return current;
+	return (range.min + range.max) / 2;
+}
+
 /**
- * One step along an axis.
+ * Several steps at once, which is what the encoder accumulator produces.
+ *
+ * One call with `count: 7` is not the same as seven calls with `count: 1`: a
+ * single constraint change is one USB control transfer, and sending seven of them
+ * for one spin of a dial is exactly how a UVC driver stalls. Counting in one go
+ * also means the camera never visits the six intermediate positions.
  *
  * `invert` exists because a Crown turned clockwise and a Stream Deck dial pushed
  * right are not the same sign in the user's head, and there is no convention a
  * driver could report.
  */
+export function applyStepCount(
+	current: number | undefined,
+	range: RangeLike,
+	count: number,
+	percent: number,
+	invert = false,
+): number {
+	const from = stepOrigin(current, range);
+	if (!Number.isFinite(count) || count === 0) return clampToRange(from, range);
+	const sign = invert ? -1 : 1;
+	return clampToRange(from + stepSizeFor(range, percent) * count * sign, range);
+}
+
+/** one step along an axis, the shape a button press has */
 export function applyStep(
 	current: number | undefined,
 	range: RangeLike,
@@ -112,9 +137,7 @@ export function applyStep(
 	percent: number,
 	invert = false,
 ): number {
-	const from = typeof current === "number" && Number.isFinite(current) ? current : (range.min + range.max) / 2;
-	const sign = invert ? -direction : direction;
-	return clampToRange(from + stepSizeFor(range, percent) * sign, range);
+	return applyStepCount(current, range, direction, percent, invert);
 }
 
 /**
