@@ -1,5 +1,6 @@
 import { Preset, DEFAULT_PRESETS, listPresets, mergePresets } from "./pipeline/preset";
 import { PresetFolderRule, sanitizePresetRules } from "./preset-rules";
+import { emptyPtzPresets, PtzPreset, sanitizePtzPresets } from "./capture/ptz";
 import type { CameraPreset, ImageFormat } from "./types";
 import { Lang, LanguageSetting } from "./i18n";
 
@@ -7,6 +8,9 @@ export type EmbedStyle = "wikilink" | "markdown";
 
 /** cursor: insert wherever the caret is; anchor: tag first, then heading */
 export type InsertionMode = "cursor" | "anchor";
+
+/** where photos are written: the vault itself, or a WebDAV share on the LAN */
+export type StorageChoice = "vault" | "webdav";
 
 export interface CollectionCameraSettings {
 	photosFolder: string;
@@ -58,6 +62,42 @@ export interface CollectionCameraSettings {
 	boxPresets: boolean;
 	/** folder → framing preset, applied automatically when a note is opened */
 	presetFolderRules: PresetFolderRule[];
+
+	// ------------------------------------------------------------ PTZ (0.8.0)
+
+	/**
+	 * One encoder click, as a share of the range the device reports. Percent
+	 * rather than raw UVC units, because the same camera reports zoom as `1..4` or
+	 * as `100..400` depending on the driver.
+	 */
+	ptzZoomStep: number;
+	ptzPanStep: number;
+	ptzTiltStep: number;
+	/** a Crown turned clockwise is "up" for some people and "down" for others */
+	ptzInvertZoom: boolean;
+	ptzInvertPan: boolean;
+	ptzInvertTilt: boolean;
+	/** wheel over the preview: zoom, Shift = pan, Alt = tilt */
+	ptzWheelEnabled: boolean;
+	/** the five position slots behind `Apply Preset 1..5` */
+	ptzPresets: PtzPreset[];
+
+	// ----------------------------------------------------------- burst (0.8.0)
+
+	/**
+	 * Keeps the shutter one keystroke away and writes every frame straight into the
+	 * gallery, instead of collecting a session strip first.
+	 */
+	burstMode: boolean;
+
+	// --------------------------------------------------------- storage (0.8.0)
+
+	storageProvider: StorageChoice;
+	webdavUrl: string;
+	webdavUsername: string;
+	webdavPassword: string;
+	/** folder inside the share that receives the photos, may be empty */
+	webdavFolder: string;
 }
 
 export const DEFAULT_SETTINGS: CollectionCameraSettings = {
@@ -98,11 +138,32 @@ export const DEFAULT_SETTINGS: CollectionCameraSettings = {
 	imageQuality: 95,
 	boxPresets: false,
 	presetFolderRules: [],
+
+	ptzZoomStep: 10,
+	ptzPanStep: 10,
+	ptzTiltStep: 10,
+	ptzInvertZoom: false,
+	ptzInvertPan: false,
+	ptzInvertTilt: false,
+	ptzWheelEnabled: true,
+	ptzPresets: emptyPtzPresets(),
+
+	burstMode: false,
+
+	storageProvider: "vault",
+	webdavUrl: "",
+	webdavUsername: "",
+	webdavPassword: "",
+	webdavFolder: "",
 };
 
 /** bounds of the quality slider; below 70 the artefacts are visible on text */
 export const MIN_IMAGE_QUALITY = 70;
 export const MAX_IMAGE_QUALITY = 100;
+
+/** bounds of one PTZ step, as a share of the reported range */
+export const MIN_PTZ_STEP = 1;
+export const MAX_PTZ_STEP = 50;
 
 const GALLERY_DEFAULT: Record<Lang, string> = {
 	en: "## Gallery",
@@ -157,6 +218,23 @@ const BOOLEAN_DEFAULTS: BooleanSettingKey[] = [
 	"groupByParentFolder",
 	"writeInsertDebug",
 	"boxPresets",
+	"ptzInvertZoom",
+	"ptzInvertPan",
+	"ptzInvertTilt",
+	"ptzWheelEnabled",
+	"burstMode",
+];
+
+/** the string keys that need a type check after the merge */
+const STRING_DEFAULTS: Array<keyof CollectionCameraSettings> = [
+	"galleryHeading",
+	"autoStartFolders",
+	"preferredDeviceLabel",
+	"webdavUrl",
+	"webdavUsername",
+	"webdavPassword",
+	"webdavFolder",
+	"serverUrl",
 ];
 
 /** clamps the quality into the supported band, falling back to the default */
@@ -164,6 +242,18 @@ export function clampImageQuality(value: unknown): number {
 	const parsed = typeof value === "number" ? value : Number(value);
 	if (!Number.isFinite(parsed)) return DEFAULT_SETTINGS.imageQuality;
 	return Math.round(Math.min(MAX_IMAGE_QUALITY, Math.max(MIN_IMAGE_QUALITY, parsed)));
+}
+
+/** clamps one PTZ step into the supported band */
+export function clampPtzStep(value: unknown): number {
+	const parsed = typeof value === "number" ? value : Number(value);
+	if (!Number.isFinite(parsed)) return DEFAULT_SETTINGS.ptzZoomStep;
+	return Math.round(Math.min(MAX_PTZ_STEP, Math.max(MIN_PTZ_STEP, parsed)));
+}
+
+/** true when the stored value is one of the two destinations */
+function isStorageChoice(value: unknown): value is StorageChoice {
+	return value === "vault" || value === "webdav";
 }
 
 /**
@@ -202,11 +292,19 @@ export function migrateSettings(stored: unknown): CollectionCameraSettings {
 	for (const key of BOOLEAN_DEFAULTS) {
 		if (typeof merged[key] !== "boolean") merged[key] = DEFAULT_SETTINGS[key];
 	}
+	for (const key of STRING_DEFAULTS) {
+		if (typeof merged[key] !== "string") merged[key] = DEFAULT_SETTINGS[key];
+	}
 
-	if (typeof merged.galleryHeading !== "string") merged.galleryHeading = DEFAULT_SETTINGS.galleryHeading;
-	if (typeof merged.autoStartFolders !== "string") merged.autoStartFolders = DEFAULT_SETTINGS.autoStartFolders;
 	merged.imageQuality = clampImageQuality(merged.imageQuality);
 	merged.presetFolderRules = sanitizePresetRules(merged.presetFolderRules);
+
+	// 0.8.0: PTZ steps, five destination slots and the storage choice
+	merged.ptzZoomStep = clampPtzStep(merged.ptzZoomStep);
+	merged.ptzPanStep = clampPtzStep(merged.ptzPanStep);
+	merged.ptzTiltStep = clampPtzStep(merged.ptzTiltStep);
+	merged.ptzPresets = sanitizePtzPresets(merged.ptzPresets);
+	if (!isStorageChoice(merged.storageProvider)) merged.storageProvider = DEFAULT_SETTINGS.storageProvider;
 
 	/*
 	 * A stored id that is not in the effective list would render as the first
