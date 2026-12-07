@@ -19,15 +19,19 @@ const CONTROLS: CameraControls = { zoom: ZOOM, pan: PAN, tilt: TILT };
 const STATE: CameraState = { zoom: 200, pan: 0, tilt: 0 };
 
 /**
- * A stand-in for a MediaStream.
+ * A stand-in for a MediaStream with the three methods the queue touches.
  *
- * `applyControls` reads the video track first and gives up without one, which is
- * exactly the behaviour the queue has to survive: the patch is still computed and
- * the caller still learns what was sent, but no constraint reaches a driver that
- * is not there. That is enough to test the coalescing without a camera.
+ * `applyConstraints` is deliberately absent: `applyControls` gives up without it,
+ * which is exactly the behaviour the queue has to survive. The patch is still
+ * computed and the caller still learns what would have been sent, so the
+ * coalescing can be tested without a camera.
  */
-function stubStream(): MediaStream {
-	return {} as unknown as MediaStream;
+function stubStream(capabilities: Record<string, unknown> = {}): MediaStream {
+	const track = {
+		getCapabilities: () => capabilities,
+		getSettings: () => ({ zoom: 200, pan: 0, tilt: 0 }),
+	};
+	return { getVideoTracks: () => [track] } as unknown as MediaStream;
 }
 
 test("an empty queue produces no patch", () => {
@@ -81,10 +85,9 @@ test("no stream means the click is refused instead of queued", () => {
 });
 
 test("a flush sends the summed clicks once and empties the queue", async () => {
-	let stream: MediaStream | null = stubStream();
 	const applied: Array<Record<string, number>> = [];
 	const queue = new PtzQueue({
-		getStream: () => stream,
+		getStream: () => stubStream({ zoom: ZOOM }),
 		getSettings: () => SETTINGS,
 		onApplied: (patch) => applied.push(patch),
 	});
@@ -101,7 +104,7 @@ test("a flush sends the summed clicks once and empties the queue", async () => {
 });
 
 test("a spin that returns to the start sends nothing", async () => {
-	const queue = new PtzQueue({ getStream: () => stubStream(), getSettings: () => SETTINGS });
+	const queue = new PtzQueue({ getStream: () => stubStream({ pan: PAN }), getSettings: () => SETTINGS });
 	queue.step("pan", 1);
 	queue.step("pan", -1);
 	assert.equal(await queue.flush(), null);
@@ -116,21 +119,23 @@ test("reset reports whether the camera had anything to reset", async () => {
 	const empty = new PtzQueue({ getStream: () => stubStream(), getSettings: () => SETTINGS });
 	assert.equal(await empty.reset(), false, "a device with no PTZ has nothing to centre");
 
-	const full = new PtzQueue({ getStream: () => stubStream(), getSettings: () => SETTINGS });
+	const full = new PtzQueue({ getStream: () => stubStream({ pan: PAN, tilt: TILT, zoom: ZOOM }), getSettings: () => SETTINGS });
 	assert.equal(await full.reset(), true);
 });
 
 test("reset drops whatever was queued, so the camera does not jump back", async () => {
-	const queue = new PtzQueue({ getStream: () => stubStream(), getSettings: () => SETTINGS });
-	queue.step("zoom", 4);
+	const queue = new PtzQueue({ getStream: () => stubStream({ zoom: ZOOM }), getSettings: () => SETTINGS });
+	queue.step("zoom", 1);
+	queue.step("zoom", 1);
 	await queue.reset();
 	assert.equal(queue.pending, false);
 	assert.equal(await queue.flush(), null);
 });
 
 test("clear empties the queue without touching the camera", async () => {
-	const queue = new PtzQueue({ getStream: () => stubStream(), getSettings: () => SETTINGS });
-	queue.step("tilt", 2);
+	const queue = new PtzQueue({ getStream: () => stubStream({ tilt: TILT }), getSettings: () => SETTINGS });
+	queue.step("tilt", 1);
+	queue.step("tilt", 1);
 	queue.clear();
 	assert.equal(queue.pending, false);
 	assert.equal(await queue.flush(), null);
