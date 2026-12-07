@@ -50,6 +50,10 @@ function codeLines(text: string): string[] {
 	});
 }
 
+function readCode(path: string): string {
+	return codeLines(readFileSync(join(ROOT, path), "utf8")).join("\n");
+}
+
 function offendersIn(patterns: RegExp[]): string[] {
 	const offenders: string[] = [];
 	for (const file of sourceFiles(join(ROOT, "src"))) {
@@ -170,12 +174,13 @@ test("no source file trashes a file through the deprecated vault API", () => {
 });
 
 test("the settings tab does not build headings out of raw html", () => {
-	const text = readFileSync(join(ROOT, "src/ui/SettingsTab.ts"), "utf8");
+	const code = readCode("src/ui/SettingsTab.ts");
 	assert.equal(
-		/createEl\(\s*["'`]h[1-6]/i.test(text),
+		/createEl\(\s*["'`]h[1-6]/i.test(code),
 		false,
 		"section headings go through new Setting(el).setName(...).setHeading()",
 	);
+	assert.ok(code.includes(".setHeading()"), "the settings tab has no headings at all, which cannot be right");
 });
 
 test("the license file is the MIT text", () => {
