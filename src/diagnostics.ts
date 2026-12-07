@@ -10,7 +10,7 @@ import {
 	trackCapabilities,
 } from "./capture/stream";
 import { captureStill, grabFrame } from "./capture/photo";
-import { supportedConstraints } from "./capture/media";
+import { asRecord, createImageCapture, hasImageCapture, supportedConstraints } from "./capture/media";
 import { CameraDevice } from "./types";
 import { Lang, translate } from "./i18n";
 import { buildReportBody } from "./diagnostics-body";
@@ -30,8 +30,8 @@ function nowIso(): string {
 function safeJson(value: unknown): string {
 	try {
 		return JSON.stringify(value, null, 2);
-	} catch (e) {
-		return "could not serialize: " + String(e);
+	} catch {
+		return "could not serialize";
 	}
 }
 
@@ -53,10 +53,23 @@ function describePlatform(): string {
 	return os + " (" + kind + ")";
 }
 
-/** Electron and Chromium versions, when the renderer exposes them */
-function rendererVersions(): Record<string, string> | null {
-	const proc = (window as any).process as { versions?: Record<string, string> } | undefined;
-	return proc && proc.versions ? proc.versions : null;
+/**
+ * Electron and Chromium versions, when the renderer exposes them.
+ *
+ * These live on `process.versions` inside Obsidian's renderer, which the DOM
+ * library does not describe, so the value is narrowed through `asRecord` rather
+ * than read off an `any`.
+ */
+function rendererVersions(): Record<string, string> {
+	const proc = asRecord(asRecord(window)?.process);
+	const versions = asRecord(proc?.versions);
+	const out: Record<string, string> = {};
+	if (!versions) return out;
+	for (const key of ["electron", "chrome", "node"]) {
+		const value = versions[key];
+		if (typeof value === "string") out[key] = value;
+	}
+	return out;
 }
 
 async function sleep(ms: number): Promise<void> {
@@ -87,7 +100,7 @@ async function makeVideo(stream: MediaStream): Promise<HTMLVideoElement> {
 
 	try {
 		await video.play();
-	} catch (e) {
+	} catch {
 		/* ignore, only pixels are needed */
 	}
 
@@ -104,7 +117,7 @@ async function blobMeta(blob: Blob): Promise<string> {
 	try {
 		const bitmap = await createImageBitmap(blob);
 		dims = bitmap.width + "×" + bitmap.height;
-		if (typeof (bitmap as any).close === "function") (bitmap as any).close();
+		bitmap.close();
 	} catch (e) {
 		dims = "could not read: " + String(e);
 	}
@@ -231,36 +244,33 @@ async function probeDevice(device: CameraDevice, settings: CollectionCameraSetti
 
 		out.push("### Still versus video frame");
 		out.push("");
-		const ImageCaptureCtor = (window as any).ImageCapture;
-		out.push("- window.ImageCapture: " + (typeof ImageCaptureCtor === "function" ? "present" : "absent"));
+		out.push("- ImageCapture: " + (hasImageCapture() ? "present" : "absent"));
 
-		if (track && typeof ImageCaptureCtor === "function") {
-			try {
-				const capture = new ImageCaptureCtor(track);
-				out.push("- takePhoto: " + (typeof capture.takePhoto === "function" ? "present" : "absent"));
+		const capture = track ? createImageCapture(track) : null;
+		if (capture) {
+			out.push("- takePhoto: " + (typeof capture.takePhoto === "function" ? "present" : "absent"));
 
-				if (typeof capture.getPhotoCapabilities === "function") {
-					try {
-						const photoCaps = await capture.getPhotoCapabilities();
-						out.push("- getPhotoCapabilities: ```json\n" + safeJson(photoCaps) + "\n```");
-					} catch (e) {
-						out.push("- getPhotoCapabilities → error: " + String(e));
-					}
+			if (typeof capture.getPhotoCapabilities === "function") {
+				try {
+					const photoCaps = await capture.getPhotoCapabilities();
+					out.push("- getPhotoCapabilities: ```json\n" + safeJson(photoCaps) + "\n```");
+				} catch (e) {
+					out.push("- getPhotoCapabilities → error: " + String(e));
 				}
-
-				if (typeof capture.takePhoto === "function") {
-					const t0 = performance.now();
-					try {
-						const still = await capture.takePhoto();
-						const ms = (performance.now() - t0).toFixed(0);
-						out.push("- takePhoto → " + (await blobMeta(still)) + " in " + ms + " ms");
-					} catch (e) {
-						out.push("- takePhoto → error: " + String(e));
-					}
-				}
-			} catch (e) {
-				out.push("- ImageCapture could not be created: " + String(e));
 			}
+
+			if (typeof capture.takePhoto === "function") {
+				const t0 = performance.now();
+				try {
+					const still = await capture.takePhoto();
+					const ms = (performance.now() - t0).toFixed(0);
+					out.push("- takePhoto → " + (await blobMeta(still)) + " in " + ms + " ms");
+				} catch (e) {
+					out.push("- takePhoto → error: " + String(e));
+				}
+			}
+		} else if (track) {
+			out.push("- ImageCapture could not be created for this track");
 		}
 
 		const t1 = performance.now();
@@ -311,9 +321,9 @@ async function probeDevice(device: CameraDevice, settings: CollectionCameraSetti
  * Every open has a deadline, and a busy device is skipped instead of blocking the
  * run. Progress is reported per camera.
  *
- * The operating system comes from `Platform`, the constraint list from
- * `capture/media`: this file reads no browser globals of its own, which is
- * exactly what the community review asks for.
+ * The operating system comes from `Platform`, the constraint list and
+ * `ImageCapture` from `capture/media`: this file reads no browser globals of its
+ * own, which is exactly what the community review asks for.
  *
  * `version` is the manifest version of the running plugin, passed in by the
  * caller, so the report cannot drift from the build that wrote it.
@@ -351,9 +361,9 @@ export async function runDiagnostics(
 		lines.push("- started: " + startedAt);
 		lines.push("- plugin version: " + version);
 		lines.push("- operating system: " + describePlatform());
-		lines.push("- Electron: " + (versions?.electron ?? "?"));
-		lines.push("- Chromium: " + (versions?.chrome ?? "?"));
-		lines.push("- Node in renderer: " + (versions?.node ?? "?"));
+		lines.push("- Electron: " + (versions.electron ?? "?"));
+		lines.push("- Chromium: " + (versions.chrome ?? "?"));
+		lines.push("- Node in renderer: " + (versions.node ?? "?"));
 		lines.push("- requested resolution: " + settings.requestWidth + "×" + settings.requestHeight);
 		lines.push("- preset: " + settings.presetId);
 		lines.push("- image format: " + settings.imageFormat);
