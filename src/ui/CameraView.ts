@@ -1,6 +1,6 @@
 import { ItemView, Notice, TFile, WorkspaceLeaf } from "obsidian";
 import type Camera360LinkPlugin from "../main";
-import { CameraDevice, CameraPreset, Shot } from "../types";
+import { CameraDevice, Shot } from "../types";
 import { findDeviceByLabel, listCameras, warmUpPermissions } from "../capture/devices";
 import {
 	describeCapabilities,
@@ -406,7 +406,8 @@ export class CameraView extends ItemView {
 		// one click should be visible on screen: the raw step is often 1 out of 300
 		const step = Math.max(cap.step && cap.step > 0 ? cap.step : 1, Math.round((cap.max - cap.min) / 20));
 
-		const current = (readState(this.stream) as any).zoom;
+		// `readState` is typed, so the zoom value needs no cast
+		const current = readState(this.stream).zoom;
 		const start = typeof current === "number" && Number.isFinite(current) ? current : Math.round((cap.min + cap.max) / 2);
 
 		const minus = this.zoomBar.createEl("button", {
@@ -571,7 +572,7 @@ export class CameraView extends ItemView {
 			this.videoEl.srcObject = this.stream;
 			try {
 				await this.videoEl.play();
-			} catch (e) {
+			} catch {
 				/* autoplay race, harmless */
 			}
 		}
@@ -597,7 +598,7 @@ export class CameraView extends ItemView {
 		if (this.applyTimer !== null) window.clearTimeout(this.applyTimer);
 		this.applyTimer = window.setTimeout(() => {
 			this.applyTimer = null;
-			applyControls(this.stream, patch).catch((error) => {
+			applyControls(this.stream, patch).catch((error: unknown) => {
 				new Notice(this.t("notice.controlsFailed", { error: String(error) }));
 			});
 		}, 60);
