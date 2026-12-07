@@ -17,6 +17,11 @@ in one action.
 - **Side panel, not a modal**: shoot the whole series, then insert once
 - **Camera power button**: release the device when idle, the panel stays open
 - **Reset to defaults**: one click undoes a stray digital zoom, centres the gimbal, restores auto focus and white balance
+- **PTZ block** with arrow buttons, **Reset PTZ** and a zoom slider, shown only for the axes the camera reports
+- **Five position presets** for pan, tilt and zoom, each reachable by number and cycled with Next / Previous
+- **External controllers**: eleven palette commands to bind to a Ulanzi D200 key or a Logitech Craft Crown
+- **Wheel control over the preview**: wheel is zoom, `Shift` is pan, `Alt` is tilt, axes can be inverted
+- **Burst mode**: every frame goes straight into the note, with a flash and a counter
 - **Framing presets that crop**: eight aspects, the file never carries black bars
 - **Optional preset pack** with the real proportions of cases and cartridges (4th–9th generation)
 - **Preset by folder**: the frame switches automatically when a note from a configured folder opens
@@ -32,6 +37,7 @@ in one action.
 - **Fill gallery from folder files**: re-attaches an existing shoot without re-taking it
 - **Reliable insertion**: verified against the note file, works even when the focus is in the side panel
 - **Compression quality slider**: 70–100% for JPEG and WebP, one place for the whole library
+- **Optional WebDAV destination** for a NAS on the LAN, alongside the vault
 - **Multiple cameras** with label-based profiles; `deviceId` is not stable between sessions
 - **Virtual device filtering**: OBS, NVIDIA Broadcast and vendor virtual cameras hidden by default
 - **`ImageCapture.takePhoto()`** for a full-resolution still, with a visible fallback to a video frame
@@ -103,9 +109,123 @@ npm run dev       # watch build
 | Fill gallery from folder files | adds the note's photos already on disk, in `№N` order |
 | Turn the camera on or off | toggles the video stream without touching the panel |
 | Run camera diagnostics (report to note) | writes a technical report to the vault |
+| Zoom In (Step) / Zoom Out (Step) | one zoom step, for a dial or a key |
+| Pan Left (Step) / Pan Right (Step) | one horizontal step |
+| Tilt Up (Step) / Tilt Down (Step) | one vertical step |
+| Reset PTZ | centres the gimbal and drops the digital zoom |
+| Next Preset / Previous Preset | walks the five position slots, skipping empty ones |
+| Apply Preset 1 … 5 | jumps to one slot directly |
 
 Inside the panel, `Space` takes a photo. Typing in a field or pressing space on a
 button does not trigger a capture.
+
+## PTZ, external controllers and burst
+
+The PTZ block sits directly under the preview: an arrow pad, **Reset PTZ**, a zoom
+slider and five preset chips. Each part is rendered only when the connected track
+reports that axis, so a fixed webcam shows no arrow pad at all instead of buttons
+the driver would reject.
+
+### External encoders and dials
+
+Obsidian plugins cannot subscribe to a rotation event: a Ulanzi D200 key or a
+Logitech Craft Crown profile can only send a hotkey, and a hotkey runs a command. So
+the whole PTZ surface is exposed as separate commands, one per direction, and you
+bind them in **Settings → Hotkeys**:
+
+| Controller gesture | Command |
+|---|---|
+| dial up / key | `Zoom In (Step)` |
+| dial down / key | `Zoom Out (Step)` |
+| `Shift` + dial, or two keys | `Pan Left (Step)` / `Pan Right (Step)` |
+| `Alt` + dial, or two keys | `Tilt Up (Step)` / `Tilt Down (Step)` |
+| single key | `Reset PTZ` |
+| repeating key | `Next Preset` / `Previous Preset` |
+| five keys | `Apply Preset 1` … `Apply Preset 5` |
+
+A fast spin produces a hundred events a second, and a UVC driver answers one
+`applyConstraints` at a time over USB. Sending a request per click is how a camera
+stalls. The plugin therefore sums the clicks per axis and sends **one** constraint
+per flush, 70 ms apart, so the camera only ever visits the position you aimed at and
+never the ninety-nine in between. The panel's wheel and the palette commands use two
+separate queues: a Crown spin and a Stream Deck key are different devices and must
+not cancel each other.
+
+The step itself is a share of the range the camera reports (**Settings → PTZ and
+external controllers → Zoom step / Pan and tilt step**, 1–50 %). Percentages rather
+than raw units, because the same camera family reports zoom as `1..4` on one driver
+and `100..400` on another; a fixed number of units would be a third of a percent on
+one machine and a quarter of the range on the other. The driver's own minimum step
+always wins, so a click can never be rounded down to nothing.
+
+Each axis can be inverted, which is for a dial that turns the opposite way to what
+you expect. Both the sliders and the arrows in the panel follow a hotkey press
+immediately, so you can see where the camera really is.
+
+### Wheel over the preview
+
+| Gesture | Axis |
+|---|---|
+| wheel | zoom |
+| `Shift` + wheel | pan |
+| `Alt` + wheel | tilt |
+
+`Ctrl` and `Cmd` are left to Obsidian. The note behind the panel never scrolls while
+the pointer is over the preview, and the whole gesture can be switched off in the
+settings.
+
+### Position presets 1–5
+
+Five slots, renamed in **Settings → Position presets 1–5**; the position itself is
+captured with **Save current position** in the panel. `Next Preset` and
+`Previous Preset` wrap around and skip empty slots, so a single key bound to Next
+always moves the camera and never lands on a slot that would do nothing.
+
+### Burst mode
+
+The **Burst** toggle in the action row changes what the shutter does: instead of
+collecting photos in the session strip and waiting for *Insert*, every frame is
+written into the note immediately, numbered by the usual `№N` index. The preview
+flashes once per frame (`cc-flash`, a CSS animation, not an inline style) and the
+footer keeps a count of the frames taken since the session was cleared. The panel
+itself never loses focus, which is the point: a burst is shot with one hand on the
+camera and one on the shutter.
+
+Burst is a setting, so it survives a restart. Clearing the session resets the
+counter.
+
+## WebDAV storage
+
+By default photos are written into the vault. **Settings → Storage backend** can
+point them at a WebDAV share on the LAN instead, for a NAS or a small home server:
+
+| Setting | Meaning |
+|---|---|
+| Server URL | the WebDAV endpoint, for example `https://nas.local:5006/camera` |
+| User name | leave empty for a share that allows guest access |
+| Password | masked field, see the note below |
+| Folder on the server | created automatically, including its parents |
+| Connection test | one `PROPFIND` with the URL and credentials above |
+
+A base URL is required for WebDAV to be used at all: with the backend set to WebDAV
+and the URL empty, the plugin writes into the vault rather than losing a photo.
+
+> **Honest note 1: WebDAV cannot be listed.** The storage interface reads a folder
+> synchronously, and a WebDAV directory listing is not available synchronously. With
+> WebDAV selected, `canList` is `false`, so **Fill gallery from folder files** and the
+> `№N` counter only look at the local vault, and the collision check cannot fire: a
+> second photo with the same name **overwrites** the first on the server. The command
+> says so instead of pretending it worked.
+
+> **Honest note 2: the password is stored in plain text.** Login and password live in
+> `data.json` inside the plugin folder, unencrypted, like every Obsidian plugin
+> setting. That is acceptable for a share on your own LAN; it is not acceptable for a
+> server on the open internet. Use a dedicated account on the NAS with access to the
+> photo folder only, not a personal one.
+
+Uploads go through `requestUrl` from the Obsidian API, which is CORS-free. Every
+ancestor folder is created with `MKCOL` before a `PUT`, because a PUT into a missing
+collection is answered with 409 by every server worth using.
 
 ## Framing presets: crop, not pad
 
@@ -226,7 +346,8 @@ so a wrong selection costs one undo of the note rather than twenty files.
 3. orders them by the `№N` index, numerically (`№2` before `№10`)
 4. inserts the ones the note does not mention yet, in one write
 
-Running it twice is harmless.
+Running it twice is harmless. With WebDAV selected the command reports that the share
+cannot be listed instead of scanning the vault and finding nothing.
 
 ## Insertion that survives the side panel
 
@@ -281,7 +402,7 @@ or by a folder rule you enabled.
 ## Camera controls
 
 Built from what the connected track actually reports, so a camera without PTZ shows no
-PTZ sliders.
+PTZ sliders or arrows.
 
 | Control | Notes |
 |---|---|
@@ -291,10 +412,11 @@ PTZ sliders.
 | White balance mode and temperature | Auto / Manual, kelvin within the device range |
 | Brightness, contrast | when exposed |
 
-**Reset to defaults** sits at the bottom of the block. It removes a digital zoom
-(`100` on percentage devices, `1` on multiplier devices), centres pan and tilt, and
-returns focus and white balance to automatic — the fastest fix for a session that
-started soft because of one stray zoom click.
+**Reset to defaults** sits at the bottom of the block, and **Reset PTZ** at the top of
+the PTZ block. Both remove a digital zoom (`100` on percentage devices, `1` on
+multiplier devices), centre pan and tilt, and return focus and white balance to
+automatic — the fastest fix for a session that started soft because of one stray zoom
+click.
 
 Exposure time and ISO are deliberately absent: browsers do not expose them for UVC
 cameras, even on hardware whose vendor software can set them.
@@ -312,6 +434,9 @@ Camera Captures/
     My Project/
       Note title (2026-01-01 10-00-00) №1.png
 ```
+
+With the WebDAV backend the same structure is created under the configured folder on
+the server, with the same per-note subfolder.
 
 ### File name template
 
@@ -370,6 +495,13 @@ text and labels.
 | Framing preset | Original | eight aspects, cropped |
 | Add box and cartridge presets | off | thirteen media presets with real proportions |
 | Preset by folder | empty | rules `folder → preset`, applied when a note opens |
+| Zoom step / Pan and tilt step | 10% | one encoder click, as a share of the device range |
+| Invert zoom / pan / tilt | off | for a dial that turns the other way |
+| Wheel over the preview | on | zoom, `Shift` pan, `Alt` tilt |
+| Position presets 1–5 | empty | names for the five slots |
+| Burst mode | off | every frame goes into the note |
+| Storage backend | Vault | Vault or WebDAV |
+| WebDAV URL, user, password, folder | empty | the remote destination |
 | Quick tags | empty | your own buttons in the panel |
 | Blur warning threshold | 12 | 0 disables the check |
 | Probe virtual cameras during diagnostics | off | saves ~30 s |
@@ -381,10 +513,13 @@ text and labels.
 - Turn off vendor auto-framing and tracking while shooting a series
 - Lock exposure and white balance, otherwise colour drifts between photos
 - Avoid digital zoom: it crops the sensor. If one slipped in, use **Reset to defaults**
+  or **Reset PTZ**
 - Vendor features implemented as proprietary XU controls are not reachable from a
   browser context
 - **One camera, one application.** If the panel holds the device, diagnostics skips it
 - A crop cannot invent pixels: `4:3` on a 16:9 sensor keeps 75% of the width
+- A PTZ command needs a running camera: with the panel closed, the command says so
+  instead of queueing a step that goes nowhere
 
 ## Diagnostics
 
@@ -428,6 +563,11 @@ MIT
 - **Панель в сайдбаре, а не модалка**: снимаешь серию, вставляешь одной кнопкой
 - **Кнопка включения камеры**: камера освобождается в простое, панель остаётся открытой
 - **Сброс к стандарту**: одно нажатие убирает случайный цифровой зум, ставит подвес в центр, возвращает автофокус и авто-баланс белого
+- **Блок PTZ** со стрелками, кнопкой **«Сбросить PTZ»** и ползунком зума — только для тех осей, которые отдаёт камера
+- **Пять пресетов положения** (поворот, наклон, зум) с переходом по номеру и перебором «Следующий / Предыдущий»
+- **Внешние контроллеры**: одиннадцать команд палитры для привязки к клавише Ulanzi D200 или крутилке Logitech Craft
+- **Управление колесом над превью**: колесо — зум, `Shift` — поворот, `Alt` — наклон, оси можно инвертировать
+- **Режим серии**: каждый кадр сразу уходит в заметку, со вспышкой превью и счётчиком
 - **Пресеты кадрирования обрезают**: восемь соотношений, в файле не бывает чёрных полей
 - **Опциональный пакет пресетов** с точными пропорциями коробок и картриджей (4–9 поколения)
 - **Пресет по папке**: кадр переключается автоматически при открытии заметки из настроенной папки
@@ -443,6 +583,7 @@ MIT
 - **Дозаполнение галереи по папке**: уже снятая серия подтягивается без пересъёмки
 - **Надёжная вставка**: результат проверяется по файлу заметки, работает даже когда фокус в боковой панели
 - **Ползунок качества сжатия**: 70–100% для JPEG и WebP, одна настройка на всю библиотеку
+- **Опциональное WebDAV-хранилище** для NAS в локальной сети, наряду с волтом
 - **Несколько камер** с профилями по `label`; `deviceId` между сессиями меняется
 - **Фильтр виртуальных устройств**: OBS, NVIDIA Broadcast и виртуальные камеры производителей скрыты по умолчанию
 - **`ImageCapture.takePhoto()`** для полноразмерного стилла, с видимым откатом на кадр из потока
@@ -514,9 +655,122 @@ npm run dev       # сборка на лету
 | Дозаполнить галерею по файлам папки | добавляет уже снятые фото заметки по порядку `№N` |
 | Включить или выключить камеру | переключает видеопоток, не трогая панель |
 | Диагностика камеры (отчёт в заметку) | пишет технический отчёт в волт |
+| Зум ближе (шаг) / Зум дальше (шаг) | один шаг зума, для крутилки или клавиши |
+| Поворот влево (шаг) / Поворот вправо (шаг) | один горизонтальный шаг |
+| Наклон вверх (шаг) / Наклон вниз (шаг) | один вертикальный шаг |
+| Сбросить PTZ | центр подвеса и снятие цифрового зума |
+| Следующий пресет / Предыдущий пресет | перебор пяти слотов, пустые пропускаются |
+| Применить пресет 1 … 5 | переход в конкретный слот |
 
 Внутри панели `Space` делает снимок. Ввод текста в поле или пробел на кнопке снимок
 не запускает.
+
+## PTZ, внешние контроллеры и серия
+
+Блок PTZ стоит прямо под превью: крестовина стрелок, **«Сбросить PTZ»**, ползунок
+зума и пять чипов пресетов. Каждая часть рисуется только тогда, когда подключённый
+трек отдаёт эту ось, поэтому у фиксированной веб-камеры не будет крестовины — вместо
+кнопок, которые драйвер всё равно отвергнет.
+
+### Внешние энкодеры и крутилки
+
+Подписаться на вращение плагин не может: клавиша Ulanzi D200 или профиль Logitech
+Craft умеют отправлять только горячую клавишу, а она запускает команду. Поэтому вся
+поверхность PTZ разложена на отдельные команды, по одной на направление, и ты
+привязываешь их в **Настройки → Горячие клавиши**:
+
+| Жест контроллера | Команда |
+|---|---|
+| крутилка вверх / клавиша | `Зум ближе (шаг)` |
+| крутилка вниз / клавиша | `Зум дальше (шаг)` |
+| `Shift` + крутилка или две клавиши | `Поворот влево (шаг)` / `Поворот вправо (шаг)` |
+| `Alt` + крутилка или две клавиши | `Наклон вверх (шаг)` / `Наклон вниз (шаг)` |
+| одна клавиша | `Сбросить PTZ` |
+| повторяющаяся клавиша | `Следующий пресет` / `Предыдущий пресет` |
+| пять клавиш | `Применить пресет 1` … `Применить пресет 5` |
+
+Быстрое вращение даёт сотню событий в секунду, а UVC-драйвер отвечает на один
+`applyConstraints` за раз по USB. Запрос на каждый щелчок — это ровно то, от чего
+камера залипает. Поэтому плагин суммирует щелчки по оси и отправляет **один**
+constraint на пачку, с интервалом 70 мс: камера проходит только в ту позицию, куда ты
+целился, и не посещает девяносто девять промежуточных. Колесо в панели и команды
+палитры используют две разные очереди: вращение Crown и клавиша Stream Deck — разные
+устройства, и они не должны гасить друг друга.
+
+Сам шаг — это доля диапазона, который сообщает камера (**Настройки → PTZ и внешние
+контроллеры → Шаг зума / Шаг поворота и наклона**, 1–50 %). Проценты, а не единицы,
+потому что одно семейство камер отдаёт зум как `1..4` на одном драйвере и как
+`100..400` на другом: фиксированное число единиц было бы третью процента на одной
+машине и четвертью диапазона на другой. Минимальный шаг драйвера всегда важнее, так
+что щелчок не может округлиться в ноль.
+
+Каждую ось можно инвертировать — это для крутилки, которая вращается не в ту сторону,
+к которой ты привык. И ползунки, и стрелки в панели обновляются сразу после нажатия
+горячей клавиши, поэтому видно, где камера находится на самом деле.
+
+### Колесо над превью
+
+| Жест | Ось |
+|---|---|
+| колесо | зум |
+| `Shift` + колесо | поворот |
+| `Alt` + колесо | наклон |
+
+`Ctrl` и `Cmd` остаются Obsidian. Заметка под панелью не прокручивается, пока курсор
+над превью, а сам жест целиком отключается в настройках.
+
+### Пресеты положения 1–5
+
+Пять слотов, имена задаются в **Настройки → Пресеты положения 1–5**, а положение
+снимается кнопкой **«Сохранить текущее положение»** в панели. «Следующий пресет» и
+«Предыдущий пресет» идут по кругу и пропускают пустые слоты, поэтому одна клавиша,
+привязанная к «Следующему», всегда двигает камеру и никогда не попадает в слот, где
+ничего не произойдёт.
+
+### Режим серии (Burst)
+
+Переключатель **«Серия»** в ряду действий меняет поведение затвора: вместо накопления
+снимков в ленте сессии и ожидания кнопки «Вставить» каждый кадр сразу пишется в
+заметку с обычным номером `№N`. Превью вспыхивает на каждом кадре (`cc-flash`, это
+CSS-анимация, не inline-стиль), а внизу панели растёт счётчик кадров с момента
+очистки сессии. Панель при этом не теряет фокус — в этом и смысл: серию снимают одной
+рукой на камере, другой на затворе.
+
+Режим — это настройка, поэтому он переживает перезапуск. Очистка сессии сбрасывает
+счётчик.
+
+## WebDAV-хранилище
+
+По умолчанию снимки пишутся в волт. **Настройки → Хранилище** умеют направить их в
+WebDAV-папку в локальной сети — на NAS или домашний сервер:
+
+| Настройка | Значение |
+|---|---|
+| Адрес сервера | точка входа WebDAV, например `https://nas.local:5006/camera` |
+| Логин | пусто — для папки с гостевым доступом |
+| Пароль | поле с маскировкой, см. заметку ниже |
+| Папка на сервере | создаётся автоматически вместе с родительскими |
+| Проверка соединения | один `PROPFIND` с адресом и логином выше |
+
+Без адреса WebDAV не используется вовсе: если хранилище выбрано как WebDAV, а адрес
+пуст, плагин запишет фото в волт, а не потеряет его.
+
+> **Честная заметка 1: листинг с WebDAV недоступен.** Интерфейс хранилища читает папку
+> синхронно, а листинг WebDAV синхронно получить нельзя. Когда выбрано WebDAV,
+> `canList` равен `false`: **«Дозаполнить галерею по файлам папки»** и счётчик `№N`
+> смотрят только в локальный волт, а проверка коллизий не срабатывает — второй снимок
+> с тем же именем **перезапишет** первый на сервере. Команда так и говорит вместо
+> того, чтобы делать вид, что всё сработало.
+
+> **Честная заметка 2: пароль хранится открытым текстом.** Логин и пароль лежат в
+> `data.json` внутри папки плагина, без шифрования, как любая настройка Obsidian. Это
+> приемлемо для папки в собственной локальной сети и неприемлемо для сервера в
+> открытом интернете. Заведи на NAS отдельный аккаунт с доступом только к папке с
+> фото, а не используй личный.
+
+Загрузка идёт через `requestUrl` из Obsidian API, без ограничений CORS. Каждая
+родительская папка создаётся запросом `MKCOL` перед `PUT`, потому что PUT в
+несуществующую коллекцию любой вменяемый сервер встречает кодом 409.
 
 ## Пресеты кадрирования: обрезка, а не поля
 
@@ -638,7 +892,8 @@ Callout нужен потому, что его содержимое всё ещ�
 3. сортирует по номеру `№N` как по числу (`№2` раньше `№10`)
 4. вставляет те, которых в заметке ещё нет, одной записью
 
-Повторный запуск безвреден.
+Повторный запуск безвреден. Когда выбрано WebDAV, команда сообщает, что папку на
+сервере перечислить нельзя, вместо того чтобы просканировать волт и ничего не найти.
 
 ## Вставка, которая переживает уход фокуса
 
@@ -691,7 +946,7 @@ Callout нужен потому, что его содержимое всё ещ�
 ## Управление камерой
 
 Строится по тому, что реально сообщает подключённый трек, поэтому камера без подвеса
-не покажет ползунков PTZ.
+не покажет ни ползунков PTZ, ни стрелок.
 
 | Параметр | Замечания |
 |---|---|
@@ -701,9 +956,11 @@ Callout нужен потому, что его содержимое всё ещ�
 | Режим и температура баланса белого | Авто / Вручную, кельвины в пределах диапазона |
 | Яркость, контраст | если отдаются |
 
-**Сбросить к стандарту** — внизу блока. Убирает цифровой зум (`100` на устройствах с
-процентами, `1` на устройствах с множителем), ставит поворот и наклон в центр и
-возвращает фокус и баланс белого в авто.
+**Сбросить к стандарту** — внизу блока, **«Сбросить PTZ»** — в шапке блока PTZ. Обе
+убирают цифровой зум (`100` на устройствах с процентами, `1` на устройствах с
+множителем), ставят поворот и наклон в центр и возвращают фокус и баланс белого в
+авто — это самое быстрое лечение сессии, которая началась мягко из-за случайного клика
+по зуму.
 
 Выдержки и ISO здесь намеренно нет: браузеры не отдают их для UVC-камер, даже если
 фирменный софт умеет их менять.
@@ -721,6 +978,9 @@ Camera Captures/
     Мой проект/
       Заголовок заметки (2026-01-01 10-00-00) №1.png
 ```
+
+С хранилищем WebDAV та же структура создаётся внутри настроенной папки на сервере, с
+той же подпапкой заметки.
 
 ### Шаблон имени файла
 
@@ -778,6 +1038,13 @@ Camera Captures/
 | Пресет кадрирования | Original | восемь соотношений, с обрезкой |
 | Добавить пресеты коробок и картриджей | выкл | тринадцать пресетов с реальными пропорциями |
 | Автовыбор пресета по папке | пусто | правила `папка → пресет` при открытии заметки |
+| Шаг зума / Шаг поворота и наклона | 10% | один щелчок энкодера как доля диапазона |
+| Инверсия зума / поворота / наклона | выкл | для крутилки, вращающейся в другую сторону |
+| Колесо над превью | вкл | зум, `Shift` — поворот, `Alt` — наклон |
+| Пресеты положения 1–5 | пусто | имена пяти слотов |
+| Режим серии | выкл | каждый кадр сразу в заметку |
+| Хранилище | Волт | Волт или WebDAV |
+| WebDAV: адрес, логин, пароль, папка | пусто | удалённое хранилище |
 | Быстрые метки | пусто | свои кнопки в панели |
 | Порог предупреждения о смазе | 12 | 0 — отключить проверку |
 | Опрашивать виртуальные камеры при диагностике | выкл | экономит ~30 с |
@@ -789,12 +1056,14 @@ Camera Captures/
 - Отключи фирменное авто-кадрирование и трекинг при съёмке серии
 - Зафиксируй экспозицию и баланс белого, иначе цвет плавает от снимка к снимку
 - Не используй цифровой зум: это кроп сенсора. Если он всё-таки включился, нажми
-  **Сбросить к стандарту**
+  **Сбросить к стандарту** или **«Сбросить PTZ»**
 - Фирменные функции, реализованные проприетарными XU-контролами, из браузерного
   контекста недоступны
 - **Одна камера — одно приложение.** Если панель держит устройство, диагностика
   пропустит его с пометкой
 - Обрезка не выдумывает пиксели: `4:3` на матрице 16:9 оставляет 75% ширины
+- Команде PTZ нужна работающая камера: при закрытой панели команда так и скажет,
+  вместо того чтобы копить шаг, который никуда не уйдёт
 
 ## Диагностика
 
