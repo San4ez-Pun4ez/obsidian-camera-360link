@@ -1,8 +1,8 @@
 === obsidian-camera-360link CI report ===
-commit: c4499f393f05cfe72b8898444a0ef2bdf5c1507c
+commit: 40cda938c652d7471fb61ccc0e9bc16cc1c2a77f
 ref:    refs/heads/dev
 event:  push
-date:   2026-12-07T12:37:39Z
+date:   2026-12-07T12:38:46Z
 node:   v20.20.2
 npm:    10.8.2
 
@@ -11,21 +11,23 @@ npm:    10.8.2
 > obsidian-camera-360link@0.8.0-dev typecheck
 > tsc -noEmit -skipLibCheck
 
-TYPECHECK_EXIT=0
+test/ptz-actions.test.ts(125,21): error TS2345: Argument of type '4' is not assignable to parameter of type 'StepDirection'.
+test/ptz-actions.test.ts(133,21): error TS2345: Argument of type '2' is not assignable to parameter of type 'StepDirection'.
+TYPECHECK_EXIT=2
 
 === tests ===
 
 > obsidian-camera-360link@0.8.0-dev test
-> node -e "require('fs').mkdirSync('dist-test',{recursive:true})" && esbuild test/insert-plan.test.ts --bundle --platform=node --format=cjs --outfile=dist-test/insert-plan.test.cjs && esbuild test/settings-migration.test.ts --bundle --platform=node --format=cjs --outfile=dist-test/settings-migration.test.cjs && esbuild test/diagnostics-body.test.ts --bundle --platform=node --format=cjs --outfile=dist-test/diagnostics-body.test.cjs && esbuild test/gallery-plan.test.ts --bundle --platform=node --format=cjs --outfile=dist-test/gallery-plan.test.cjs && esbuild test/folder-match.test.ts --bundle --platform=node --format=cjs --outfile=dist-test/folder-match.test.cjs && esbuild test/text-diff.test.ts --bundle --platform=node --format=cjs --outfile=dist-test/text-diff.test.cjs && esbuild test/insert-debug.test.ts --bundle --platform=node --format=cjs --outfile=dist-test/insert-debug.test.cjs && esbuild test/crop.test.ts --bundle --platform=node --format=cjs --outfile=dist-test/crop.test.cjs && esbuild test/gallery-fill.test.ts --bundle --platform=node --format=cjs --outfile=dist-test/gallery-fill.test.cjs && esbuild test/gallery-remove.test.ts --bundle --platform=node --format=cjs --outfile=dist-test/gallery-remove.test.cjs && esbuild test/presets.test.ts --bundle --platform=node --format=cjs --outfile=dist-test/presets.test.cjs && esbuild test/camera-reset.test.ts --bundle --platform=node --format=cjs --outfile=dist-test/camera-reset.test.cjs && esbuild test/gallery-remove-batch.test.ts --bundle --platform=node --format=cjs --outfile=dist-test/gallery-remove-batch.test.cjs && esbuild test/preset-pack.test.ts --bundle --platform=node --format=cjs --outfile=dist-test/preset-pack.test.cjs && esbuild test/preset-rules.test.ts --bundle --platform=node --format=cjs --outfile=dist-test/preset-rules.test.cjs && esbuild test/ptz.test.ts --bundle --platform=node --format=cjs --outfile=dist-test/ptz.test.cjs && esbuild test/encoder.test.ts --bundle --platform=node --format=cjs --outfile=dist-test/encoder.test.cjs && esbuild test/burst.test.ts --bundle --platform=node --format=cjs --outfile=dist-test/burst.test.cjs && esbuild test/webdav.test.ts --bundle --platform=node --format=cjs --outfile=dist-test/webdav.test.cjs && esbuild test/submission.test.ts --bundle --platform=node --format=cjs --outfile=dist-test/submission.test.cjs && node --test dist-test/insert-plan.test.cjs dist-test/settings-migration.test.cjs dist-test/diagnostics-body.test.cjs dist-test/gallery-plan.test.cjs dist-test/folder-match.test.cjs dist-test/text-diff.test.cjs dist-test/insert-debug.test.cjs dist-test/crop.test.cjs dist-test/gallery-fill.test.cjs dist-test/gallery-remove.test.cjs dist-test/presets.test.cjs dist-test/camera-reset.test.cjs dist-test/gallery-remove-batch.test.cjs dist-test/preset-pack.test.cjs dist-test/preset-rules.test.cjs dist-test/ptz.test.cjs dist-test/encoder.test.cjs dist-test/burst.test.cjs dist-test/webdav.test.cjs dist-test/submission.test.cjs
+> node -e "require('fs').mkdirSync('dist-test',{recursive:true})" && esbuild test/insert-plan.test.ts --bundle --platform=node --format=cjs --outfile=dist-test/insert-plan.test.cjs && esbuild test/settings-migration.test.ts --bundle --platform=node --format=cjs --outfile=dist-test/settings-migration.test.cjs && esbuild test/diagnostics-body.test.ts --bundle --platform=node --format=cjs --outfile=dist-test/diagnostics-body.test.cjs && esbuild test/gallery-plan.test.ts --bundle --platform=node --format=cjs --outfile=dist-test/gallery-plan.test.cjs && esbuild test/folder-match.test.ts --bundle --platform=node --format=cjs --outfile=dist-test/folder-match.test.cjs && esbuild test/text-diff.test.ts --bundle --platform=node --format=cjs --outfile=dist-test/text-diff.test.cjs && esbuild test/insert-debug.test.ts --bundle --platform=node --format=cjs --outfile=dist-test/insert-debug.test.cjs && esbuild test/crop.test.ts --bundle --platform=node --format=cjs --outfile=dist-test/crop.test.cjs && esbuild test/gallery-fill.test.ts --bundle --platform=node --format=cjs --outfile=dist-test/gallery-fill.test.cjs && esbuild test/gallery-remove.test.ts --bundle --platform=node --format=cjs --outfile=dist-test/gallery-remove.test.cjs && esbuild test/presets.test.ts --bundle --platform=node --format=cjs --outfile=dist-test/presets.test.cjs && esbuild test/camera-reset.test.ts --bundle --platform=node --format=cjs --outfile=dist-test/camera-reset.test.cjs && esbuild test/gallery-remove-batch.test.ts --bundle --platform=node --format=cjs --outfile=dist-test/gallery-remove-batch.test.cjs && esbuild test/preset-pack.test.ts --bundle --platform=node --format=cjs --outfile=dist-test/preset-pack.test.cjs && esbuild test/preset-rules.test.ts --bundle --platform=node --format=cjs --outfile=dist-test/preset-rules.test.cjs && esbuild test/ptz.test.ts --bundle --platform=node --format=cjs --outfile=dist-test/ptz.test.cjs && esbuild test/ptz-actions.test.ts --bundle --platform=node --format=cjs --outfile=dist-test/ptz-actions.test.cjs && esbuild test/encoder.test.ts --bundle --platform=node --format=cjs --outfile=dist-test/encoder.test.cjs && esbuild test/burst.test.ts --bundle --platform=node --format=cjs --outfile=dist-test/burst.test.cjs && esbuild test/webdav.test.ts --bundle --platform=node --format=cjs --outfile=dist-test/webdav.test.cjs && esbuild test/submission.test.ts --bundle --platform=node --format=cjs --outfile=dist-test/submission.test.cjs && node --test dist-test/insert-plan.test.cjs dist-test/settings-migration.test.cjs dist-test/diagnostics-body.test.cjs dist-test/gallery-plan.test.cjs dist-test/folder-match.test.cjs dist-test/text-diff.test.cjs dist-test/insert-debug.test.cjs dist-test/crop.test.cjs dist-test/gallery-fill.test.cjs dist-test/gallery-remove.test.cjs dist-test/presets.test.cjs dist-test/camera-reset.test.cjs dist-test/gallery-remove-batch.test.cjs dist-test/preset-pack.test.cjs dist-test/preset-rules.test.cjs dist-test/ptz.test.cjs dist-test/ptz-actions.test.cjs dist-test/encoder.test.cjs dist-test/burst.test.cjs dist-test/webdav.test.cjs dist-test/submission.test.cjs
 
 
   dist-test/insert-plan.test.cjs  9.8kb
 
-⚡ Done in 3ms
+⚡ Done in 2ms
 
   dist-test/settings-migration.test.cjs  21.7kb
 
-⚡ Done in 4ms
+⚡ Done in 3ms
 
   dist-test/diagnostics-body.test.cjs  3.5kb
 
@@ -33,7 +35,7 @@ TYPECHECK_EXIT=0
 
   dist-test/gallery-plan.test.cjs  15.7kb
 
-⚡ Done in 3ms
+⚡ Done in 2ms
 
   dist-test/folder-match.test.cjs  3.8kb
 
@@ -41,7 +43,7 @@ TYPECHECK_EXIT=0
 
   dist-test/text-diff.test.cjs  9.2kb
 
-⚡ Done in 3ms
+⚡ Done in 2ms
 
   dist-test/insert-debug.test.cjs  13.6kb
 
@@ -49,7 +51,7 @@ TYPECHECK_EXIT=0
 
   dist-test/crop.test.cjs  12.8kb
 
-⚡ Done in 3ms
+⚡ Done in 2ms
 
   dist-test/gallery-fill.test.cjs  6.9kb
 
@@ -61,19 +63,19 @@ TYPECHECK_EXIT=0
 
   dist-test/presets.test.cjs  20.6kb
 
-⚡ Done in 4ms
+⚡ Done in 3ms
 
   dist-test/camera-reset.test.cjs  3.9kb
 
-⚡ Done in 3ms
+⚡ Done in 2ms
 
   dist-test/gallery-remove-batch.test.cjs  6.6kb
 
-⚡ Done in 2ms
+⚡ Done in 1ms
 
   dist-test/preset-pack.test.cjs  19.6kb
 
-⚡ Done in 4ms
+⚡ Done in 3ms
 
   dist-test/preset-rules.test.cjs  7.8kb
 
@@ -81,11 +83,15 @@ TYPECHECK_EXIT=0
 
   dist-test/ptz.test.cjs  11.4kb
 
+⚡ Done in 2ms
+
+  dist-test/ptz-actions.test.cjs  19.0kb
+
 ⚡ Done in 3ms
 
   dist-test/encoder.test.cjs  4.8kb
 
-⚡ Done in 3ms
+⚡ Done in 2ms
 
   dist-test/burst.test.cjs  2.1kb
 
@@ -102,1347 +108,1505 @@ TAP version 13
 # Subtest: the counter starts at zero
 ok 1 - the counter starts at zero
   ---
-  duration_ms: 1.683205
+  duration_ms: 1.222583
   ...
 # Subtest: every frame increments the counter
 ok 2 - every frame increments the counter
   ---
-  duration_ms: 0.243234
+  duration_ms: 0.17908
   ...
 # Subtest: clearing the session resets the counter
 ok 3 - clearing the session resets the counter
   ---
-  duration_ms: 0.187315
+  duration_ms: 0.131949
   ...
 # Subtest: the counter is described in the singular and the plural
 ok 4 - the counter is described in the singular and the plural
   ---
-  duration_ms: 0.186294
+  duration_ms: 0.133101
   ...
 # Subtest: the burst label carries both the session count and the file total
 ok 5 - the burst label carries both the session count and the file total
   ---
-  duration_ms: 0.194153
+  duration_ms: 0.126911
   ...
 # Subtest: the flash is a class and a duration, not an inline style
 ok 6 - the flash is a class and a duration, not an inline style
   ---
-  duration_ms: 0.237126
+  duration_ms: 0.152229
   ...
 # Subtest: a percentage zoom device resets to 100, not to 1
 ok 7 - a percentage zoom device resets to 100, not to 1
   ---
-  duration_ms: 1.143718
+  duration_ms: 0.859245
   ...
 # Subtest: a multiplier zoom device resets to 1
 ok 8 - a multiplier zoom device resets to 1
   ---
-  duration_ms: 0.139888
+  duration_ms: 0.115754
   ...
 # Subtest: an unusual zoom range falls back to its low end
 ok 9 - an unusual zoom range falls back to its low end
   ---
-  duration_ms: 0.140088
+  duration_ms: 0.082214
   ...
 # Subtest: pan and tilt go to the centre of their range
 ok 10 - pan and tilt go to the centre of their range
   ---
-  duration_ms: 0.108284
+  duration_ms: 0.077126
   ...
 # Subtest: an asymmetric pan range resets to its nearest end, never out of range
 ok 11 - an asymmetric pan range resets to its nearest end, never out of range
   ---
-  duration_ms: 0.10462
+  duration_ms: 0.07952
   ...
 # Subtest: focus and white balance return to the automatic mode
 ok 12 - focus and white balance return to the automatic mode
   ---
-  duration_ms: 0.084773
+  duration_ms: 0.07282
   ...
 # Subtest: a driver that reports only manual modes gets no mode reset
 ok 13 - a driver that reports only manual modes gets no mode reset
   ---
-  duration_ms: 0.586858
+  duration_ms: 0.446534
   ...
 # Subtest: brightness and contrast are left alone
 ok 14 - brightness and contrast are left alone
   ---
-  duration_ms: 0.126454
+  duration_ms: 0.115324
   ...
 # Subtest: a camera without any control produces an empty patch
 ok 15 - a camera without any control produces an empty patch
   ---
-  duration_ms: 0.206249
+  duration_ms: 0.169346
   ...
 # Subtest: a 4:3 preset on a 4K capture yields the cropped 2880x2160 canvas
 ok 16 - a 4:3 preset on a 4K capture yields the cropped 2880x2160 canvas
   ---
-  duration_ms: 2.55516
+  duration_ms: 1.93004
   ...
 # Subtest: a 1:1 preset cuts the sides and keeps a square canvas
 ok 17 - a 1:1 preset cuts the sides and keeps a square canvas
   ---
-  duration_ms: 0.252193
+  duration_ms: 0.167332
   ...
 # Subtest: a 16:9 preset on a 16:9 source changes nothing
 ok 18 - a 16:9 preset on a 16:9 source changes nothing
   ---
-  duration_ms: 0.223215
+  duration_ms: 0.155265
   ...
 # Subtest: the original preset keeps the whole frame, unscaled
 ok 19 - the original preset keeps the whole frame, unscaled
   ---
-  duration_ms: 0.232824
+  duration_ms: 0.155104
   ...
 # Subtest: a tall capture is cropped top and bottom for a wide preset
 ok 20 - a tall capture is cropped top and bottom for a wide preset
   ---
-  duration_ms: 0.263008
+  duration_ms: 0.209246
   ...
 # Subtest: a margin shrinks the crop inward but never adds padding
 ok 21 - a margin shrinks the crop inward but never adds padding
   ---
-  duration_ms: 0.219679
+  duration_ms: 0.187843
   ...
 # Subtest: a long side limit scales the crop down and never up
 ok 22 - a long side limit scales the crop down and never up
   ---
-  duration_ms: 0.325037
+  duration_ms: 0.28524
   ...
 # Subtest: an absurd input still produces a usable canvas
 ok 23 - an absurd input still produces a usable canvas
   ---
-  duration_ms: 0.372156
+  duration_ms: 0.274554
   ...
 # Subtest: the preview fractions match the plan the renderer uses
 ok 24 - the preview fractions match the plan the renderer uses
   ---
-  duration_ms: 0.386992
+  duration_ms: 0.296637
   ...
 # Subtest: the original preset has no frame to draw
 ok 25 - the original preset has no frame to draw
   ---
-  duration_ms: 0.340088
+  duration_ms: 0.269016
   ...
 # Subtest: getPreset falls back to the first preset for an unknown id
 ok 26 - getPreset falls back to the first preset for an unknown id
   ---
-  duration_ms: 1.509121
+  duration_ms: 1.500402
   ...
 # Subtest: a finished report has no in-progress marker
 ok 27 - a finished report has no in-progress marker
   ---
-  duration_ms: 1.878578
+  duration_ms: 1.057184
   ...
 # Subtest: an in-progress report carries the start stamp and the last step
 ok 28 - an in-progress report carries the start stamp and the last step
   ---
-  duration_ms: 0.215785
+  duration_ms: 0.122274
   ...
 # Subtest: the marker is appended, never mixed into the report content
 ok 29 - the marker is appended, never mixed into the report content
   ---
-  duration_ms: 0.216939
+  duration_ms: 0.111318
   ...
 # Subtest: a step containing a comma does not break parsing
 ok 30 - a step containing a comma does not break parsing
   ---
-  duration_ms: 0.173591
+  duration_ms: 0.085218
   ...
 # Subtest: a step containing a colon and brackets survives
 ok 31 - a step containing a colon and brackets survives
   ---
-  duration_ms: 0.160849
+  duration_ms: 0.08572
   ...
 # Subtest: an empty or junk body is not treated as in progress
 ok 32 - an empty or junk body is not treated as in progress
   ---
-  duration_ms: 0.130827
+  duration_ms: 0.066951
   ...
 # Subtest: build then parse round-trips for an empty line list
 ok 33 - build then parse round-trips for an empty line list
   ---
-  duration_ms: 0.164527
+  duration_ms: 0.091158
   ...
 # Subtest: a plain wheel means zoom
 ok 34 - a plain wheel means zoom
   ---
-  duration_ms: 1.857281
+  duration_ms: 1.694935
   ...
 # Subtest: shift means pan and alt means tilt
 ok 35 - shift means pan and alt means tilt
   ---
-  duration_ms: 0.218315
+  duration_ms: 0.215164
   ...
 # Subtest: alt wins over shift, so a stray shift does not change the axis
 ok 36 - alt wins over shift, so a stray shift does not change the axis
   ---
-  duration_ms: 0.196118
+  duration_ms: 0.207863
   ...
 # Subtest: ctrl and meta are left to the browser, they are not ours
 ok 37 - ctrl and meta are left to the browser, they are not ours
   ---
-  duration_ms: 0.203066
+  duration_ms: 0.162365
   ...
 # Subtest: a horizontal swipe and a non-finite delta are ignored
 ok 38 - a horizontal swipe and a non-finite delta are ignored
   ---
-  duration_ms: 0.155219
+  duration_ms: 0.122735
   ...
 # Subtest: the accumulator sums clicks per axis
 ok 39 - the accumulator sums clicks per axis
   ---
-  duration_ms: 0.176954
+  duration_ms: 0.187443
   ...
 # Subtest: taking the steps clears them, so one flush sends them once
 ok 40 - taking the steps clears them, so one flush sends them once
   ---
-  duration_ms: 0.199661
+  duration_ms: 0.221394
   ...
 # Subtest: a spin that returns to the start sends nothing
 ok 41 - a spin that returns to the start sends nothing
   ---
-  duration_ms: 0.098773
+  duration_ms: 0.123366
   ...
 # Subtest: clear drops a queue that is no longer relevant
 ok 42 - clear drops a queue that is no longer relevant
   ---
-  duration_ms: 0.261516
+  duration_ms: 0.250377
   ...
 # Subtest: the flush delay is short enough to feel immediate
 ok 43 - the flush delay is short enough to feel immediate
   ---
-  duration_ms: 0.346517
+  duration_ms: 0.263657
   ...
 # Subtest: the accumulated steps can be described for the status line
 ok 44 - the accumulated steps can be described for the status line
   ---
-  duration_ms: 0.33747
+  duration_ms: 0.198679
   ...
 # Subtest: a multiline list is split, trimmed and cleaned
 ok 45 - a multiline list is split, trimmed and cleaned
   ---
-  duration_ms: 2.427674
+  duration_ms: 1.773704
   ...
 # Subtest: slashes and backslashes are normalized away
 ok 46 - slashes and backslashes are normalized away
   ---
-  duration_ms: 0.261669
+  duration_ms: 0.197267
   ...
 # Subtest: an empty or whitespace-only list yields nothing
 ok 47 - an empty or whitespace-only list yields nothing
   ---
-  duration_ms: 0.210092
+  duration_ms: 0.161233
   ...
 # Subtest: a note directly inside a folder matches
 ok 48 - a note directly inside a folder matches
   ---
-  duration_ms: 0.315109
+  duration_ms: 0.2118
   ...
 # Subtest: a note in a nested subfolder matches the parent
 ok 49 - a note in a nested subfolder matches the parent
   ---
-  duration_ms: 0.187669
+  duration_ms: 0.142595
   ...
 # Subtest: a note in a sibling folder with a shared prefix does not match
 ok 50 - a note in a sibling folder with a shared prefix does not match
   ---
-  duration_ms: 0.178777
+  duration_ms: 0.131017
   ...
 # Subtest: one matching folder out of several is enough
 ok 51 - one matching folder out of several is enough
   ---
-  duration_ms: 0.200947
+  duration_ms: 0.120311
   ...
 # Subtest: a nested folder path in the list matches only inside itself
 ok 52 - a nested folder path in the list matches only inside itself
   ---
-  duration_ms: 0.165939
+  duration_ms: 0.142815
   ...
 # Subtest: an empty list never matches
 ok 53 - an empty list never matches
   ---
-  duration_ms: 0.340868
+  duration_ms: 0.224078
   ...
 # Subtest: a note in the vault root does not match a folder
 ok 54 - a note in the vault root does not match a folder
   ---
-  duration_ms: 0.302452
+  duration_ms: 0.176145
   ...
 # Subtest: the raw setting value works end to end
 ok 55 - the raw setting value works end to end
   ---
-  duration_ms: 1.188405
+  duration_ms: 1.392439
   ...
 # Subtest: backslashes in the note path are tolerated
 ok 56 - backslashes in the note path are tolerated
   ---
-  duration_ms: 0.222883
+  duration_ms: 0.144798
   ...
 # Subtest: only image files are candidates
 ok 57 - only image files are candidates
   ---
-  duration_ms: 1.819985
+  duration_ms: 1.105546
   ...
 # Subtest: the index is read from the part after the note title
 ok 58 - the index is read from the part after the note title
   ---
-  duration_ms: 0.465092
+  duration_ms: 0.300393
   ...
 # Subtest: a file of another note is not mine, even in the same folder
 ok 59 - a file of another note is not mine, even in the same folder
   ---
-  duration_ms: 0.18476
+  duration_ms: 0.120562
   ...
 # Subtest: digits in the title or in the date are not mistaken for an index
 ok 60 - digits in the title or in the date are not mistaken for an index
   ---
-  duration_ms: 0.262486
+  duration_ms: 0.140802
   ...
 # Subtest: photos of this note come back in numeric index order, not lexical
 ok 61 - photos of this note come back in numeric index order, not lexical
   ---
-  duration_ms: 1.126133
+  duration_ms: 0.628097
   ...
 # Subtest: an already embedded photo is not offered again
 ok 62 - an already embedded photo is not offered again
   ---
-  duration_ms: 0.325023
+  duration_ms: 0.173261
   ...
 # Subtest: an empty gallery means every photo is missing
 ok 63 - an empty gallery means every photo is missing
   ---
-  duration_ms: 0.229606
+  duration_ms: 0.147984
   ...
 # Subtest: a full gallery offers nothing
 ok 64 - a full gallery offers nothing
   ---
-  duration_ms: 0.211936
+  duration_ms: 0.110397
   ...
 # Subtest: an empty folder or a missing note title is handled
 ok 65 - an empty folder or a missing note title is handled
   ---
-  duration_ms: 0.305819
+  duration_ms: 0.129415
   ...
 # Subtest: the real folder shape of a shoot is ordered end to end
 ok 66 - the real folder shape of a shoot is ordered end to end
   ---
-  duration_ms: 0.402629
+  duration_ms: 0.189215
   ...
 # Subtest: an existing callout receives new embeds as quoted lines
 ok 67 - an existing callout receives new embeds as quoted lines
   ---
-  duration_ms: 2.285623
+  duration_ms: 2.528402
   ...
 # Subtest: every photo inside the callout sits in its own paragraph
 ok 68 - every photo inside the callout sits in its own paragraph
   ---
-  duration_ms: 0.40236
+  duration_ms: 0.297779
   ...
 # Subtest: an empty callout does not start with a separator
 ok 69 - an empty callout does not start with a separator
   ---
-  duration_ms: 0.311292
+  duration_ms: 0.189876
   ...
 # Subtest: a callout that already ends with a gap does not gain a second one
 ok 70 - a callout that already ends with a gap does not gain a second one
   ---
-  duration_ms: 0.228151
+  duration_ms: 0.175444
   ...
 # Subtest: appending two photos after a trailing gap adds only one separator
 ok 71 - appending two photos after a trailing gap adds only one separator
   ---
-  duration_ms: 0.236272
+  duration_ms: 0.153982
   ...
 # Subtest: a heading without a callout gains one, separated by a blank line
 ok 72 - a heading without a callout gains one, separated by a blank line
   ---
-  duration_ms: 0.338996
+  duration_ms: 0.326793
   ...
 # Subtest: an empty gallery section gets a callout with the same spacing
 ok 73 - an empty gallery section gets a callout with the same spacing
   ---
-  duration_ms: 0.290996
+  duration_ms: 0.268514
   ...
 # Subtest: without a heading the whole section is created at the end
 ok 74 - without a heading the whole section is created at the end
   ---
-  duration_ms: 0.332324
+  duration_ms: 0.273442
   ...
 # Subtest: an empty note gains the section without leading blank lines
 ok 75 - an empty note gains the section without leading blank lines
   ---
-  duration_ms: 0.364357
+  duration_ms: 0.321595
   ...
 # Subtest: heading matching ignores emoji and case
 ok 76 - heading matching ignores emoji and case
   ---
-  duration_ms: 0.859062
+  duration_ms: 0.734988
   ...
 # Subtest: callout detection stops at the first non-quoted line
 ok 77 - callout detection stops at the first non-quoted line
   ---
-  duration_ms: 0.258535
+  duration_ms: 0.196937
   ...
 # Subtest: a foreign callout in the section is not mistaken for the gallery
 ok 78 - a foreign callout in the section is not mistaken for the gallery
   ---
-  duration_ms: 0.225724
+  duration_ms: 0.166981
   ...
 # Subtest: no embeds means no change
 ok 79 - no embeds means no change
   ---
-  duration_ms: 0.174683
+  duration_ms: 0.166511
   ...
 # Subtest: repeated insertions do not accumulate blank lines
 ok 80 - repeated insertions do not accumulate blank lines
   ---
-  duration_ms: 0.393185
+  duration_ms: 0.438581
   ...
 # Subtest: each additional photo adds exactly one separator
 ok 81 - each additional photo adds exactly one separator
   ---
-  duration_ms: 0.22703
+  duration_ms: 0.297298
   ...
 # Subtest: the callout never contains two adjacent separator lines
 ok 82 - the callout never contains two adjacent separator lines
   ---
-  duration_ms: 0.229714
+  duration_ms: 0.250628
   ...
 # Subtest: calloutLines puts a gap only between photos
 ok 83 - calloutLines puts a gap only between photos
   ---
-  duration_ms: 0.113841
+  duration_ms: 0.138589
   ...
 # Subtest: two of four photos are removed and the survivors stay separated once
 ok 84 - two of four photos are removed and the survivors stay separated once
   ---
-  duration_ms: 2.919679
+  duration_ms: 2.058213
   ...
 # Subtest: removing three of five leaves exactly one separator for two survivors
 ok 85 - removing three of five leaves exactly one separator for two survivors
   ---
-  duration_ms: 0.416517
+  duration_ms: 0.303027
   ...
 # Subtest: removing every photo leaves only the callout header
 ok 86 - removing every photo leaves only the callout header
   ---
-  duration_ms: 1.505223
+  duration_ms: 0.233372
   ...
 # Subtest: paths that are not in the note are reported separately
 ok 87 - paths that are not in the note are reported separately
   ---
-  duration_ms: 0.456463
+  duration_ms: 0.272241
   ...
 # Subtest: nothing mentioned means no change
 ok 88 - nothing mentioned means no change
   ---
-  duration_ms: 0.345738
+  duration_ms: 0.264579
   ...
 # Subtest: a duplicated path is removed once and reported once
 ok 89 - a duplicated path is removed once and reported once
   ---
-  duration_ms: 0.243815
+  duration_ms: 0.175004
   ...
 # Subtest: the batch keeps a foreign callout untouched
 ok 90 - the batch keeps a foreign callout untouched
   ---
-  duration_ms: 0.236736
+  duration_ms: 0.141343
   ...
 # Subtest: occurrences still count duplicates for a warning
 ok 91 - occurrences still count duplicates for a warning
   ---
-  duration_ms: 0.235801
+  duration_ms: 0.152059
   ...
 # Subtest: a photo is removed together with its separator
 ok 92 - a photo is removed together with its separator
   ---
-  duration_ms: 1.531145
+  duration_ms: 1.615966
   ...
 # Subtest: removing the last photo leaves no trailing separator
 ok 93 - removing the last photo leaves no trailing separator
   ---
-  duration_ms: 0.229197
+  duration_ms: 0.272982
   ...
 # Subtest: a middle photo leaves exactly one separator between its neighbours
 ok 94 - a middle photo leaves exactly one separator between its neighbours
   ---
-  duration_ms: 0.206335
+  duration_ms: 0.302225
   ...
 # Subtest: the only photo leaves an empty callout, not a stray gap
 ok 95 - the only photo leaves an empty callout, not a stray gap
   ---
-  duration_ms: 0.228041
+  duration_ms: 0.254243
   ...
 # Subtest: a path that is not in the note reports no change
 ok 96 - a path that is not in the note reports no change
   ---
-  duration_ms: 0.146487
+  duration_ms: 0.164338
   ...
 # Subtest: a markdown-style embed is removed as well
 ok 97 - a markdown-style embed is removed as well
   ---
-  duration_ms: 0.182383
+  duration_ms: 0.203647
   ...
 # Subtest: a foreign callout is not reformatted
 ok 98 - a foreign callout is not reformatted
   ---
-  duration_ms: 0.125374
+  duration_ms: 0.149706
   ...
 # Subtest: tidyGallerySeparators is idempotent
 ok 99 - tidyGallerySeparators is idempotent
   ---
-  duration_ms: 0.640612
+  duration_ms: 0.652914
   ...
 # Subtest: a note without a gallery is returned untouched
 ok 100 - a note without a gallery is returned untouched
   ---
-  duration_ms: 0.175688
+  duration_ms: 0.171138
   ...
 # Subtest: occurrences are counted for duplicate warnings
 ok 101 - occurrences are counted for duplicate warnings
   ---
-  duration_ms: 0.193705
+  duration_ms: 0.209055
   ...
 # Subtest: the raw original is matched by name, not by extension
 ok 102 - the raw original is matched by name, not by extension
   ---
-  duration_ms: 0.287059
+  duration_ms: 0.249756
   ...
 # Subtest: the trace keeps the order and stringifies values
 ok 103 - the trace keeps the order and stringifies values
   ---
-  duration_ms: 2.314965
+  duration_ms: 1.157375
   ...
 # Subtest: the tail keeps only the last lines but never cuts a short text
 ok 104 - the tail keeps only the last lines but never cuts a short text
   ---
-  duration_ms: 0.264552
+  duration_ms: 0.131068
   ...
 # Subtest: only real headings are reported
 ok 105 - only real headings are reported
   ---
-  duration_ms: 0.364607
+  duration_ms: 0.228394
   ...
 # Subtest: a fence grows past the longest run inside the text
 ok 106 - a fence grows past the longest run inside the text
   ---
-  duration_ms: 0.258972
+  duration_ms: 0.140051
   ...
 # Subtest: a note containing a code block cannot break out of the dump
 ok 107 - a note containing a code block cannot break out of the dump
   ---
-  duration_ms: 0.323674
+  duration_ms: 0.137908
   ...
 # Subtest: the report names the outcome, the heading and the paths
 ok 108 - the report names the outcome, the heading and the paths
   ---
-  duration_ms: 0.563964
+  duration_ms: 0.256156
   ...
 # Subtest: a successful attempt says the file contains the photo
 ok 109 - a successful attempt says the file contains the photo
   ---
-  duration_ms: 0.314544
+  duration_ms: 0.139861
   ...
 # Subtest: a buffer that changed while the file did not is called out
 ok 110 - a buffer that changed while the file did not is called out
   ---
-  duration_ms: 1.714208
+  duration_ms: 0.839646
   ...
 # Subtest: the report shows the plan, the trace and the three text lengths
 ok 111 - the report shows the plan, the trace and the three text lengths
   ---
-  duration_ms: 0.567571
+  duration_ms: 0.291619
   ...
 # Subtest: an entirely empty attempt still renders a usable note
 ok 112 - an entirely empty attempt still renders a usable note
   ---
-  duration_ms: 0.343571
+  duration_ms: 0.193351
   ...
 # Subtest: heading comparison ignores emoji, case and punctuation
 ok 113 - heading comparison ignores emoji, case and punctuation
   ---
-  duration_ms: 4.65838
+  duration_ms: 3.453186
   ...
 # Subtest: section with existing photos and a rule right after them
 ok 114 - section with existing photos and a rule right after them
   ---
-  duration_ms: 0.779911
+  duration_ms: 0.504841
   ...
 # Subtest: section without a blank line before the rule
 ok 115 - section without a blank line before the rule
   ---
-  duration_ms: 0.475032
+  duration_ms: 0.355446
   ...
 # Subtest: empty section
 ok 116 - empty section
   ---
-  duration_ms: 0.256275
+  duration_ms: 0.198299
   ...
 # Subtest: section bounded by the next heading
 ok 117 - section bounded by the next heading
   ---
-  duration_ms: 0.250914
+  duration_ms: 0.187382
   ...
 # Subtest: section at the end of the file
 ok 118 - section at the end of the file
   ---
-  duration_ms: 0.250378
+  duration_ms: 0.179611
   ...
 # Subtest: subsection inside the section does not cut it short
 ok 119 - subsection inside the section does not cut it short
   ---
-  duration_ms: 0.263938
+  duration_ms: 0.246502
   ...
 # Subtest: frontmatter does not end a section that starts after it
 ok 120 - frontmatter does not end a section that starts after it
   ---
-  duration_ms: 0.222947
+  duration_ms: 0.148594
   ...
 # Subtest: anchor tag is found by substring
 ok 121 - anchor tag is found by substring
   ---
-  duration_ms: 1.787959
+  duration_ms: 1.010113
   ...
 # Subtest: anchor with a blank line after it
 ok 122 - anchor with a blank line after it
   ---
-  duration_ms: 0.50001
+  duration_ms: 0.31199
   ...
 # Subtest: anchor followed immediately by text
 ok 123 - anchor followed immediately by text
   ---
-  duration_ms: 0.279887
+  duration_ms: 0.223157
   ...
 # Subtest: anchor at the end of the file
 ok 124 - anchor at the end of the file
   ---
-  duration_ms: 0.20922
+  duration_ms: 0.155775
   ...
 # Subtest: paths already in the note are filtered out
 ok 125 - paths already in the note are filtered out
   ---
-  duration_ms: 0.23333
+  duration_ms: 0.123446
   ...
 # Subtest: embed styles
 ok 126 - embed styles
   ---
-  duration_ms: 0.332839
+  duration_ms: 0.200392
   ...
 # Subtest: the pack holds seven cases and six media presets
 ok 127 - the pack holds seven cases and six media presets
   ---
-  duration_ms: 1.57965
+  duration_ms: 1.22688
   ...
 # Subtest: every preset carries the exact proportions of the object
 ok 128 - every preset carries the exact proportions of the object
   ---
-  duration_ms: 0.427153
+  duration_ms: 0.333834
   ...
 # Subtest: portrait cases are portrait and landscape boxes are landscape
 ok 129 - portrait cases are portrait and landscape boxes are landscape
   ---
-  duration_ms: 0.21245
+  duration_ms: 0.13241
   ...
 # Subtest: the names carry the millimetres, as printed on the box
 ok 130 - the names carry the millimetres, as printed on the box
   ---
-  duration_ms: 0.183432
+  duration_ms: 0.136045
   ...
 # Subtest: pack presets crop at native resolution without a margin
 ok 131 - pack presets crop at native resolution without a margin
   ---
-  duration_ms: 0.196676
+  duration_ms: 0.155254
   ...
 # Subtest: isPackPreset recognises only pack ids
 ok 132 - isPackPreset recognises only pack ids
   ---
-  duration_ms: 0.164462
+  duration_ms: 0.129475
   ...
 # Subtest: withPack appends in order and skips what is already there
 ok 133 - withPack appends in order and skips what is already there
   ---
-  duration_ms: 1.069071
+  duration_ms: 2.155369
   ...
 # Subtest: withPack removes stored pack presets when the toggle is off
 ok 134 - withPack removes stored pack presets when the toggle is off
   ---
-  duration_ms: 0.238029
+  duration_ms: 0.164819
   ...
 # Subtest: the effective list follows the toggle
 ok 135 - the effective list follows the toggle
   ---
-  duration_ms: 0.530736
+  duration_ms: 0.409468
   ...
 # Subtest: a custom preset survives next to the pack
 ok 136 - a custom preset survives next to the pack
   ---
-  duration_ms: 0.57158
+  duration_ms: 0.484831
   ...
 # Subtest: getPreset resolves a pack preset only while the pack is on
 ok 137 - getPreset resolves a pack preset only while the pack is on
   ---
-  duration_ms: 0.430107
+  duration_ms: 0.257999
   ...
 # Subtest: migration keeps a stale pack selection from breaking the selector
 ok 138 - migration keeps a stale pack selection from breaking the selector
   ---
-  duration_ms: 1.002558
+  duration_ms: 0.582398
   ...
 # Subtest: the pack is off by default
 ok 139 - the pack is off by default
   ---
-  duration_ms: 0.377881
+  duration_ms: 0.202466
   ...
 # Subtest: a note inside the folder gets its preset
 ok 140 - a note inside the folder gets its preset
   ---
-  duration_ms: 1.961249
+  duration_ms: 1.401072
   ...
 # Subtest: a nested subfolder inherits the rule of its parent
 ok 141 - a nested subfolder inherits the rule of its parent
   ---
-  duration_ms: 0.203896
+  duration_ms: 0.197999
   ...
 # Subtest: a sibling with a shared prefix does not match
 ok 142 - a sibling with a shared prefix does not match
   ---
-  duration_ms: 0.201733
+  duration_ms: 0.128323
   ...
 # Subtest: the most specific folder wins
 ok 143 - the most specific folder wins
   ---
-  duration_ms: 0.214397
+  duration_ms: 0.12639
   ...
 # Subtest: the order of the rules does not matter for specificity
 ok 144 - the order of the rules does not matter for specificity
   ---
-  duration_ms: 0.36174
+  duration_ms: 0.224308
   ...
 # Subtest: slashes and backslashes are normalized before matching
 ok 145 - slashes and backslashes are normalized before matching
   ---
-  duration_ms: 0.218552
+  duration_ms: 0.133761
   ...
 # Subtest: a preset that is not in the current list is ignored
 ok 146 - a preset that is not in the current list is ignored
   ---
-  duration_ms: 0.261358
+  duration_ms: 0.182104
   ...
 # Subtest: half-filled rules are skipped
 ok 147 - half-filled rules are skipped
   ---
-  duration_ms: 0.227537
+  duration_ms: 0.183096
   ...
 # Subtest: no rules or no path produces nothing
 ok 148 - no rules or no path produces nothing
   ---
-  duration_ms: 0.343052
+  duration_ms: 0.215966
   ...
 # Subtest: a note outside every folder is untouched
 ok 149 - a note outside every folder is untouched
   ---
-  duration_ms: 0.32903
+  duration_ms: 0.189065
   ...
 # Subtest: sanitizePresetRules drops junk and duplicates
 ok 150 - sanitizePresetRules drops junk and duplicates
   ---
-  duration_ms: 1.921516
+  duration_ms: 1.503476
   ...
 # Subtest: sanitizePresetRules survives a non-array
 ok 151 - sanitizePresetRules survives a non-array
   ---
-  duration_ms: 0.202994
+  duration_ms: 0.130948
   ...
 # Subtest: the shipped list covers every promised aspect
 ok 152 - the shipped list covers every promised aspect
   ---
-  duration_ms: 1.647651
+  duration_ms: 1.328983
   ...
 # Subtest: every shipped preset crops at native resolution without a margin
 ok 153 - every shipped preset crops at native resolution without a margin
   ---
-  duration_ms: 0.144976
+  duration_ms: 0.135174
   ...
 # Subtest: a stored list from 0.7.0 grows to the full set, in canonical order
 ok 154 - a stored list from 0.7.0 grows to the full set, in canonical order
   ---
-  duration_ms: 0.335427
+  duration_ms: 0.284319
   ...
 # Subtest: custom presets survive the merge, after the shipped ones
 ok 155 - custom presets survive the merge, after the shipped ones
   ---
-  duration_ms: 0.218412
+  duration_ms: 0.193301
   ...
 # Subtest: junk in the stored list is ignored
 ok 156 - junk in the stored list is ignored
   ---
-  duration_ms: 0.225257
+  duration_ms: 0.158429
   ...
 # Subtest: a duplicate id is kept once
 ok 157 - a duplicate id is kept once
   ---
-  duration_ms: 0.137722
+  duration_ms: 0.129145
   ...
 # Subtest: normalizePreset clamps nonsense values
 ok 158 - normalizePreset clamps nonsense values
   ---
-  duration_ms: 0.191967
+  duration_ms: 0.179601
   ...
 # Subtest: a shipped id is adopted from code, not from storage
 ok 159 - a shipped id is adopted from code, not from storage
   ---
-  duration_ms: 0.11444
+  duration_ms: 0.110436
   ...
 # Subtest: getPreset falls back and listPresets never returns nothing
 ok 160 - getPreset falls back and listPresets never returns nothing
   ---
-  duration_ms: 1.243172
+  duration_ms: 1.084826
   ...
 # Subtest: the quality slider is clamped into its supported band
 ok 161 - the quality slider is clamped into its supported band
   ---
-  duration_ms: 0.259663
+  duration_ms: 0.229106
   ...
 # Subtest: migration adds the missing ratios and the quality default
 ok 162 - migration adds the missing ratios and the quality default
   ---
-  duration_ms: 0.594508
+  duration_ms: 0.596489
   ...
 # Subtest: a stored preset id that no longer exists falls back to the default
 ok 163 - a stored preset id that no longer exists falls back to the default
   ---
-  duration_ms: 0.243451
+  duration_ms: 0.264489
   ...
 # Subtest: the global quality overrides the preset value
 ok 164 - the global quality overrides the preset value
   ---
-  duration_ms: 0.144719
+  duration_ms: 0.188855
   ...
 # Subtest: without an override the preset value is used, clamped
 ok 165 - without an override the preset value is used, clamped
   ---
-  duration_ms: 0.156631
+  duration_ms: 0.188845
+  ...
+# Subtest: an empty queue produces no patch
+ok 166 - an empty queue produces no patch
+  ---
+  duration_ms: 1.384878
+  ...
+# Subtest: only the axes that moved are in the patch
+ok 167 - only the axes that moved are in the patch
+  ---
+  duration_ms: 0.337739
+  ...
+# Subtest: all three axes can move in one patch
+ok 168 - all three axes can move in one patch
+  ---
+  duration_ms: 0.133421
+  ...
+# Subtest: an axis the camera does not report is left out, not sent as zero
+ok 169 - an axis the camera does not report is left out, not sent as zero
+  ---
+  duration_ms: 0.117768
+  ...
+# Subtest: the invert settings apply per axis
+ok 170 - the invert settings apply per axis
+  ---
+  duration_ms: 0.211238
+  ...
+# Subtest: the accumulated count is what decides the distance
+ok 171 - the accumulated count is what decides the distance
+  ---
+  duration_ms: 0.108543
+  ...
+# Subtest: no stream means the click is refused instead of queued
+not ok 172 - no stream means the click is refused instead of queued
+  ---
+  duration_ms: 0.336508
+  location: '/home/runner/work/obsidian-camera-360link/obsidian-camera-360link/dist-test/ptz-actions.test.cjs:570:27'
+  failureType: 'testCodeFailure'
+  error: 'window is not defined'
+  code: 'ERR_TEST_FAILURE'
+  name: 'ReferenceError'
+  stack: |-
+    PtzQueue.arm (/home/runner/work/obsidian-camera-360link/obsidian-camera-360link/dist-test/ptz-actions.test.cjs:276:18)
+    PtzQueue.step (/home/runner/work/obsidian-camera-360link/obsidian-camera-360link/dist-test/ptz-actions.test.cjs:270:10)
+    TestContext.<anonymous> (/home/runner/work/obsidian-camera-360link/obsidian-camera-360link/dist-test/ptz-actions.test.cjs:579:41)
+    Test.runInAsyncScope (node:async_hooks:206:9)
+    Test.run (node:internal/test_runner/test:796:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:526:18)
+    Test.postRun (node:internal/test_runner/test:889:19)
+    Test.run (node:internal/test_runner/test:835:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:526:7)
+  ...
+# Subtest: a flush sends the summed clicks once and empties the queue
+not ok 173 - a flush sends the summed clicks once and empties the queue
+  ---
+  duration_ms: 0.330869
+  location: '/home/runner/work/obsidian-camera-360link/obsidian-camera-360link/dist-test/ptz-actions.test.cjs:582:27'
+  failureType: 'testCodeFailure'
+  error: 'window is not defined'
+  code: 'ERR_TEST_FAILURE'
+  name: 'ReferenceError'
+  stack: |-
+    PtzQueue.arm (/home/runner/work/obsidian-camera-360link/obsidian-camera-360link/dist-test/ptz-actions.test.cjs:276:18)
+    PtzQueue.step (/home/runner/work/obsidian-camera-360link/obsidian-camera-360link/dist-test/ptz-actions.test.cjs:270:10)
+    TestContext.<anonymous> (/home/runner/work/obsidian-camera-360link/obsidian-camera-360link/dist-test/ptz-actions.test.cjs:590:9)
+    Test.runInAsyncScope (node:async_hooks:206:9)
+    Test.run (node:internal/test_runner/test:796:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:526:18)
+    Test.postRun (node:internal/test_runner/test:889:19)
+    Test.run (node:internal/test_runner/test:835:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:526:7)
+  ...
+# Subtest: a spin that returns to the start sends nothing
+not ok 174 - a spin that returns to the start sends nothing
+  ---
+  duration_ms: 0.199301
+  location: '/home/runner/work/obsidian-camera-360link/obsidian-camera-360link/dist-test/ptz-actions.test.cjs:599:27'
+  failureType: 'testCodeFailure'
+  error: 'window is not defined'
+  code: 'ERR_TEST_FAILURE'
+  name: 'ReferenceError'
+  stack: |-
+    PtzQueue.arm (/home/runner/work/obsidian-camera-360link/obsidian-camera-360link/dist-test/ptz-actions.test.cjs:276:18)
+    PtzQueue.step (/home/runner/work/obsidian-camera-360link/obsidian-camera-360link/dist-test/ptz-actions.test.cjs:270:10)
+    TestContext.<anonymous> (/home/runner/work/obsidian-camera-360link/obsidian-camera-360link/dist-test/ptz-actions.test.cjs:601:9)
+    Test.runInAsyncScope (node:async_hooks:206:9)
+    Test.run (node:internal/test_runner/test:796:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:526:18)
+    Test.postRun (node:internal/test_runner/test:889:19)
+    Test.run (node:internal/test_runner/test:835:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:526:7)
+  ...
+# Subtest: a flush without a stream gives up quietly
+ok 175 - a flush without a stream gives up quietly
+  ---
+  duration_ms: 1.533541
+  ...
+# Subtest: reset reports whether the camera had anything to reset
+not ok 176 - reset reports whether the camera had anything to reset
+  ---
+  duration_ms: 1.475063
+  location: '/home/runner/work/obsidian-camera-360link/obsidian-camera-360link/dist-test/ptz-actions.test.cjs:609:27'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    
+    false !== true
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (/home/runner/work/obsidian-camera-360link/obsidian-camera-360link/dist-test/ptz-actions.test.cjs:613:29)
+    async Test.run (node:internal/test_runner/test:797:9)
+    async Test.processPendingSubtests (node:internal/test_runner/test:526:7)
+  ...
+# Subtest: reset drops whatever was queued, so the camera does not jump back
+not ok 177 - reset drops whatever was queued, so the camera does not jump back
+  ---
+  duration_ms: 0.213542
+  location: '/home/runner/work/obsidian-camera-360link/obsidian-camera-360link/dist-test/ptz-actions.test.cjs:615:27'
+  failureType: 'testCodeFailure'
+  error: 'window is not defined'
+  code: 'ERR_TEST_FAILURE'
+  name: 'ReferenceError'
+  stack: |-
+    PtzQueue.arm (/home/runner/work/obsidian-camera-360link/obsidian-camera-360link/dist-test/ptz-actions.test.cjs:276:18)
+    PtzQueue.step (/home/runner/work/obsidian-camera-360link/obsidian-camera-360link/dist-test/ptz-actions.test.cjs:270:10)
+    TestContext.<anonymous> (/home/runner/work/obsidian-camera-360link/obsidian-camera-360link/dist-test/ptz-actions.test.cjs:617:9)
+    Test.runInAsyncScope (node:async_hooks:206:9)
+    Test.run (node:internal/test_runner/test:796:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:526:18)
+    Test.postRun (node:internal/test_runner/test:889:19)
+    Test.run (node:internal/test_runner/test:835:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:526:7)
+  ...
+# Subtest: clear empties the queue without touching the camera
+not ok 178 - clear empties the queue without touching the camera
+  ---
+  duration_ms: 0.14584
+  location: '/home/runner/work/obsidian-camera-360link/obsidian-camera-360link/dist-test/ptz-actions.test.cjs:622:27'
+  failureType: 'testCodeFailure'
+  error: 'window is not defined'
+  code: 'ERR_TEST_FAILURE'
+  name: 'ReferenceError'
+  stack: |-
+    PtzQueue.arm (/home/runner/work/obsidian-camera-360link/obsidian-camera-360link/dist-test/ptz-actions.test.cjs:276:18)
+    PtzQueue.step (/home/runner/work/obsidian-camera-360link/obsidian-camera-360link/dist-test/ptz-actions.test.cjs:270:10)
+    TestContext.<anonymous> (/home/runner/work/obsidian-camera-360link/obsidian-camera-360link/dist-test/ptz-actions.test.cjs:624:9)
+    Test.runInAsyncScope (node:async_hooks:206:9)
+    Test.run (node:internal/test_runner/test:796:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:526:18)
+    Test.postRun (node:internal/test_runner/test:889:19)
+    Test.run (node:internal/test_runner/test:835:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:526:7)
   ...
 # Subtest: clamping keeps the value inside the driver range
-ok 166 - clamping keeps the value inside the driver range
+ok 179 - clamping keeps the value inside the driver range
   ---
-  duration_ms: 1.64927
+  duration_ms: 0.858785
   ...
 # Subtest: a non-finite value falls back to the low end, never to NaN
-ok 167 - a non-finite value falls back to the low end, never to NaN
+ok 180 - a non-finite value falls back to the low end, never to NaN
   ---
-  duration_ms: 0.248309
+  duration_ms: 0.160281
   ...
 # Subtest: an integer range is rounded, a fractional step is snapped to the grid
-ok 168 - an integer range is rounded, a fractional step is snapped to the grid
+ok 181 - an integer range is rounded, a fractional step is snapped to the grid
   ---
-  duration_ms: 0.260854
+  duration_ms: 0.162575
   ...
 # Subtest: a step is a share of the range, never below the driver step
-ok 169 - a step is a share of the range, never below the driver step
+ok 182 - a step is a share of the range, never below the driver step
   ---
-  duration_ms: 0.232971
+  duration_ms: 0.135655
   ...
 # Subtest: a broken percent falls back to the default instead of producing NaN
-ok 170 - a broken percent falls back to the default instead of producing NaN
+ok 183 - a broken percent falls back to the default instead of producing NaN
   ---
-  duration_ms: 0.198182
+  duration_ms: 0.103065
   ...
 # Subtest: one step moves by the step size and stays inside the range
-ok 171 - one step moves by the step size and stays inside the range
+ok 184 - one step moves by the step size and stays inside the range
   ---
-  duration_ms: 0.257301
+  duration_ms: 0.191959
   ...
 # Subtest: inverting an axis flips the direction, not the size
-ok 172 - inverting an axis flips the direction, not the size
+ok 185 - inverting an axis flips the direction, not the size
   ---
-  duration_ms: 0.272208
+  duration_ms: 0.187022
   ...
 # Subtest: an axis with no current value starts from the middle of its range
-ok 173 - an axis with no current value starts from the middle of its range
+ok 186 - an axis with no current value starts from the middle of its range
   ---
-  duration_ms: 1.770602
+  duration_ms: 1.394672
   ...
 # Subtest: a negative range is as valid as a positive one
-ok 174 - a negative range is as valid as a positive one
+ok 187 - a negative range is as valid as a positive one
   ---
-  duration_ms: 0.304846
+  duration_ms: 0.209756
   ...
 # Subtest: several accumulated clicks move by the whole distance in one call
-ok 175 - several accumulated clicks move by the whole distance in one call
+ok 188 - several accumulated clicks move by the whole distance in one call
   ---
-  duration_ms: 0.30195
+  duration_ms: 0.201304
   ...
 # Subtest: a burst of clicks cannot push the axis past its end
-ok 176 - a burst of clicks cannot push the axis past its end
+ok 189 - a burst of clicks cannot push the axis past its end
   ---
-  duration_ms: 0.186171
+  duration_ms: 0.148113
   ...
 # Subtest: zero or nonsense counts leave the axis where it is, snapped to the grid
-ok 177 - zero or nonsense counts leave the axis where it is, snapped to the grid
+ok 190 - zero or nonsense counts leave the axis where it is, snapped to the grid
   ---
-  duration_ms: 0.171706
+  duration_ms: 0.114833
   ...
 # Subtest: one accumulated call equals one single step, so the two paths agree
-ok 178 - one accumulated call equals one single step, so the two paths agree
+ok 191 - one accumulated call equals one single step, so the two paths agree
   ---
-  duration_ms: 0.200629
+  duration_ms: 0.116776
   ...
 # Subtest: accumulated clicks honour the inverted axis too
-ok 179 - accumulated clicks honour the inverted axis too
+ok 192 - accumulated clicks honour the inverted axis too
   ---
-  duration_ms: 0.2427
+  duration_ms: 0.154082
   ...
 # Subtest: there are exactly five slots with stable ids
-ok 180 - there are exactly five slots with stable ids
+ok 193 - there are exactly five slots with stable ids
   ---
-  duration_ms: 0.23685
+  duration_ms: 0.151548
   ...
 # Subtest: an empty slot is recognised
-ok 181 - an empty slot is recognised
+ok 194 - an empty slot is recognised
   ---
-  duration_ms: 0.268623
+  duration_ms: 0.202465
   ...
 # Subtest: next preset wraps around
-ok 182 - next preset wraps around
+ok 195 - next preset wraps around
   ---
-  duration_ms: 0.377556
+  duration_ms: 0.2387
   ...
 # Subtest: empty slots are skipped, so a key press always moves the camera
-ok 183 - empty slots are skipped, so a key press always moves the camera
+ok 196 - empty slots are skipped, so a key press always moves the camera
   ---
-  duration_ms: 0.353849
+  duration_ms: 0.236536
   ...
 # Subtest: with nothing stored there is no preset to cycle to
-ok 184 - with nothing stored there is no preset to cycle to
+ok 197 - with nothing stored there is no preset to cycle to
   ---
-  duration_ms: 0.219296
+  duration_ms: 0.124527
   ...
 # Subtest: a current index that is no longer usable starts from an end
-ok 185 - a current index that is no longer usable starts from an end
+ok 198 - a current index that is no longer usable starts from an end
   ---
-  duration_ms: 0.2662
+  duration_ms: 0.158359
   ...
 # Subtest: stored slots keep their names and numbers, junk is dropped
-ok 186 - stored slots keep their names and numbers, junk is dropped
+ok 199 - stored slots keep their names and numbers, junk is dropped
   ---
-  duration_ms: 0.259917
+  duration_ms: 0.192441
   ...
 # Subtest: a non-array migrates to five empty slots
-ok 187 - a non-array migrates to five empty slots
+ok 200 - a non-array migrates to five empty slots
   ---
-  duration_ms: 0.17147
+  duration_ms: 0.133511
   ...
 # Subtest: the patch contains only the axes the slot captured
-ok 188 - the patch contains only the axes the slot captured
+ok 201 - the patch contains only the axes the slot captured
   ---
-  duration_ms: 0.920006
+  duration_ms: 0.626074
   ...
 # Subtest: a preset is described in one line
-ok 189 - a preset is described in one line
+ok 202 - a preset is described in one line
   ---
-  duration_ms: 0.225259
+  duration_ms: 0.168204
   ...
 # Subtest: a stored template with a hash is repaired to the numero sign
-ok 190 - a stored template with a hash is repaired to the numero sign
+ok 203 - a stored template with a hash is repaired to the numero sign
   ---
-  duration_ms: 2.224089
+  duration_ms: 1.360531
   ...
 # Subtest: a stored template already using the numero sign is untouched
-ok 191 - a stored template already using the numero sign is untouched
+ok 204 - a stored template already using the numero sign is untouched
   ---
-  duration_ms: 0.283476
+  duration_ms: 0.180472
   ...
 # Subtest: the sanitizer artifact -{index} is repaired as well
-ok 192 - the sanitizer artifact -{index} is repaired as well
+ok 205 - the sanitizer artifact -{index} is repaired as well
   ---
-  duration_ms: 0.27207
+  duration_ms: 0.201344
   ...
 # Subtest: an empty or missing template falls back to the default
-ok 193 - an empty or missing template falls back to the default
+ok 206 - an empty or missing template falls back to the default
   ---
-  duration_ms: 0.212358
+  duration_ms: 0.092029
   ...
 # Subtest: repair is idempotent
-ok 194 - repair is idempotent
+ok 207 - repair is idempotent
   ---
-  duration_ms: 0.204474
+  duration_ms: 0.0799
   ...
 # Subtest: a custom template without an index is preserved
-ok 195 - a custom template without an index is preserved
+ok 208 - a custom template without an index is preserved
   ---
-  duration_ms: 0.18154
+  duration_ms: 0.065269
   ...
 # Subtest: migrateSettings repairs the stored template instead of keeping it
-ok 196 - migrateSettings repairs the stored template instead of keeping it
+ok 209 - migrateSettings repairs the stored template instead of keeping it
   ---
-  duration_ms: 2.506733
+  duration_ms: 1.232288
   ...
 # Subtest: migrateSettings supplies defaults for missing fields
-ok 197 - migrateSettings supplies defaults for missing fields
+ok 210 - migrateSettings supplies defaults for missing fields
   ---
-  duration_ms: 1.145783
+  duration_ms: 0.586013
   ...
 # Subtest: migrateSettings survives malformed stored arrays
-ok 198 - migrateSettings survives malformed stored arrays
+ok 211 - migrateSettings survives malformed stored arrays
   ---
-  duration_ms: 0.486435
+  duration_ms: 0.239852
   ...
 # Subtest: migrateSettings tolerates junk input
-ok 199 - migrateSettings tolerates junk input
+ok 212 - migrateSettings tolerates junk input
   ---
-  duration_ms: 0.450955
+  duration_ms: 0.221995
   ...
 # Subtest: a missing diagnostics toggle becomes false, not undefined
-ok 200 - a missing diagnostics toggle becomes false, not undefined
+ok 213 - a missing diagnostics toggle becomes false, not undefined
   ---
-  duration_ms: 0.320487
+  duration_ms: 0.286772
   ...
 # Subtest: a stored diagnostics toggle survives the migration
-ok 201 - a stored diagnostics toggle survives the migration
+ok 214 - a stored diagnostics toggle survives the migration
   ---
-  duration_ms: 0.281212
+  duration_ms: 0.204789
   ...
 # Subtest: a non-boolean diagnostics toggle is replaced by the default
-ok 202 - a non-boolean diagnostics toggle is replaced by the default
+ok 215 - a non-boolean diagnostics toggle is replaced by the default
   ---
-  duration_ms: 0.203266
+  duration_ms: 0.171228
   ...
 # Subtest: a non-boolean virtual camera toggle is replaced by the default
-ok 203 - a non-boolean virtual camera toggle is replaced by the default
+ok 216 - a non-boolean virtual camera toggle is replaced by the default
   ---
-  duration_ms: 0.286358
+  duration_ms: 0.234664
   ...
 # Subtest: a stored grid toggle survives, a broken one falls back to enabled
-ok 204 - a stored grid toggle survives, a broken one falls back to enabled
+ok 217 - a stored grid toggle survives, a broken one falls back to enabled
   ---
-  duration_ms: 1.00136
+  duration_ms: 0.220662
   ...
 # Subtest: a stored auto-insert toggle survives, a broken one falls back to disabled
-ok 205 - a stored auto-insert toggle survives, a broken one falls back to disabled
+ok 218 - a stored auto-insert toggle survives, a broken one falls back to disabled
   ---
-  duration_ms: 0.37499
+  duration_ms: 0.27861
   ...
 # Subtest: a non-string gallery heading falls back to the auto sentinel
-ok 206 - a non-string gallery heading falls back to the auto sentinel
+ok 219 - a non-string gallery heading falls back to the auto sentinel
   ---
-  duration_ms: 1.596017
+  duration_ms: 0.871023
   ...
 # Subtest: the gallery heading follows the interface language when set to auto
-ok 207 - the gallery heading follows the interface language when set to auto
+ok 220 - the gallery heading follows the interface language when set to auto
   ---
-  duration_ms: 0.41532
+  duration_ms: 0.232491
   ...
 # Subtest: an empty gallery heading also resolves to the localized default
-ok 208 - an empty gallery heading also resolves to the localized default
+ok 221 - an empty gallery heading also resolves to the localized default
   ---
-  duration_ms: 0.19326
+  duration_ms: 0.087743
   ...
 # Subtest: a custom gallery heading is returned as written
-ok 209 - a custom gallery heading is returned as written
+ok 222 - a custom gallery heading is returned as written
   ---
-  duration_ms: 0.195262
+  duration_ms: 0.095394
   ...
 # Subtest: the camera autostart toggle defaults to on and survives storage
-ok 210 - the camera autostart toggle defaults to on and survives storage
+ok 223 - the camera autostart toggle defaults to on and survives storage
   ---
-  duration_ms: 0.259434
+  duration_ms: 0.229756
   ...
 # Subtest: the folder autostart toggles default to off
-ok 211 - the folder autostart toggles default to off
+ok 224 - the folder autostart toggles default to off
   ---
-  duration_ms: 0.162449
+  duration_ms: 0.195364
   ...
 # Subtest: a non-string folder list falls back to empty
-ok 212 - a non-string folder list falls back to empty
+ok 225 - a non-string folder list falls back to empty
   ---
-  duration_ms: 0.104315
+  duration_ms: 0.149366
   ...
 # Subtest: a malformed grouping toggle is replaced by the default
-ok 213 - a malformed grouping toggle is replaced by the default
+ok 226 - a malformed grouping toggle is replaced by the default
   ---
-  duration_ms: 0.099731
+  duration_ms: 0.136496
   ...
 # Subtest: the plugin id is lowercase letters and hyphens only
-ok 214 - the plugin id is lowercase letters and hyphens only
+ok 227 - the plugin id is lowercase letters and hyphens only
   ---
-  duration_ms: 1.195108
+  duration_ms: 1.335483
   ...
 # Subtest: the description follows the catalog rules
-ok 215 - the description follows the catalog rules
+ok 228 - the description follows the catalog rules
   ---
-  duration_ms: 0.247588
+  duration_ms: 0.284389
   ...
 # Subtest: the name keeps its display form
-ok 216 - the name keeps its display form
+ok 229 - the name keeps its display form
   ---
-  duration_ms: 0.148125
+  duration_ms: 0.151118
   ...
 # Subtest: the version is semver with an optional prerelease suffix
-ok 217 - the version is semver with an optional prerelease suffix
+ok 230 - the version is semver with an optional prerelease suffix
   ---
-  duration_ms: 0.191067
+  duration_ms: 0.193061
   ...
 # Subtest: a release version is listed in versions.json with its app floor
-ok 218 - a release version is listed in versions.json with its app floor
+ok 231 - a release version is listed in versions.json with its app floor
   ---
-  duration_ms: 0.938649
+  duration_ms: 1.050865
   ...
 # Subtest: versions.json holds released versions only
-ok 219 - versions.json holds released versions only
+ok 232 - versions.json holds released versions only
   ---
-  duration_ms: 0.28214
+  duration_ms: 0.221764
   ...
 # Subtest: minAppVersion is high enough for the APIs in use
-ok 220 - minAppVersion is high enough for the APIs in use
+ok 233 - minAppVersion is high enough for the APIs in use
   ---
-  duration_ms: 0.286358
+  duration_ms: 0.184838
   ...
 # Subtest: every version-sensitive API stays covered by one floor
-ok 221 - every version-sensitive API stays covered by one floor
+ok 234 - every version-sensitive API stays covered by one floor
   ---
-  duration_ms: 9.504509
+  duration_ms: 6.682504
   ...
 # Subtest: every released version is listed with a compatible app version
-ok 222 - every released version is listed with a compatible app version
+ok 235 - every released version is listed with a compatible app version
   ---
-  duration_ms: 0.313462
+  duration_ms: 0.279942
   ...
 # Subtest: no source file hardcodes a plugin id
-ok 223 - no source file hardcodes a plugin id
+ok 236 - no source file hardcodes a plugin id
   ---
-  duration_ms: 7.38901
+  duration_ms: 4.299111
   ...
 # Subtest: no source file uses innerHTML or an internal plugin registry
-ok 224 - no source file uses innerHTML or an internal plugin registry
+ok 237 - no source file uses innerHTML or an internal plugin registry
   ---
-  duration_ms: 5.327204
+  duration_ms: 4.221874
   ...
 # Subtest: no source file declares or casts to any
-ok 225 - no source file declares or casts to any
+ok 238 - no source file declares or casts to any
   ---
-  duration_ms: 5.5977
+  duration_ms: 3.875262
   ...
 # Subtest: the settings migration narrows the stored value instead of asserting it
-ok 226 - the settings migration narrows the stored value instead of asserting it
+ok 239 - the settings migration narrows the stored value instead of asserting it
   ---
-  duration_ms: 0.503319
+  duration_ms: 0.374585
   ...
 # Subtest: no source file stores a method reference instead of calling it
-ok 227 - no source file stores a method reference instead of calling it
+ok 240 - no source file stores a method reference instead of calling it
   ---
-  duration_ms: 5.179512
+  duration_ms: 3.676432
   ...
 # Subtest: no source file detects the platform through navigator
-ok 228 - no source file detects the platform through navigator
+ok 241 - no source file detects the platform through navigator
   ---
-  duration_ms: 5.481806
+  duration_ms: 3.901802
   ...
 # Subtest: the diagnostics report does not mention navigator at all
-ok 229 - the diagnostics report does not mention navigator at all
+ok 242 - the diagnostics report does not mention navigator at all
   ---
-  duration_ms: 0.463407
+  duration_ms: 0.320673
   ...
 # Subtest: no source file reads the interface language from localStorage
-ok 230 - no source file reads the interface language from localStorage
+ok 243 - no source file reads the interface language from localStorage
   ---
-  duration_ms: 4.810348
+  duration_ms: 3.583882
   ...
 # Subtest: no source file creates elements through document.createElement
-ok 231 - no source file creates elements through document.createElement
+ok 244 - no source file creates elements through document.createElement
   ---
-  duration_ms: 5.220544
+  duration_ms: 3.753228
   ...
 # Subtest: no source file builds a span or a div with the generic helper
-ok 232 - no source file builds a span or a div with the generic helper
+ok 245 - no source file builds a span or a div with the generic helper
   ---
-  duration_ms: 3.711
+  duration_ms: 3.392134
   ...
 # Subtest: no source file trashes a file through the deprecated vault API
-ok 233 - no source file trashes a file through the deprecated vault API
+ok 246 - no source file trashes a file through the deprecated vault API
   ---
-  duration_ms: 3.775712
+  duration_ms: 3.405233
   ...
 # Subtest: no source file assigns a style property directly
-ok 234 - no source file assigns a style property directly
+ok 247 - no source file assigns a style property directly
   ---
-  duration_ms: 3.594336
+  duration_ms: 3.519785
   ...
 # Subtest: no source file builds html headings or sets a static style attribute
-ok 235 - no source file builds html headings or sets a static style attribute
+ok 248 - no source file builds html headings or sets a static style attribute
   ---
-  duration_ms: 3.533355
+  duration_ms: 2.807072
   ...
 # Subtest: the settings tab has real headings, not raw html
-ok 236 - the settings tab has real headings, not raw html
+ok 249 - the settings tab has real headings, not raw html
   ---
-  duration_ms: 0.401487
+  duration_ms: 0.247463
   ...
 # Subtest: the settings tab does not use the deprecated slider tooltip
-ok 237 - the settings tab does not use the deprecated slider tooltip
+ok 250 - the settings tab does not use the deprecated slider tooltip
   ---
-  duration_ms: 0.342739
+  duration_ms: 0.188284
   ...
 # Subtest: no source file hands a Promise to a void callback slot
-ok 238 - no source file hands a Promise to a void callback slot
+ok 251 - no source file hands a Promise to a void callback slot
   ---
-  duration_ms: 3.703164
+  duration_ms: 3.30987
   ...
 # Subtest: the bundler does not depend on the builtin-modules package
-ok 239 - the bundler does not depend on the builtin-modules package
+ok 252 - the bundler does not depend on the builtin-modules package
   ---
-  duration_ms: 0.235205
+  duration_ms: 0.263808
   ...
 # Subtest: no release or tag is created outside a push to main
-ok 240 - no release or tag is created outside a push to main
+ok 253 - no release or tag is created outside a push to main
   ---
-  duration_ms: 0.196199
+  duration_ms: 0.21857
   ...
 # Subtest: the dev build is uploaded as its own artifact
-ok 241 - the dev build is uploaded as its own artifact
+ok 254 - the dev build is uploaded as its own artifact
   ---
-  duration_ms: 0.163657
+  duration_ms: 0.187593
   ...
 # Subtest: the license file is the MIT text
-ok 242 - the license file is the MIT text
+ok 255 - the license file is the MIT text
   ---
-  duration_ms: 0.118192
+  duration_ms: 0.160141
   ...
 # Subtest: an unchanged text produces an empty replacement
-ok 243 - an unchanged text produces an empty replacement
+ok 256 - an unchanged text produces an empty replacement
   ---
-  duration_ms: 5.473513
+  duration_ms: 1.476195
   ...
 # Subtest: appending at the end is a pure insert
-ok 244 - appending at the end is a pure insert
+ok 257 - appending at the end is a pure insert
   ---
-  duration_ms: 0.391939
+  duration_ms: 0.201904
   ...
 # Subtest: a change in the middle is narrowed to the differing part
-ok 245 - a change in the middle is narrowed to the differing part
+ok 258 - a change in the middle is narrowed to the differing part
   ---
-  duration_ms: 0.259106
+  duration_ms: 0.125199
   ...
 # Subtest: a deletion produces an empty replacement over the removed span
-ok 246 - a deletion produces an empty replacement over the removed span
+ok 259 - a deletion produces an empty replacement over the removed span
   ---
-  duration_ms: 0.268069
+  duration_ms: 0.113952
   ...
 # Subtest: inserting a quoted line under a callout header
-ok 247 - inserting a quoted line under a callout header
+ok 260 - inserting a quoted line under a callout header
   ---
-  duration_ms: 0.424072
+  duration_ms: 0.223297
   ...
 # Subtest: applying the range reproduces the target for a range of shapes
-ok 248 - applying the range reproduces the target for a range of shapes
+ok 261 - applying the range reproduces the target for a range of shapes
   ---
-  duration_ms: 0.378457
+  duration_ms: 0.197988
   ...
 # Subtest: the replacement never covers more than the differing region
-ok 249 - the replacement never covers more than the differing region
+ok 262 - the replacement never covers more than the differing region
   ---
-  duration_ms: 0.527728
+  duration_ms: 0.196656
   ...
 # Subtest: an emoji is never split in half
-ok 250 - an emoji is never split in half
+ok 263 - an emoji is never split in half
   ---
-  duration_ms: 0.275428
+  duration_ms: 0.108473
   ...
 # Subtest: offsetToPos counts lines and columns
-ok 251 - offsetToPos counts lines and columns
+ok 264 - offsetToPos counts lines and columns
   ---
-  duration_ms: 0.344553
+  duration_ms: 0.144317
   ...
 # Subtest: the real note shape round trips and gains the photo
-ok 252 - the real note shape round trips and gains the photo
+ok 265 - the real note shape round trips and gains the photo
   ---
-  duration_ms: 0.535508
+  duration_ms: 0.267383
   ...
 # Subtest: the apply result keeps every unrelated line identical
-ok 253 - the apply result keeps every unrelated line identical
+ok 266 - the apply result keeps every unrelated line identical
   ---
-  duration_ms: 0.29033
+  duration_ms: 0.160082
   ...
 # Subtest: trailing slashes are removed from the base url
-ok 254 - trailing slashes are removed from the base url
+ok 267 - trailing slashes are removed from the base url
   ---
-  duration_ms: 1.853802
+  duration_ms: 0.907508
   ...
 # Subtest: a folder is normalized into a/b form
-ok 255 - a folder is normalized into a/b form
+ok 268 - a folder is normalized into a/b form
   ---
-  duration_ms: 0.3491
+  duration_ms: 0.178769
   ...
 # Subtest: Cyrillic and spaces are percent-encoded, slashes are kept
-ok 256 - Cyrillic and spaces are percent-encoded, slashes are kept
+ok 269 - Cyrillic and spaces are percent-encoded, slashes are kept
   ---
-  duration_ms: 0.234317
+  duration_ms: 0.120141
   ...
 # Subtest: a file url joins the base, the folder and the path
-ok 257 - a file url joins the base, the folder and the path
+ok 270 - a file url joins the base, the folder and the path
   ---
-  duration_ms: 0.228734
+  duration_ms: 0.109815
   ...
 # Subtest: an empty folder does not leave a double slash
-ok 258 - an empty folder does not leave a double slash
+ok 271 - an empty folder does not leave a double slash
   ---
-  duration_ms: 0.199118
+  duration_ms: 0.089224
   ...
 # Subtest: a folder url is the same shape, for MKCOL
-ok 259 - a folder url is the same shape, for MKCOL
+ok 272 - a folder url is the same shape, for MKCOL
   ---
-  duration_ms: 0.207143
+  duration_ms: 0.083076
   ...
 # Subtest: base64 handles a non-latin password, which btoa alone cannot
-ok 260 - base64 handles a non-latin password, which btoa alone cannot
+ok 273 - base64 handles a non-latin password, which btoa alone cannot
   ---
-  duration_ms: 0.462802
+  duration_ms: 0.254434
   ...
 # Subtest: the auth header is Basic, and absent when no user is set
-ok 261 - the auth header is Basic, and absent when no user is set
+ok 274 - the auth header is Basic, and absent when no user is set
   ---
-  duration_ms: 0.230301
+  duration_ms: 0.098478
   ...
 # Subtest: the content type is only sent when there is a body
-ok 262 - the content type is only sent when there is a body
+ok 275 - the content type is only sent when there is a body
   ---
-  duration_ms: 0.994555
+  duration_ms: 0.540485
   ...
 # Subtest: 2xx is success and 405 means the folder was there already
-ok 263 - 2xx is success and 405 means the folder was there already
+ok 276 - 2xx is success and 405 means the folder was there already
   ---
-  duration_ms: 0.312181
+  duration_ms: 0.177227
   ...
 # Subtest: every ancestor folder is created before the leaf
-ok 264 - every ancestor folder is created before the leaf
+ok 277 - every ancestor folder is created before the leaf
   ---
-  duration_ms: 1.671151
+  duration_ms: 0.818334
   ...
 # Subtest: the parent of a file is its folder
-ok 265 - the parent of a file is its folder
+ok 278 - the parent of a file is its folder
   ---
-  duration_ms: 0.18746
+  duration_ms: 0.123807
   ...
-1..265
-# tests 265
+1..278
+# tests 278
 # suites 0
-# pass 265
-# fail 0
+# pass 272
+# fail 6
 # cancelled 0
 # skipped 0
 # todo 0
-# duration_ms 531.698973
-TEST_EXIT=0
+# duration_ms 448.654672
+TEST_EXIT=1
 
 === build ===
 
 > obsidian-camera-360link@0.8.0-dev build
 > tsc -noEmit -skipLibCheck && node esbuild.config.mjs production
 
-BUILD_EXIT=0
+test/ptz-actions.test.ts(125,21): error TS2345: Argument of type '4' is not assignable to parameter of type 'StepDirection'.
+test/ptz-actions.test.ts(133,21): error TS2345: Argument of type '2' is not assignable to parameter of type 'StepDirection'.
+BUILD_EXIT=2
 
 === artifacts ===
--rw-r--r-- 1 runner runner 198330 Dec  7 12:37 main.js
--rw-r--r-- 1 runner runner    362 Dec  7 12:37 manifest.json
--rw-r--r-- 1 runner runner  17461 Dec  7 12:37 styles.css
+ls: cannot access 'main.js': No such file or directory
+-rw-r--r-- 1 runner runner   362 Dec  7 12:38 manifest.json
+-rw-r--r-- 1 runner runner 17461 Dec  7 12:38 styles.css
