@@ -60,14 +60,14 @@ function markdownViews(app: App): MarkdownView[] {
  * The mode of a markdown view.
  *
  * `getMode()` is declared on `MarkdownView`, but a leaf restored from a layout can
- * hold a view whose class is a lighter variant, so the call is guarded instead of
- * being reached through `any`.
+ * hold a view whose class is a lighter variant, so the call is guarded by a
+ * try/catch. It is called **through the view** and never stored in a variable:
+ * taking the method off the object would lose its `this`, which is exactly what
+ * `@typescript-eslint/unbound-method` reports.
  */
 function viewMode(view: MarkdownView): string {
-	const getMode: (() => string) | undefined = view.getMode;
-	if (typeof getMode !== "function") return "unknown";
 	try {
-		const mode = getMode.call(view);
+		const mode: unknown = view.getMode();
 		return typeof mode === "string" ? mode : "unknown";
 	} catch {
 		return "unknown";
