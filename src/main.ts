@@ -1,4 +1,4 @@
-import { Notice, Plugin, TFile, WorkspaceLeaf } from "obsidian";
+import { Notice, Plugin, TFile, WorkspaceLeaf, getLanguage } from "obsidian";
 import { CameraView, VIEW_TYPE_CAMERA } from "./ui/CameraView";
 import { Camera360LinkSettingTab } from "./ui/SettingsTab";
 import { decorateGalleryPhotos } from "./ui/gallery-photos";
@@ -42,7 +42,7 @@ export default class Camera360LinkPlugin extends Plugin {
 			console.error("[camera-360link] could not load settings, using defaults", e);
 			this.settings = { ...DEFAULT_SETTINGS };
 		}
-		this.lang = resolveLang(this.settings.language);
+		this.lang = resolveLang(this.settings.language, getLanguage());
 		this.lastMarkdownFile = this.app.workspace.getActiveFile();
 
 		this.registerView(VIEW_TYPE_CAMERA, (leaf: WorkspaceLeaf) => new CameraView(leaf, this));
@@ -90,10 +90,7 @@ export default class Camera360LinkPlugin extends Plugin {
 		this.addCommand({
 			id: "diagnostics",
 			name: this.t("cmd.diagnostics"),
-			callback: async () => {
-				const report = await runDiagnostics(this.app, this.settings, this.lang, this.manifest.version);
-				console.log("[camera-360link] diagnostics\n" + report);
-			},
+			callback: () => runDiagnostics(this.app, this.settings, this.lang, this.manifest.version),
 		});
 
 		/*
@@ -394,6 +391,6 @@ export default class Camera360LinkPlugin extends Plugin {
 
 	async saveSettings(): Promise<void> {
 		await this.saveData(this.settings);
-		this.lang = resolveLang(this.settings.language);
+		this.lang = resolveLang(this.settings.language, getLanguage());
 	}
 }
