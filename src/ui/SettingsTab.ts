@@ -6,6 +6,7 @@ import {
 	MAX_PTZ_STEP,
 	MIN_IMAGE_QUALITY,
 	MIN_PTZ_STEP,
+	PTZ_STEP_FRACTION,
 	clampImageQuality,
 	clampPtzStep,
 } from "../settings";
@@ -497,6 +498,11 @@ export class Camera360LinkSettingTab extends PluginSettingTab {
 	 * same camera family reports zoom as `1..4` or as `100..400` depending on the
 	 * driver, so a fixed number of units would be a third of a percent on one
 	 * machine and a quarter of the range on another.
+	 *
+	 * Both sliders move in tenths of a percent. On an Insta360 Link the pan range is
+	 * ±522000, where a whole percent is a jump of more than five thousand units —
+	 * visible in the preview and impossible to fine-tune past. The component draws
+	 * the current value next to the slider, so no tooltip is needed.
 	 */
 	private renderPtz(containerEl: HTMLElement): void {
 		this.heading(containerEl, this.t("settings.ptzControllers"));
@@ -507,7 +513,7 @@ export class Camera360LinkSettingTab extends PluginSettingTab {
 			.setDesc(this.t("settings.ptzStepZoomDesc"))
 			.addSlider((slider) =>
 				slider
-					.setLimits(MIN_PTZ_STEP, MAX_PTZ_STEP, 1)
+					.setLimits(MIN_PTZ_STEP, MAX_PTZ_STEP, PTZ_STEP_FRACTION)
 					.setValue(clampPtzStep(this.plugin.settings.ptzZoomStep))
 					.onChange(async (value) => {
 						this.plugin.settings.ptzZoomStep = clampPtzStep(value);
@@ -522,7 +528,7 @@ export class Camera360LinkSettingTab extends PluginSettingTab {
 			.setDesc(this.t("settings.ptzStepPanDesc"))
 			.addSlider((slider) =>
 				slider
-					.setLimits(MIN_PTZ_STEP, MAX_PTZ_STEP, 1)
+					.setLimits(MIN_PTZ_STEP, MAX_PTZ_STEP, PTZ_STEP_FRACTION)
 					.setValue(clampPtzStep(this.plugin.settings.ptzPanStep))
 					.onChange(async (value) => {
 						const step = clampPtzStep(value);
