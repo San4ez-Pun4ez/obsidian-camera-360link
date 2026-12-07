@@ -135,7 +135,18 @@ export function repairTemplate(template: string): string {
 	return out;
 }
 
-const BOOLEAN_DEFAULTS: Array<keyof CollectionCameraSettings> = [
+/**
+ * The boolean keys, derived from the interface itself.
+ *
+ * A plain `Array<keyof CollectionCameraSettings>` needs `(merged as any)[key]` to
+ * assign, which is what `no-explicit-any` flags. Mapping the keys whose value is
+ * a boolean keeps the write typed and cannot drift from the interface.
+ */
+type BooleanSettingKey = {
+	[K in keyof CollectionCameraSettings]: CollectionCameraSettings[K] extends boolean ? K : never;
+}[keyof CollectionCameraSettings];
+
+const BOOLEAN_DEFAULTS: BooleanSettingKey[] = [
 	"diagnosticsIncludeVirtual",
 	"showVirtualCameras",
 	"showGridOverlay",
@@ -160,11 +171,12 @@ export function clampImageQuality(value: unknown): number {
  * version wrote in a form the current code cannot honour.
  */
 export function migrateSettings(stored: unknown): CollectionCameraSettings {
-	const merged = Object.assign(
-		{},
-		DEFAULT_SETTINGS,
-		(stored && typeof stored === "object" ? stored : {}) as Partial<CollectionCameraSettings>,
-	) as CollectionCameraSettings;
+	const overrides: Partial<CollectionCameraSettings> =
+		typeof stored === "object" && stored !== null ? (stored as Partial<CollectionCameraSettings>) : {};
+
+	// Object.assign over the defaults already yields a complete settings object,
+	// so the result needs no second assertion
+	const merged: CollectionCameraSettings = Object.assign({}, DEFAULT_SETTINGS, overrides);
 
 	merged.filenameTemplate = repairTemplate(merged.filenameTemplate);
 
@@ -180,10 +192,7 @@ export function migrateSettings(stored: unknown): CollectionCameraSettings {
 	merged.presets = mergePresets(merged.presets);
 
 	for (const key of BOOLEAN_DEFAULTS) {
-		const current = merged[key] as unknown;
-		if (typeof current !== "boolean") {
-			(merged as any)[key] = DEFAULT_SETTINGS[key];
-		}
+		if (typeof merged[key] !== "boolean") merged[key] = DEFAULT_SETTINGS[key];
 	}
 
 	if (typeof merged.galleryHeading !== "string") merged.galleryHeading = DEFAULT_SETTINGS.galleryHeading;
