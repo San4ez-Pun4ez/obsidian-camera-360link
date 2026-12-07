@@ -1,4 +1,5 @@
 import type { CameraPreset } from "../types";
+import { asRecord, numberIn, stringIn } from "./media";
 
 export interface RangeCap {
 	min: number;
@@ -26,28 +27,82 @@ export interface CameraControls {
 	whiteBalanceMode?: string[];
 }
 
-function readRange(caps: any, key: string): RangeCap | undefined {
-	const value = caps?.[key];
-	if (!value || typeof value !== "object") return undefined;
-	if (typeof value.min !== "number" || typeof value.max !== "number") return undefined;
-	return { min: value.min, max: value.max, step: typeof value.step === "number" ? value.step : 1 };
+/**
+ * The current numeric and enumerable state of the track.
+ *
+ * Previously this was `MediaTrackSettings` reached through `as any`, which is
+ * exactly what `no-explicit-any` and `no-unsafe-member-access` flag. Declaring
+ * the handful of fields the plugin really reads makes every consumer type-safe
+ * and drops the casts from the sliders.
+ */
+export interface CameraState {
+	pan?: number;
+	tilt?: number;
+	zoom?: number;
+	focusDistance?: number;
+	colorTemperature?: number;
+	brightness?: number;
+	contrast?: number;
+	focusMode?: string;
+	whiteBalanceMode?: string;
 }
 
-function readEnum(caps: any, key: string): string[] | undefined {
+export type CameraNumberKey =
+	| "pan"
+	| "tilt"
+	| "zoom"
+	| "focusDistance"
+	| "colorTemperature"
+	| "brightness"
+	| "contrast";
+
+export type CameraModeKey = "focusMode" | "whiteBalanceMode";
+
+const NUMBER_KEYS: CameraNumberKey[] = [
+	"pan",
+	"tilt",
+	"zoom",
+	"focusDistance",
+	"colorTemperature",
+	"brightness",
+	"contrast",
+];
+
+const MODE_KEYS: CameraModeKey[] = ["focusMode", "whiteBalanceMode"];
+
+/** the video track of a stream, or null */
+function videoTrack(stream: MediaStream | null): MediaStreamTrack | null {
+	return stream?.getVideoTracks?.()[0] ?? null;
+}
+
+function readRange(caps: Record<string, unknown> | null, key: string): RangeCap | undefined {
+	const value = asRecord(caps?.[key]);
+	if (!value) return undefined;
+	const min = numberIn(value, "min");
+	const max = numberIn(value, "max");
+	if (min === undefined || max === undefined) return undefined;
+	return { min, max, step: numberIn(value, "step") ?? 1 };
+}
+
+function readEnum(caps: Record<string, unknown> | null, key: string): string[] | undefined {
 	const value = caps?.[key];
 	if (!Array.isArray(value) || !value.length) return undefined;
-	return value.filter((item: unknown): item is string => typeof item === "string");
+	const modes = value.filter((item): item is string => typeof item === "string");
+	return modes.length ? modes : undefined;
 }
 
 export function readControls(stream: MediaStream | null): CameraControls {
-	const track = stream?.getVideoTracks?.()[0];
+	const track = videoTrack(stream);
 	if (!track || typeof track.getCapabilities !== "function") return {};
-	let caps: any;
+
+	let caps: Record<string, unknown> | null;
 	try {
-		caps = track.getCapabilities();
-	} catch (e) {
+		caps = asRecord(track.getCapabilities());
+	} catch {
 		return {};
 	}
+	if (!caps) return {};
+
 	return {
 		pan: readRange(caps, "pan"),
 		tilt: readRange(caps, "tilt"),
@@ -64,18 +119,32 @@ export function readControls(stream: MediaStream | null): CameraControls {
 }
 
 export function hasAnyControl(controls: CameraControls): boolean {
-	return Object.keys(controls).some((key) => (controls as any)[key] !== undefined);
+	return Object.keys(controls).some((key) => (controls as Record<string, unknown>)[key] !== undefined);
 }
 
 /** current values, used to seed the sliders and to capture a preset */
-export function readState(stream: MediaStream | null): MediaTrackSettings {
-	const track = stream?.getVideoTracks?.()[0];
-	if (!track || typeof track.getSettings !== "function") return {} as MediaTrackSettings;
+export function readState(stream: MediaStream | null): CameraState {
+	const track = videoTrack(stream);
+	if (!track || typeof track.getSettings !== "function") return {};
+
+	let settings: Record<string, unknown> | null;
 	try {
-		return track.getSettings();
-	} catch (e) {
-		return {} as MediaTrackSettings;
+		settings = asRecord(track.getSettings());
+	} catch {
+		return {};
 	}
+	if (!settings) return {};
+
+	const state: CameraState = {};
+	for (const key of NUMBER_KEYS) {
+		const value = numberIn(settings, key);
+		if (value !== undefined) state[key] = value;
+	}
+	for (const key of MODE_KEYS) {
+		const value = stringIn(settings, key);
+		if (value !== undefined) state[key] = value;
+	}
+	return state;
 }
 
 /** the neutral value inside a range: 0 when it exists, otherwise the low end */
@@ -115,8 +184,7 @@ function autoMode(modes: string[] | undefined): string | undefined {
  * centred, focus and white balance automatic.
  *
  * Only controls the device actually reports are included, so the reset never
- * sends a constraint the camera cannot honour. The sentinel `-1` marker means the
- * caller should leave that control alone.
+ * sends a constraint the camera cannot honour.
  */
 export function resetCameraPatch(controls: CameraControls): Record<string, unknown> {
 	const patch: Record<string, unknown> = {};
@@ -147,7 +215,7 @@ export async function applyControls(
 	stream: MediaStream | null,
 	patch: Record<string, unknown>,
 ): Promise<void> {
-	const track = stream?.getVideoTracks?.()[0];
+	const track = videoTrack(stream);
 	if (!track || typeof track.applyConstraints !== "function") return;
 
 	const advanced: Record<string, unknown> = {};
@@ -159,8 +227,9 @@ export async function applyControls(
 	}
 	if (!Object.keys(advanced).length) return;
 
-	const constraints = { advanced: [advanced] } as unknown as MediaTrackConstraints;
-	await track.applyConstraints(constraints);
+	// the advanced set is typed as MediaTrackConstraintSet by the DOM library
+	const constraint = { advanced: [advanced] } as unknown as MediaTrackConstraints;
+	await track.applyConstraints(constraint);
 }
 
 /** builds the constraint patch for a saved preset, skipping absent values */
@@ -188,7 +257,7 @@ export async function applyCameraPreset(stream: MediaStream | null, preset: Came
  * meaningless fields.
  */
 export function buildPresetFromState(stream: MediaStream | null, name: string, deviceLabel: string): CameraPreset {
-	const state = readState(stream) as any;
+	const state = readState(stream);
 	const controls = readControls(stream);
 	const preset: CameraPreset = {
 		id: "preset-" + Date.now() + "-" + Math.random().toString(36).slice(2, 7),
@@ -196,23 +265,11 @@ export function buildPresetFromState(stream: MediaStream | null, name: string, d
 		deviceLabel,
 	};
 
-	const numberFields: Array<keyof CameraPreset> = [
-		"pan",
-		"tilt",
-		"zoom",
-		"focusDistance",
-		"colorTemperature",
-		"brightness",
-		"contrast",
-	];
-
-	for (const field of numberFields) {
-		const capability = (controls as any)[field] as RangeCap | undefined;
+	for (const field of NUMBER_KEYS) {
+		const capability = controls[field];
 		if (!capability) continue;
 		const value = state[field];
-		if (typeof value === "number" && Number.isFinite(value)) {
-			(preset as any)[field] = value;
-		}
+		if (typeof value === "number" && Number.isFinite(value)) preset[field] = value;
 	}
 
 	if (controls.focusMode && typeof state.focusMode === "string") preset.focusMode = state.focusMode;
