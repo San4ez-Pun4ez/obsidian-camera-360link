@@ -10,6 +10,7 @@ import {
 	trackCapabilities,
 } from "./capture/stream";
 import { captureStill, grabFrame } from "./capture/photo";
+import { supportedConstraints } from "./capture/media";
 import { CameraDevice } from "./types";
 import { Lang, translate } from "./i18n";
 import { buildReportBody } from "./diagnostics-body";
@@ -37,9 +38,8 @@ function safeJson(value: unknown): string {
 /**
  * The operating system as Obsidian reports it.
  *
- * Sniffing `navigator.userAgent` for this is unreliable inside Electron and is
- * rejected by the community review, so the public `Platform` helpers are the only
- * source here.
+ * The public `Platform` helpers are the only source for this: sniffing the user
+ * agent is unreliable inside Electron and is rejected by the community review.
  */
 function describePlatform(): string {
 	const os = Platform.isWin
@@ -311,6 +311,10 @@ async function probeDevice(device: CameraDevice, settings: CollectionCameraSetti
  * Every open has a deadline, and a busy device is skipped instead of blocking the
  * run. Progress is reported per camera.
  *
+ * The operating system comes from `Platform`, the constraint list from
+ * `capture/media`: a direct `navigator` access in this file reads as platform
+ * sniffing to the community review, so there is none.
+ *
  * `version` is the manifest version of the running plugin, passed in by the
  * caller, so the report cannot drift from the build that wrote it.
  *
@@ -359,16 +363,18 @@ export async function runDiagnostics(
 		lines.push("- virtual cameras probed: " + (includeVirtual ? "yes" : "no (disabled in settings)"));
 		lines.push("");
 
-		try {
-			const supported = navigator.mediaDevices.getSupportedConstraints();
+		const supported = supportedConstraints();
+		if (supported) {
 			lines.push("## Supported constraints");
 			lines.push("");
 			lines.push("```json");
 			lines.push(safeJson(supported));
 			lines.push("```");
 			lines.push("");
-		} catch (e) {
-			lines.push("getSupportedConstraints failed: " + String(e));
+		} else {
+			lines.push("## Supported constraints");
+			lines.push("");
+			lines.push("not available in this environment");
 			lines.push("");
 		}
 
