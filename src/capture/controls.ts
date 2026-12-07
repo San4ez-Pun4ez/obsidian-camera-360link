@@ -119,7 +119,7 @@ export function readControls(stream: MediaStream | null): CameraControls {
 }
 
 export function hasAnyControl(controls: CameraControls): boolean {
-	return Object.keys(controls).some((key) => (controls as Record<string, unknown>)[key] !== undefined);
+	return Object.values(controls).some((value) => value !== undefined);
 }
 
 /** current values, used to seed the sliders and to capture a preset */
@@ -227,7 +227,8 @@ export async function applyControls(
 	}
 	if (!Object.keys(advanced).length) return;
 
-	// the advanced set is typed as MediaTrackConstraintSet by the DOM library
+	// the advanced set holds `MediaTrackConstraintSet` members; the index signature
+	// of the local record cannot express that, so one documented cast stays here
 	const constraint = { advanced: [advanced] } as unknown as MediaTrackConstraints;
 	await track.applyConstraints(constraint);
 }
