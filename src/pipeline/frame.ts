@@ -109,7 +109,7 @@ export async function renderToPreset(
 			return { blob, width: srcW, height: srcH, ext: ext === "bin" ? extForFormat(format) : ext };
 		}
 
-		const canvas = document.createElement("canvas");
+		const canvas = createEl("canvas");
 		canvas.width = plan.outWidth;
 		canvas.height = plan.outHeight;
 		const ctx = canvas.getContext("2d");
@@ -164,7 +164,7 @@ export async function sharpnessScore(blob: Blob): Promise<number> {
 		const w0 = Math.max(2, Math.round(bitmap.width * scale));
 		const h0 = Math.max(2, Math.round(bitmap.height * scale));
 
-		const canvas = document.createElement("canvas");
+		const canvas = createEl("canvas");
 		canvas.width = w0;
 		canvas.height = h0;
 		const ctx = canvas.getContext("2d");
