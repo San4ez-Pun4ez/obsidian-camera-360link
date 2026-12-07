@@ -24,13 +24,16 @@ test("clamping keeps the value inside the driver range", () => {
 	assert.equal(clampToRange(250, ZOOM_PERCENT), 250);
 });
 
-test("a nonsense value falls back to the low end instead of NaN", () => {
+test("a non-finite value falls back to the low end, never to NaN", () => {
+	// NaN would be rejected by applyConstraints, so the neutral end is used instead
 	assert.equal(clampToRange(Number.NaN, ZOOM_PERCENT), 100);
-	assert.equal(clampToRange(Number.POSITIVE_INFINITY, PAN_RANGE), 360);
+	assert.equal(clampToRange(Number.POSITIVE_INFINITY, ZOOM_PERCENT), 100);
+	assert.equal(clampToRange(Number.NaN, PAN_RANGE), -360);
 });
 
 test("an integer range is rounded, a fractional step is snapped to the grid", () => {
 	assert.equal(clampToRange(150.6, ZOOM_PERCENT), 151);
+	// a raw `Math.round(12) * 0.1` is 1.2000000000000002, which some drivers reject
 	assert.equal(clampToRange(1.24, { min: 1, max: 4, step: 0.1 }), 1.2);
 });
 
