@@ -147,7 +147,8 @@ export async function renderToPreset(
 			ext: extForFormat(format),
 		};
 	} finally {
-		if (typeof (bitmap as any).close === "function") (bitmap as any).close();
+		// `ImageBitmap` is typed with close() in the DOM library, so no cast is needed
+		bitmap.close();
 	}
 }
 
@@ -193,6 +194,6 @@ export async function sharpnessScore(blob: Blob): Promise<number> {
 		const mean = sum / count;
 		return sumSq / count - mean * mean;
 	} finally {
-		if (typeof (bitmap as any).close === "function") (bitmap as any).close();
+		bitmap.close();
 	}
 }
