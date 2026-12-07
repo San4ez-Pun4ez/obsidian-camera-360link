@@ -9,7 +9,7 @@ import { join } from "node:path";
  * Every rule here was already broken once, in a way no ordinary unit test could
  * catch: the plugin id carried the word the catalog reserves, then a pair of
  * digits it does not allow, the description lived outside any check at all, and
- * seven releases in a row were rejected or warned by the reviewer for API usage,
+ * several releases in a row drew warnings from the reviewer for API usage,
  * typing or styling. The rules are cheap to test, so they are tested instead of
  * remembered.
  *
@@ -178,8 +178,8 @@ test("no source file declares or casts to any", () => {
 	);
 });
 
-test("no source file keeps an unnecessary type assertion in the settings migration", () => {
-	// no-unnecessary-type-assertion: the stored value is narrowed, not asserted
+test("the settings migration narrows the stored value instead of asserting it", () => {
+	// no-unnecessary-type-assertion: `Object.assign` needs no cast
 	const code = readCode("src/settings.ts");
 	assert.equal(
 		/as\s+Partial<CollectionCameraSettings>/.test(code),
@@ -188,20 +188,14 @@ test("no source file keeps an unnecessary type assertion in the settings migrati
 	);
 });
 
-test("no source file takes a method off an object without binding it", () => {
-	// @typescript-eslint/unbound-method: a saved method loses its `this`
-	const offenders = offendersIn([
-		/=\s*[A-Za-z_$][\w$]*(\?\.)?\.[A-Za-z_$][\w$]*\s*;?\s*$/m,
-	]);
-	const suspicious = offenders.filter((file) => {
-		const code = readCode(file);
-		// only the specific shape the reviewer reported is rejected here
-		return /const\s+\w+\s*:[^=]*=\s*\w+\.\w+\s*;/.test(code);
-	});
+test("no source file stores a method reference instead of calling it", () => {
+	// @typescript-eslint/unbound-method: a method saved into a variable loses its
+	// `this`, so `const fn: () => string = view.getMode` is rejected here
+	const offenders = offendersIn([/const\s+\w+\s*:[^=\n]*=\s*\w+\.\w+\s*;/]);
 	assert.deepEqual(
-		suspicious,
+		offenders,
 		[],
-		"call the method through its object instead of storing the reference: " + suspicious.join(", "),
+		"call the method through its object instead of storing the reference: " + offenders.join(", "),
 	);
 });
 
