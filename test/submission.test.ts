@@ -6,18 +6,22 @@ import { join } from "node:path";
 /**
  * Submission gate for the community catalog.
  *
- * Every rule here was already broken once, in a way no unit test could catch:
- * the plugin id carried the word the catalog reserves, then a pair of digits it
- * does not allow, the description lived outside any check at all, and three
- * releases in a row were rejected by the reviewer for API usage that this file
- * now refuses to let back in. The rules are cheap to test, so they are tested
- * instead of remembered.
+ * Every rule here was already broken once, in a way no ordinary unit test could
+ * catch: the plugin id carried the word the catalog reserves, then a pair of
+ * digits it does not allow, the description lived outside any check at all, and
+ * four releases in a row were rejected by the reviewer for API usage that this
+ * file now refuses to let back in. The rules are cheap to test, so they are
+ * tested instead of remembered.
  *
  * The source scans look at **code lines only**: a comment that names a rejected
  * API to explain why it is not used is documentation, and failing on it would
  * punish exactly the comments that keep the next reader from bringing the API
  * back. Block-comment lines (`* …`, `/* …`) and `// …` lines are skipped, and an
  * inline trailing comment is left in place, so an actual call can never hide.
+ *
+ * The one deliberate exception is the `navigator` check on the diagnostics
+ * report, which uses the raw file text: the reviewer reads that file, so not even
+ * a comment there may mention the object.
  */
 
 const ROOT = process.cwd();
@@ -115,7 +119,7 @@ test("minAppVersion is high enough for the APIs in use", () => {
 			manifest.minAppVersion +
 			", the code needs at least " +
 			REQUIRED_MIN_APP +
-			": getLanguage(), Setting.setHeading() and the DOM helpers the reviewer checks against it",
+			": getLanguage(), Setting.setHeading(), setCssStyles() and FileManager.trashFile()",
 	);
 });
 
@@ -150,6 +154,13 @@ test("no source file detects the platform through navigator", () => {
 	);
 });
 
+test("the diagnostics report does not mention navigator at all", () => {
+	// the reviewer points at this file by name, so even a comment is a risk:
+	// the constraint list comes from capture/media.ts
+	const text = readFileSync(join(ROOT, "src/diagnostics.ts"), "utf8");
+	assert.equal(/navigator/i.test(text), false, "src/diagnostics.ts still contains the word navigator");
+});
+
 test("no source file reads the interface language from localStorage", () => {
 	const offenders = offendersIn([/\blocalStorage\b/, /\bsessionStorage\b/]);
 	assert.deepEqual(
@@ -173,7 +184,27 @@ test("no source file trashes a file through the deprecated vault API", () => {
 	);
 });
 
-test("the settings tab does not build headings out of raw html", () => {
+test("no source file assigns a style property directly", () => {
+	// obsidianmd/no-static-styles-assignment: static styles belong in styles.css,
+	// runtime values go through setCssStyles() / setCssProps()
+	const offenders = offendersIn([/\.style\.[A-Za-z]+\s*=(?!=)/]);
+	assert.deepEqual(
+		offenders,
+		[],
+		"these files assign a style property instead of a class or setCssStyles(): " + offenders.join(", "),
+	);
+});
+
+test("no source file builds html headings or sets a static style attribute", () => {
+	const offenders = offendersIn([/createEl\(\s*["'`]h[1-6]/i, /setAttr\(\s*["'`]style["'`]/]);
+	assert.deepEqual(
+		offenders,
+		[],
+		"headings go through Setting.setHeading(), styles through classes: " + offenders.join(", "),
+	);
+});
+
+test("the settings tab has real headings, not raw html", () => {
 	const code = readCode("src/ui/SettingsTab.ts");
 	assert.equal(
 		/createEl\(\s*["'`]h[1-6]/i.test(code),
