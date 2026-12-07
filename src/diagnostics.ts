@@ -2,6 +2,8 @@ import { App, Notice, Platform } from "obsidian";
 import { CollectionCameraSettings } from "./settings";
 import { listCameras, warmUpPermissions } from "./capture/devices";
 import {
+	describeAttemptsList,
+	describeFailure,
 	OPEN_TIMEOUT_MS,
 	OpenOutcome,
 	openStreamWithTimeout,
@@ -11,6 +13,7 @@ import {
 } from "./capture/stream";
 import { captureStill, grabFrame } from "./capture/photo";
 import { asRecord, createImageCapture, hasImageCapture, supportedConstraints } from "./capture/media";
+import { classifyCameraFailure } from "./capture/stream-fallback";
 import { CameraDevice } from "./types";
 import { Lang, translate } from "./i18n";
 import { buildReportBody } from "./diagnostics-body";
@@ -124,10 +127,28 @@ async function blobMeta(blob: Blob): Promise<string> {
 	return kb + " KB, " + (blob.type || "no type") + ", " + dims;
 }
 
+/**
+ * What happened, in the browser's own words.
+ *
+ * The report used to print "device busy" for every failure, which is the one
+ * explanation that is almost always wrong: a privacy setting, a stale device id
+ * and a driver that refuses 4K all look the same from there. The failure name and
+ * the attempts that were made now go into the line, so the cause is visible
+ * without a second run.
+ */
 function describeOutcome(outcome: OpenOutcome): string {
-	if (outcome.status === "ok") return "opened";
-	if (outcome.status === "busy") return "device busy, skipped (no answer in " + outcome.afterMs + " ms)";
-	return "error: " + outcome.error;
+	if (outcome.status === "ok") return "opened (" + describeAttemptsList(outcome.attempts) + ")";
+
+	const kind = classifyCameraFailure(outcome.failure.name);
+	const detail = describeFailure(outcome.failure);
+
+	if (outcome.status === "busy") {
+		return (
+			"no answer within " + outcome.afterMs + " ms, class `" + kind + "`, so the device was skipped " +
+			"(attempts: " + describeAttemptsList(outcome.attempts) + ")"
+		);
+	}
+	return "error `" + detail + "`, class `" + kind + "` (attempts: " + describeAttemptsList(outcome.attempts) + ")";
 }
 
 /** resolution negotiation only: what the driver actually grants */
@@ -137,17 +158,24 @@ async function probeResolution(
 	h: number,
 ): Promise<{ line: string; outcome: OpenOutcome }> {
 	const outcome = await openStreamWithTimeout({ deviceId: device.deviceId, width: w, height: h }, OPEN_TIMEOUT_MS);
+	const request = "- request " + w + "×" + h;
 
 	if (outcome.status === "busy") {
-		return { line: "- request " + w + "×" + h + " → **device busy, skipped**", outcome };
+		return {
+			line: request + " → **no answer in " + outcome.afterMs + " ms** (`Timeout`, attempts: " + describeAttemptsList(outcome.attempts) + ")",
+			outcome,
+		};
 	}
 	if (outcome.status === "error") {
-		return { line: "- request " + w + "×" + h + " → error: " + outcome.error, outcome };
+		return {
+			line: request + " → error `" + describeFailure(outcome.failure) + "` (attempts: " + describeAttemptsList(outcome.attempts) + ")",
+			outcome,
+		};
 	}
 
 	try {
 		const info = streamInfo(outcome.stream);
-		return { line: "- request " + w + "×" + h + " → got **" + info.width + "×" + info.height + "**", outcome };
+		return { line: request + " → got **" + info.width + "×" + info.height + "**", outcome };
 	} finally {
 		stopStream(outcome.stream);
 	}
@@ -181,25 +209,32 @@ async function probeDevice(device: CameraDevice, settings: CollectionCameraSetti
 		out.push(result.line);
 		// the configured resolution is tried first: if the device is occupied,
 		// trying the others would only add more timeouts
-		if (i === 0 && result.outcome.status === "busy") {
+		if (i === 0 && result.outcome.status !== "ok") {
 			blocked = true;
+			out.push("");
+			out.push("### Skipped");
+			out.push("");
+			out.push(
+				"The first request failed, so the remaining resolutions were not tried. " +
+					"Failure: `" +
+					(outcomeFailureName(result.outcome) || "unknown") +
+					"` after " +
+					describeAttemptsList(outcomeAttempts(result.outcome)) +
+					".",
+			);
+			out.push("");
+			out.push(
+				"`NotAllowedError` means Windows or macOS is blocking camera access for Obsidian, not that the camera is busy. " +
+					"`NotReadableError` means another process holds the device. " +
+					"`OverconstrainedError` means the driver refused the requested resolution — the plugin retried with minimal constraints before giving up.",
+			);
+			out.push("");
 			break;
 		}
 		if (i > 0 && result.outcome.status === "ok") await sleep(150);
 	}
+	if (blocked) return out;
 	out.push("");
-
-	if (blocked) {
-		out.push("### Skipped");
-		out.push("");
-		out.push(
-			"Device did not answer within " +
-				OPEN_TIMEOUT_MS +
-				" ms. Another application is holding the camera, typically the capture panel of this plugin. Close it and run diagnostics again.",
-		);
-		out.push("");
-		return out;
-	}
 
 	let stream: MediaStream | null = null;
 	let video: HTMLVideoElement | null = null;
@@ -217,6 +252,10 @@ async function probeDevice(device: CameraDevice, settings: CollectionCameraSetti
 		}
 
 		stream = opened.stream;
+		out.push("### Open attempts");
+		out.push("");
+		out.push("- " + describeAttemptsList(opened.attempts) + " (a retry means the first constraint set was refused)");
+		out.push("");
 		video = await makeVideo(stream);
 
 		const track = stream.getVideoTracks()[0];
@@ -304,6 +343,16 @@ async function probeDevice(device: CameraDevice, settings: CollectionCameraSetti
 	return out;
 }
 
+/** the failure name of a non-ok outcome, for the summary line */
+function outcomeFailureName(outcome: OpenOutcome): string {
+	return outcome.status === "ok" ? "" : outcome.failure.name;
+}
+
+/** the attempt list of any outcome, flattened for the summary line */
+function outcomeAttempts(outcome: OpenOutcome): string[] {
+	return outcome.status === "ok" ? outcome.attempts : outcome.attempts;
+}
+
 /**
  * Collects everything needed to reason about the camera without physical access:
  * what the device really delivers, which UVC controls it exposes, and whether a
@@ -318,8 +367,10 @@ async function probeDevice(device: CameraDevice, settings: CollectionCameraSetti
  * Virtual devices are only probed when the setting asks for it: six virtual drivers
  * cost roughly half a minute of the run and rarely matter for capture.
  *
- * Every open has a deadline, and a busy device is skipped instead of blocking the
- * run. Progress is reported per camera.
+ * Every open has a deadline, and a failing device is skipped instead of blocking
+ * the run. The failure is reported by name (`NotAllowedError`, `NotReadableError`,
+ * `OverconstrainedError`, `Timeout`) together with the constraint sets that were
+ * tried, so a permission problem is not mistaken for a busy camera.
  *
  * The operating system comes from `Platform`, the constraint list and
  * `ImageCapture` from `capture/media`: this file reads no browser globals of its
