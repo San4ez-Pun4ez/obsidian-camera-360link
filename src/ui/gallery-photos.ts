@@ -78,7 +78,7 @@ export function extractEmbedPath(embed: HTMLElement | null, img: HTMLImageElemen
 	const withoutApp = src.replace(/^app:\/\/[^/]+\//i, "");
 	try {
 		return stripLinkExtras(decodeURIComponent(withoutApp));
-	} catch (e) {
+	} catch {
 		return stripLinkExtras(withoutApp);
 	}
 }
