@@ -1,103 +1,76 @@
 # Roadmap
 
-## 0.8.1 — live-camera fixes (released)
+## 0.8.2 — the gallery delete controls (released)
 
-Two bugs found by testing 0.8.0 on an actual Insta360 Link, both of the kind that
-only a real device and a real note template can produce.
+The delete affordances were the weakest part of the gallery: a glyph instead of an
+icon, reachable only with a mouse, and a bulk button that was already gone by the
+time you looked for it.
 
-### The photo went to the wrong gallery
+### What was actually wrong
 
-A template shipped the callout already, under a heading of its own:
+| Symptom | Cause |
+|---|---|
+| No delete button on a tablet or a touchscreen laptop | `.cc-photo-remove` was `opacity: 0` and revealed only by `:hover` / `:focus-visible`, and a touch pointer never fires `:hover` |
+| Per-photo control looked like a stray character | it carried the text `×`, not an icon |
+| The bulk button seemed to disappear | the action bar was `display: none` until at least one photo was ticked, so the control vanished exactly when the user was looking for it |
+| An icon would have vanished on re-render | `syncGalleryUi` called `setText()` on the button itself, which replaces its children — SVG included |
 
-```markdown
-## 📸 Фотография моей копии
+That last one is the trap worth naming: `setText` on the button would have thrown
+away the icon on the very next markdown re-render, which is what a disappearing
+button looks like.
 
-> [!cc-gallery]
+### Fixed
 
----
-```
-
-0.8.0 searched for the configured heading first, did not find `## Галерея`, and
-appended a **whole new section at the end of the file** — so the note ended up with
-two galleries and the photo far away from the intended one.
-
-- [x] The search now starts with a **document-wide scan for `> [!cc-gallery]`**
-      (`findGalleryCalloutInDocument`): an existing callout wins, wherever it sits,
-      under any heading, empty or already holding photos
-- [x] The configured heading is only consulted when the note has no callout at all,
-      and even then the callout is placed into that section rather than creating a
-      second heading
-- [x] `## Галерея` at the end of the file is now created **only** when the document
-      contains no `> [!cc-gallery]` anywhere
-
-### The PTZ step was too coarse for the Insta360 range
-
-The camera reports pan and tilt over ±522000. At the old 1 % floor a single encoder
-click moved the gimbal by ten thousand units — far past the framing.
-
-- [x] Step bounds are now **0.1 % … 25 %**, with the sliders moving in tenths
-      (`PTZ_STEP_FRACTION = 0.1`), and `clampPtzStep` keeps one decimal instead of
-      rounding to a whole percent
-- [x] New defaults: **0.5 %** for pan and tilt, **2 %** for zoom, where the range is
-      small enough that a half percent would be invisible
-- [x] `stepSizeFor` trims the result to six decimals, because `0.1 + 0.2` is
-      `0.30000000000000004` and a constraint with that tail is refused by some drivers
-- [x] A stored `10` — exactly what 0.8.0 wrote as the default for all three axes —
-      is upgraded to the new default for that axis. Any other stored value is a
-      deliberate choice and is only clamped
+- [x] **`src/ui/gallery-controls.ts`** — the buttons as a testable model: which
+      icon, which accessible name, and whether the button is enabled, decided in a
+      pure module instead of inside the renderer
+- [x] **Lucide `trash-2` on both buttons** through `setIcon()`, with `aria-label`
+      and `title`: the per-photo control is icon-only over a photograph, so its
+      accessible name is the only description it has
+- [x] **The bulk label lives in its own child span**, so `setIcon` is never wiped
+      and the count stays visible after every re-render
+- [x] **The action bar follows select mode, not the selection**: it stays put with
+      the button disabled at zero, and the button carries the count in its label
+- [x] **`@media (hover: none)`** reveals both the toolbar and the per-photo button
+      on devices without a hover pointer, plus `:focus-within` for keyboards
+- [x] Icons are sized through `.cc-photo-remove svg` and
+      `.cc-gallery-selection-delete svg`, not with an inline style
+- [x] Removal still goes through `removePhotosFromNote`, which tidies the callout
+      once per write: no doubled `>`, none under the header, none at the end
 
 ### Tests
 
-- [x] `test/gallery-existing-callout.test.ts`: the template shape end to end, that no
-      `## Галерея` is appended, that the embed sits directly under the header, that a
-      second photo is separated by a bare `>`, that a callout under a foreign heading
-      still wins, and that the first of two callouts is the one used
-- [x] `test/ptz-fraction.test.ts`: `0.1 %` and `0.5 %` on a ±522000 range, no floating
-      tails, ten and a hundred accumulated clicks without drift, the new defaults and
-      the migration from the 0.8.0 value
+- [x] `test/gallery-controls.test.ts`: the model for both modes, the disabled
+      state at zero, the count reaching the label, and source-level assertions that
+      `setIcon` is called for both buttons, that no `×` glyph is left, and that
+      `setText` is never called on the icon host
+- [x] Removal from the real template shape: an empty callout in the middle of the
+      note followed by `---`, two photos inserted, both then deleted — the callout
+      keeps its header, no bare `>` survives, and the rest of the note is untouched
 
-### Still open
+## 0.8.1 — live-camera fixes
 
-- **WebDAV cannot list** and **credentials are stored in plain text** — both are
-  documented in the README rather than fixed, because the first needs an async
-  directory read that the provider interface does not have, and the second is how
-  Obsidian stores any plugin setting.
+Two bugs found by testing 0.8.0 on an actual Insta360 Link.
+
+- [x] **An existing `> [!cc-gallery]` wins over the heading**: the search starts with a document-wide scan, so a template with its own empty callout no longer gains a second `## Галерея` at the bottom of the file
+- [x] `## Галерея` is created only when the document has no gallery callout at all
+- [x] **PTZ step bounds 0.1 % … 25 %**, sliders in tenths, `clampPtzStep` keeps one decimal
+- [x] New defaults: 0.5 % for pan and tilt, 2 % for zoom
+- [x] `stepSizeFor` trims floating noise, because 1 % of ±522000 is ten thousand units and 0.1 % has to be exact
+- [x] A stored `10` — the 0.8.0 default — is upgraded to the new default per axis; any other value is only clamped
 
 ## 0.8.0 — PTZ, encoders, burst and remote storage
 
-The release branch was `dev` while `main` stayed on 0.7.9 for the catalog review;
-only a push to `main` may create a tag, a release or a provenance attestation.
-
-### Capture and controls
-
-- [x] `src/capture/ptz.ts` — pure PTZ math: a step is a share of the range the device reports, clamping never overshoots, axis inversion, five preset slots that skip empty ones when cycling
-- [x] `src/capture/encoder.ts` — plain wheel is zoom, Shift is pan, Alt is tilt; steps are summed per axis so a spin of a hundred events becomes one camera round trip
-- [x] `src/capture/ptz-actions.ts` — `buildStepPatch` plus `PtzQueue`, the coalescing queue shared by the panel wheel and the palette commands
-- [x] `src/ui/ptz-panel.ts` — arrow pad, **Reset PTZ**, zoom slider and five preset chips, each rendered only when the device reports that axis
-- [x] `src/capture/burst.ts` — session counter and flash constants, so the shutter feedback is a CSS class and not an inline style
+- [x] `src/capture/ptz.ts`, `encoder.ts`, `ptz-actions.ts`, `burst.ts` — the PTZ math, the coalescing queue and the burst counter, all pure
+- [x] `src/ui/ptz-panel.ts` — arrow pad, **Reset PTZ**, zoom slider, five preset chips, each only for the axes the device reports
 - [x] Eleven palette commands for a Ulanzi D200 key or a Logitech Craft Crown
-- [x] Wheel over the preview with `passive: false`, so the note behind the panel never scrolls
-- [x] Readout sync: a hotkey press moves the sliders in the open panel
-- [x] Burst mode: every frame goes straight into the note, with a flash and a counter
-
-### Start-up reliability
-
-- [x] `src/capture/stream-fallback.ts` — the retry ladder `full → device → bare`, and a failure classified as permission, constraints, device, missing or timeout
-- [x] Cold-start deadline raised to 10 s, and `waitForVideoReady` before a capture
-- [x] The real error name reaches the user instead of one generic "not responding"
-
-### Storage
-
-- [x] `src/storage/storage-provider.ts` — `VaultStorageProvider` and `WebDavStorageProvider` over `requestUrl`
-- [x] `src/storage/webdav.ts` — pure URL, auth and status helpers, tested without a server
-- [x] `src/storage/webdav-test.ts` — one `PROPFIND` behind the connection button
-
-### Build and review hygiene
-
-- [x] CI split by branch, with release, tag and attestation guarded by `refs/heads/main` and a `dev` artifact for testing
-- [x] The submission gate grew with the release and stayed green
-- [x] The temporary `i18n-ptz.ts` merged back into `i18n.ts`
-- [x] README sections for PTZ, encoders, burst and WebDAV, including both caveats
+- [x] Wheel over the preview: zoom, `Shift` pan, `Alt` tilt, `passive: false`
+- [x] Burst mode with a `cc-flash` animation and a frame counter
+- [x] `src/capture/stream-fallback.ts` — the `full → device → bare` ladder, failures classified as permission, constraints, device, missing or timeout
+- [x] Cold-start deadline raised to 10 s, `waitForVideoReady` before a capture, the real error name in the notice
+- [x] `src/storage/storage-provider.ts` and `src/storage/webdav.ts` — vault and WebDAV destinations, the latter over `requestUrl`
+- [x] CI split by branch, release and attestation guarded by `refs/heads/main`
+- [x] README sections for PTZ, encoders, burst and WebDAV, with both caveats
 
 ## 0.7.9 — the last three warnings
 
