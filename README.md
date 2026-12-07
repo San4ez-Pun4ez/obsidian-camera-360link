@@ -49,8 +49,8 @@ A plugin is three ready files: `main.js`, `manifest.json`, `styles.css`, attache
 each release. Node.js is only needed to build the bundle, and the build runs on GitHub
 Actions, so nothing has to be installed locally.
 
-The plugin id is `camera-360link`, so Obsidian keeps it in
-`<Vault>/.obsidian/plugins/camera-360link/`.
+The plugin id is `camera-link`, so Obsidian keeps it in
+`<Vault>/.obsidian/plugins/camera-link/`.
 
 ### With BRAT (recommended, updates automatically)
 
@@ -63,17 +63,24 @@ The plugin id is `camera-360link`, so Obsidian keeps it in
 
 1. Open [Releases](https://github.com/San4ez-Pun4ez/obsidian-camera-360link/releases)
 2. Download `main.js`, `manifest.json` and `styles.css` from the latest release
-3. Put them in `<Vault>/.obsidian/plugins/camera-360link/`
+3. Put them in `<Vault>/.obsidian/plugins/camera-link/`
 4. Enable the plugin in Settings → Community plugins
 
-### Upgrading from 0.7.2 or earlier
+### Upgrading from an earlier version
 
-The plugin id used to be `obsidian-camera-360link`, which the community catalog does
-not allow: the word `obsidian` is reserved there. Settings live in `data.json` inside
-the plugin folder, so after updating copy it once from
-`.obsidian/plugins/obsidian-camera-360link/` to
-`.obsidian/plugins/camera-360link/` to keep your preferences, then disable and remove
-the old folder.
+The plugin id changed twice, and the community catalog is the reason: the word
+`obsidian` is reserved there, and an id may contain only lowercase letters and
+hyphens, so digits are not allowed either.
+
+| Release | Plugin folder |
+|---|---|
+| 0.7.2 and earlier | `.obsidian/plugins/obsidian-camera-360link/` |
+| 0.7.3 | `.obsidian/plugins/camera-360link/` |
+| 0.7.4 and later | `.obsidian/plugins/camera-link/` |
+
+Settings live in `data.json` inside the plugin folder, so the new id starts empty.
+Copy `data.json` once from the folder you used before into
+`.obsidian/plugins/camera-link/`, then disable and remove the old folder.
 
 ### From source
 
@@ -453,8 +460,8 @@ MIT
 к каждому релизу. Node.js нужен только для сборки бандла, а сборка идёт на GitHub
 Actions, поэтому локально ничего устанавливать не требуется.
 
-Идентификатор плагина — `camera-360link`, поэтому Obsidian хранит его в
-`<Волт>/.obsidian/plugins/camera-360link/`.
+Идентификатор плагина — `camera-link`, поэтому Obsidian хранит его в
+`<Волт>/.obsidian/plugins/camera-link/`.
 
 ### Через BRAT (рекомендуется, обновляется само)
 
@@ -467,16 +474,24 @@ Actions, поэтому локально ничего устанавливать
 
 1. Открой [Releases](https://github.com/San4ez-Pun4ez/obsidian-camera-360link/releases)
 2. Скачай `main.js`, `manifest.json` и `styles.css` из последнего релиза
-3. Положи в `<Волт>/.obsidian/plugins/camera-360link/`
+3. Положи в `<Волт>/.obsidian/plugins/camera-link/`
 4. Включи плагин в Настройках → Сторонние плагины
 
-### Обновление с 0.7.2 и раньше
+### Обновление с прежних версий
 
-Идентификатор плагина был `obsidian-camera-360link` — слово `obsidian` в каталоге
-сообщества запрещено, поэтому id пришлось сменить. Настройки лежат в `data.json`
-внутри папки плагина, так что после обновления скопируй его один раз из
-`.obsidian/plugins/obsidian-camera-360link/` в `.obsidian/plugins/camera-360link/`,
-чтобы сохранить все параметры, а старую папку отключи и удали.
+Идентификатор плагина менялся дважды, и причина — правила каталога сообщества: слово
+`obsidian` в id запрещено, а сам id может состоять только из строчных латинских букв и
+дефисов, поэтому цифры тоже нельзя.
+
+| Версия | Папка плагина |
+|---|---|
+| 0.7.2 и раньше | `.obsidian/plugins/obsidian-camera-360link/` |
+| 0.7.3 | `.obsidian/plugins/camera-360link/` |
+| 0.7.4 и позже | `.obsidian/plugins/camera-link/` |
+
+Настройки лежат в `data.json` внутри папки плагина, поэтому с новым id они начнутся с
+чистого листа. Скопируй `data.json` один раз из прежней папки в
+`.obsidian/plugins/camera-link/`, после чего старую папку отключи и удали.
 
 ### Из исходников
 
