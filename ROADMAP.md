@@ -1,95 +1,103 @@
 # Roadmap
 
-## 0.8.0 — PTZ, encoders, burst and remote storage (released)
+## 0.8.1 — live-camera fixes (released)
 
-The release branch was `dev` while `main` stayed on the released 0.7.9 for the
-catalog review. Only a push to `main` may create a tag, a release or a provenance
-attestation, and the workflow enforces that with an explicit `if:` guard; a build of
-`dev` uploads `camera-link-dev-build` to the Actions tab instead. This release is the
-first one where the whole feature set was built under that split.
+Two bugs found by testing 0.8.0 on an actual Insta360 Link, both of the kind that
+only a real device and a real note template can produce.
+
+### The photo went to the wrong gallery
+
+A template shipped the callout already, under a heading of its own:
+
+```markdown
+## 📸 Фотография моей копии
+
+> [!cc-gallery]
+
+---
+```
+
+0.8.0 searched for the configured heading first, did not find `## Галерея`, and
+appended a **whole new section at the end of the file** — so the note ended up with
+two galleries and the photo far away from the intended one.
+
+- [x] The search now starts with a **document-wide scan for `> [!cc-gallery]`**
+      (`findGalleryCalloutInDocument`): an existing callout wins, wherever it sits,
+      under any heading, empty or already holding photos
+- [x] The configured heading is only consulted when the note has no callout at all,
+      and even then the callout is placed into that section rather than creating a
+      second heading
+- [x] `## Галерея` at the end of the file is now created **only** when the document
+      contains no `> [!cc-gallery]` anywhere
+
+### The PTZ step was too coarse for the Insta360 range
+
+The camera reports pan and tilt over ±522000. At the old 1 % floor a single encoder
+click moved the gimbal by ten thousand units — far past the framing.
+
+- [x] Step bounds are now **0.1 % … 25 %**, with the sliders moving in tenths
+      (`PTZ_STEP_FRACTION = 0.1`), and `clampPtzStep` keeps one decimal instead of
+      rounding to a whole percent
+- [x] New defaults: **0.5 %** for pan and tilt, **2 %** for zoom, where the range is
+      small enough that a half percent would be invisible
+- [x] `stepSizeFor` trims the result to six decimals, because `0.1 + 0.2` is
+      `0.30000000000000004` and a constraint with that tail is refused by some drivers
+- [x] A stored `10` — exactly what 0.8.0 wrote as the default for all three axes —
+      is upgraded to the new default for that axis. Any other stored value is a
+      deliberate choice and is only clamped
+
+### Tests
+
+- [x] `test/gallery-existing-callout.test.ts`: the template shape end to end, that no
+      `## Галерея` is appended, that the embed sits directly under the header, that a
+      second photo is separated by a bare `>`, that a callout under a foreign heading
+      still wins, and that the first of two callouts is the one used
+- [x] `test/ptz-fraction.test.ts`: `0.1 %` and `0.5 %` on a ±522000 range, no floating
+      tails, ten and a hundred accumulated clicks without drift, the new defaults and
+      the migration from the 0.8.0 value
+
+### Still open
+
+- **WebDAV cannot list** and **credentials are stored in plain text** — both are
+  documented in the README rather than fixed, because the first needs an async
+  directory read that the provider interface does not have, and the second is how
+  Obsidian stores any plugin setting.
+
+## 0.8.0 — PTZ, encoders, burst and remote storage
+
+The release branch was `dev` while `main` stayed on 0.7.9 for the catalog review;
+only a push to `main` may create a tag, a release or a provenance attestation.
 
 ### Capture and controls
 
-- [x] **`src/capture/ptz.ts`** — pure PTZ math: a step is a share of the range the
-      device reports (`1..4` and `100..400` zoom conventions both work), clamping
-      never overshoots, axis inversion, and five preset slots that skip empty ones
-      when cycling
-- [x] **`src/capture/encoder.ts`** — the wheel/dial layer: plain wheel is zoom,
-      Shift is pan, Alt is tilt, Ctrl/Meta are left to the browser; steps are
-      summed per axis so a spin of a hundred events becomes one camera round trip,
-      which is what keeps a UVC driver from stalling
-- [x] **`src/capture/ptz-actions.ts`** — `buildStepPatch` plus `PtzQueue`, the
-      coalescing queue shared by the panel wheel and the palette commands
-- [x] **`src/ui/ptz-panel.ts`** — arrow pad, **Reset PTZ**, zoom slider and five
-      preset chips, each rendered only when the device reports that axis
-- [x] **`src/capture/burst.ts`** — session counter and flash constants, so the
-      shutter feedback is a CSS class and not an inline style
-- [x] **Eleven palette commands** for a Ulanzi D200 key or a Logitech Craft Crown:
-      `Zoom In/Out (Step)`, `Pan Left/Right (Step)`, `Tilt Up/Down (Step)`,
-      `Reset PTZ`, `Next/Previous Preset`, `Apply Preset 1..5`
-- [x] **Wheel over the preview**: wheel is zoom, `Shift` is pan, `Alt` is tilt,
-      `passive: false` so the note behind the panel never scrolls
-- [x] **Readout sync**: a hotkey press moves the sliders in the open panel
-      (`applyExternalPtzPatch`), so what the camera did is what the panel shows
-- [x] **Burst mode**: every frame goes straight into the note, with a `cc-flash`
-      animation and a counter in the panel footer
+- [x] `src/capture/ptz.ts` — pure PTZ math: a step is a share of the range the device reports, clamping never overshoots, axis inversion, five preset slots that skip empty ones when cycling
+- [x] `src/capture/encoder.ts` — plain wheel is zoom, Shift is pan, Alt is tilt; steps are summed per axis so a spin of a hundred events becomes one camera round trip
+- [x] `src/capture/ptz-actions.ts` — `buildStepPatch` plus `PtzQueue`, the coalescing queue shared by the panel wheel and the palette commands
+- [x] `src/ui/ptz-panel.ts` — arrow pad, **Reset PTZ**, zoom slider and five preset chips, each rendered only when the device reports that axis
+- [x] `src/capture/burst.ts` — session counter and flash constants, so the shutter feedback is a CSS class and not an inline style
+- [x] Eleven palette commands for a Ulanzi D200 key or a Logitech Craft Crown
+- [x] Wheel over the preview with `passive: false`, so the note behind the panel never scrolls
+- [x] Readout sync: a hotkey press moves the sliders in the open panel
+- [x] Burst mode: every frame goes straight into the note, with a flash and a counter
 
 ### Start-up reliability
 
-- [x] **`src/capture/stream-fallback.ts`** — the retry ladder `full → device →
-      bare`, and a failure classified as `permission`, `constraints`, `device`,
-      `missing` or `timeout`
-- [x] **Cold-start deadline raised to 10 s**: a monitor-mounted office camera can
-      take eight seconds to wake its sensor, and the old 5 s cut reported "device
-      busy" for hardware that was neither busy nor broken
-- [x] **`waitForVideoReady`**: a stream that opened is not a stream that renders,
-      so the first frame is awaited before a capture can happen
-- [x] **The real error name reaches the user**: `NotAllowedError` (a Windows or
-      macOS privacy switch), `NotReadableError` (another app holds the device),
-      `OverconstrainedError` (the driver refused the resolution) and `Timeout` each
-      get their own hint instead of one generic "not responding"
+- [x] `src/capture/stream-fallback.ts` — the retry ladder `full → device → bare`, and a failure classified as permission, constraints, device, missing or timeout
+- [x] Cold-start deadline raised to 10 s, and `waitForVideoReady` before a capture
+- [x] The real error name reaches the user instead of one generic "not responding"
 
 ### Storage
 
-- [x] **`src/storage/storage-provider.ts`** — the interface with two
-      implementations: `VaultStorageProvider` (default) and
-      `WebDavStorageProvider` over `requestUrl`, with MKCOL per ancestor folder and
-      a UTF-8-safe Basic header. `src/storage-provider.ts` is a re-export, so the
-      capture pipeline did not change
-- [x] **`src/storage/webdav.ts`** — pure URL, auth and status helpers, tested
-      without a server
-- [x] **`src/storage/webdav-test.ts`** — one `PROPFIND` behind the connection
-      button in the settings
-- [x] **Settings**: PTZ step sizes (percent of range, clamped 1–50), axis
-      inversion, wheel toggle, five preset slots, burst mode, and the storage
-      choice with WebDAV URL, login, password and folder
+- [x] `src/storage/storage-provider.ts` — `VaultStorageProvider` and `WebDavStorageProvider` over `requestUrl`
+- [x] `src/storage/webdav.ts` — pure URL, auth and status helpers, tested without a server
+- [x] `src/storage/webdav-test.ts` — one `PROPFIND` behind the connection button
 
 ### Build and review hygiene
 
-- [x] **CI split by branch**: typecheck, tests and build run on `main`, on `dev`
-      and on pull requests; release, tag and attestation carry
-      `if: github.ref == 'refs/heads/main' && github.event_name == 'push'`; the
-      `dev` bundle is downloadable as `camera-link-dev-build`; the report push is
-      skipped on pull requests, where the token is read-only
-- [x] **The gate grew with the release**: a prerelease suffix is allowed in the
-      manifest and rejected in `versions.json`, and both workflow guards are tests,
-      so a future edit cannot quietly re-enable releases from `dev`
-- [x] **New tests**: `ptz`, `ptz-actions`, `encoder`, `burst`, `webdav`,
-      `stream-fallback` — around ninety cases, all pure and camera-free
-- [x] **Dictionary merged back**: the temporary `i18n-ptz.ts` is gone, every string
-      lives in `i18n.ts` again
-- [x] **README**: sections for PTZ and presets, external encoders, burst and
-      WebDAV, including the two honest caveats below
-
-### Known limitations, documented in the README
-
-- **WebDAV cannot list.** `exists()` and `listFiles()` are synchronous in the
-  provider interface and a WebDAV directory read is not, so with WebDAV selected
-  the collision check cannot fire and *Fill gallery from folder files* sees only
-  the vault. `canList` exposes this so the UI says so instead of pretending.
-- **Credentials live in `data.json` in plain text**, because that is where
-  Obsidian stores plugin settings. Acceptable for a NAS on the LAN, unacceptable
-  for a server on the open internet.
+- [x] CI split by branch, with release, tag and attestation guarded by `refs/heads/main` and a `dev` artifact for testing
+- [x] The submission gate grew with the release and stayed green
+- [x] The temporary `i18n-ptz.ts` merged back into `i18n.ts`
+- [x] README sections for PTZ, encoders, burst and WebDAV, including both caveats
 
 ## 0.7.9 — the last three warnings
 
