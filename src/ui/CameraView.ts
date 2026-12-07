@@ -273,6 +273,11 @@ export class CameraView extends ItemView {
 	 * so the frame and the saved file cannot disagree. The video element uses
 	 * `object-fit: contain`, so the drawn content can be smaller than the element;
 	 * the content box is computed first and the frame is placed inside it.
+	 *
+	 * The rectangle only exists at runtime, so it cannot live in `styles.css`; it
+	 * is written through the public `setCssStyles()` helper. Assigning
+	 * `frame.style.left = …` by hand is what the review rejects, and `is-on` stays
+	 * a plain CSS class.
 	 */
 	applyFrameOverlay(): void {
 		const frame = this.frameEl;
@@ -284,7 +289,7 @@ export class CameraView extends ItemView {
 		const vh = video.videoHeight;
 
 		if (!(preset.aspect > 0) || !vw || !vh) {
-			frame.style.display = "none";
+			frame.setCssStyles({ display: "none" });
 			frame.removeClass("is-on");
 			return;
 		}
@@ -292,7 +297,7 @@ export class CameraView extends ItemView {
 		const elW = video.clientWidth;
 		const elH = video.clientHeight;
 		if (!elW || !elH) {
-			frame.style.display = "none";
+			frame.setCssStyles({ display: "none" });
 			frame.removeClass("is-on");
 			return;
 		}
@@ -304,11 +309,13 @@ export class CameraView extends ItemView {
 		const offsetX = (elW - contentW) / 2 + video.offsetLeft;
 		const offsetY = (elH - contentH) / 2 + video.offsetTop;
 
-		frame.style.display = "block";
-		frame.style.left = Math.round(offsetX + fractions.fx * contentW) + "px";
-		frame.style.top = Math.round(offsetY + fractions.fy * contentH) + "px";
-		frame.style.width = Math.round(fractions.fw * contentW) + "px";
-		frame.style.height = Math.round(fractions.fh * contentH) + "px";
+		frame.setCssStyles({
+			display: "block",
+			left: Math.round(offsetX + fractions.fx * contentW) + "px",
+			top: Math.round(offsetY + fractions.fy * contentH) + "px",
+			width: Math.round(fractions.fw * contentW) + "px",
+			height: Math.round(fractions.fh * contentH) + "px",
+		});
 		frame.addClass("is-on");
 	}
 
@@ -390,10 +397,11 @@ export class CameraView extends ItemView {
 
 		const cap = readControls(this.stream).zoom;
 		if (!cap) {
-			this.zoomBar.style.display = "none";
+			// visibility switches through the helper, never through a style field
+			this.zoomBar.setCssStyles({ display: "none" });
 			return;
 		}
-		this.zoomBar.style.display = "flex";
+		this.zoomBar.setCssStyles({ display: "flex" });
 
 		// one click should be visible on screen: the raw step is often 1 out of 300
 		const step = Math.max(cap.step && cap.step > 0 ? cap.step : 1, Math.round((cap.max - cap.min) / 20));
