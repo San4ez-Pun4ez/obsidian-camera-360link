@@ -182,7 +182,13 @@ function collectPhotos(container: HTMLElement): Array<{ path: string; host: HTML
 	return found;
 }
 
-/** mirrors the selection state onto the DOM: classes, labels and panel visibility */
+/**
+ * Mirrors the selection state onto the DOM: classes, labels and panel visibility.
+ *
+ * Visibility goes through `setCssStyles()`, which is the documented way to change
+ * a style that only exists at runtime. A direct `panel.style.display = …` is what
+ * `obsidianmd/no-static-styles-assignment` rejects.
+ */
 function syncGalleryUi(container: HTMLElement, plugin: Camera360LinkPlugin, sourcePath: string): void {
 	const state = selectionState(sourcePath);
 	const t = (key: string, vars?: Record<string, string | number>) => plugin.t(key, vars);
@@ -215,7 +221,7 @@ function syncGalleryUi(container: HTMLElement, plugin: Camera360LinkPlugin, sour
 	const panel = container.querySelector<HTMLElement>(".cc-gallery-selection");
 	if (panel) {
 		const count = state.selected.size;
-		panel.style.display = state.active && count > 0 ? "flex" : "none";
+		panel.setCssStyles({ display: state.active && count > 0 ? "flex" : "none" });
 		const label = panel.querySelector<HTMLElement>(".cc-gallery-selection-count");
 		if (label) label.setText(t("panel.selectedCount", { count }));
 		const del = panel.querySelector<HTMLButtonElement>(".cc-gallery-selection-delete");
@@ -353,8 +359,8 @@ function renderToolbar(container: HTMLElement, plugin: Camera360LinkPlugin, sour
 function renderSelectionPanel(container: HTMLElement, plugin: Camera360LinkPlugin, sourcePath: string): void {
 	if (container.querySelector(".cc-gallery-selection")) return;
 
+	// the bar is hidden by `styles.css` until a photo is selected
 	const panel = container.createDiv({ cls: "cc-gallery-selection" });
-	panel.style.display = "none";
 
 	panel.createSpan({ cls: "cc-gallery-selection-count", text: plugin.t("panel.selectedCount", { count: 0 }) });
 
@@ -392,8 +398,7 @@ function renderSelectionPanel(container: HTMLElement, plugin: Camera360LinkPlugi
  * the whole operation, whatever the mode.
  *
  * Deletion goes through `fileManager.trashFile()`, the public API for this, which
- * also honours the user's "deleted files" preference. The deprecated
- * `vault.trash()` call is gone.
+ * also honours the user's "deleted files" preference.
  *
  * `mode: "note"` is the safe default of a batch: a wrong selection of twenty
  * photos costs one undo of the note, not twenty files.
