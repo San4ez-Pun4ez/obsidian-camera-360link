@@ -1,4 +1,4 @@
-import { normalizePath, TFile, TFolder } from "obsidian";
+import { App, normalizePath, TFile, TFolder } from "obsidian";
 
 export interface StorageFile {
 	/** full provider path, the form an embed needs */
