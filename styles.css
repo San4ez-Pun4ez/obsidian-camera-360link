@@ -762,11 +762,12 @@
 	border-color: var(--interactive-accent);
 }
 
-/* compact action bar, shown only while something is selected */
+/* compact action bar; its visibility is switched from syncGalleryUi */
 
 .cc-gallery-selection {
 	display: none;
 	align-items: center;
+	flex-wrap: wrap;
 	gap: 8px;
 	margin-top: 8px;
 	padding: 4px 8px;
@@ -789,6 +790,34 @@
 }
 
 /*
+ * The bulk delete button holds an SVG icon and a label span.
+ *
+ * `inline-flex` keeps them on one line, and the label is what carries the count,
+ * so the icon is never the only thing left after a re-render. The disabled state
+ * is styled rather than hidden: the button stays in place while the user ticks
+ * boxes, which is where the eye looks for it.
+ */
+.cc-gallery-selection-delete {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+}
+
+.cc-gallery-selection-delete svg {
+	width: 14px;
+	height: 14px;
+}
+
+.cc-gallery-selection-delete-label {
+	font-variant-numeric: tabular-nums;
+}
+
+.cc-gallery-selection-delete:disabled {
+	opacity: 0.5;
+	cursor: default;
+}
+
+/*
  * Photo controls.
  *
  * Hidden until hover, so a note in reading view is a clean grid of photographs.
@@ -807,8 +836,6 @@
 	width: 22px;
 	height: 22px;
 	padding: 0;
-	line-height: 1;
-	font-size: 14px;
 	border-radius: 4px;
 	border: none;
 	background: rgba(0, 0, 0, 0.6);
@@ -818,9 +845,19 @@
 	transition: opacity 100ms ease-in-out;
 	box-shadow: none;
 	z-index: 2;
+	/* the button holds an SVG icon, not a glyph: centre it and size it here */
+	display: flex;
+	align-items: center;
+	justify-content: center;
+}
+
+.cc-photo-remove svg {
+	width: 14px;
+	height: 14px;
 }
 
 .cc-photo:hover .cc-photo-remove,
+.cc-photo:focus-within .cc-photo-remove,
 .cc-photo-remove:focus-visible {
 	opacity: 1;
 }
@@ -828,6 +865,23 @@
 .cc-photo-remove:hover {
 	background: var(--background-modifier-error, #b3382c);
 	color: #fff;
+}
+
+/*
+ * A device without a hover-capable pointer.
+ *
+ * A tablet or a touchscreen laptop never fires `:hover`, so a button revealed only
+ * by hover is unreachable there — it looks like the control is missing. On such
+ * devices both the toolbar and the per-photo trash button are simply visible.
+ */
+@media (hover: none), (any-hover: none) {
+	.cc-photo-remove {
+		opacity: 1;
+	}
+
+	.cc-gallery-toolbar {
+		opacity: 1;
+	}
 }
 
 /* selection checkbox: only visible while the gallery is in select mode */
