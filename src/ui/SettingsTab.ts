@@ -22,10 +22,20 @@ export class Camera360LinkSettingTab extends PluginSettingTab {
 		return this.plugin.t(key, vars);
 	}
 
+	/**
+	 * Section headings go through `Setting.setHeading()` rather than a raw
+	 * `createEl("h2")`. It is the documented pattern: the heading then picks up the
+	 * same spacing, font and folding behaviour as the headings in the settings of
+	 * Obsidian itself, and it survives a theme that restyles `.setting-item`.
+	 */
+	private heading(containerEl: HTMLElement, name: string): void {
+		new Setting(containerEl).setName(name).setHeading();
+	}
+
 	display(): void {
 		const { containerEl } = this;
 		containerEl.empty();
-		containerEl.createEl("h2", { text: this.t("plugin.name") });
+		this.heading(containerEl, this.t("plugin.name"));
 
 		this.renderLanguage(containerEl);
 		this.renderStorage(containerEl);
@@ -55,7 +65,7 @@ export class Camera360LinkSettingTab extends PluginSettingTab {
 	}
 
 	private renderStorage(containerEl: HTMLElement): void {
-		containerEl.createEl("h3", { text: this.t("settings.storage") });
+		this.heading(containerEl, this.t("settings.storage"));
 
 		new Setting(containerEl)
 			.setName(this.t("settings.photosFolder"))
@@ -133,7 +143,7 @@ export class Camera360LinkSettingTab extends PluginSettingTab {
 	}
 
 	private renderInsertion(containerEl: HTMLElement): void {
-		containerEl.createEl("h3", { text: this.t("settings.insertion") });
+		this.heading(containerEl, this.t("settings.insertion"));
 
 		new Setting(containerEl)
 			.setName(this.t("settings.insertionMode"))
@@ -201,7 +211,7 @@ export class Camera360LinkSettingTab extends PluginSettingTab {
 	}
 
 	private renderGallery(containerEl: HTMLElement): void {
-		containerEl.createEl("h3", { text: this.t("settings.gallery") });
+		this.heading(containerEl, this.t("settings.gallery"));
 
 		new Setting(containerEl)
 			.setName(this.t("settings.autoInsert"))
@@ -252,7 +262,7 @@ export class Camera360LinkSettingTab extends PluginSettingTab {
 	}
 
 	private renderCapture(containerEl: HTMLElement): void {
-		containerEl.createEl("h3", { text: this.t("settings.capture") });
+		this.heading(containerEl, this.t("settings.capture"));
 
 		new Setting(containerEl)
 			.setName(this.t("settings.resolution"))
@@ -356,7 +366,7 @@ export class Camera360LinkSettingTab extends PluginSettingTab {
 	 * engine: a folder, a preset, and the same matching the camera autostart uses.
 	 */
 	private renderPresetRules(containerEl: HTMLElement): void {
-		containerEl.createEl("h3", { text: this.t("settings.presetRules") });
+		this.heading(containerEl, this.t("settings.presetRules"));
 		containerEl.createEl("p", { cls: "setting-item-description", text: this.t("settings.presetRulesDesc") });
 
 		const presets = listPresets(this.plugin.settings);
@@ -417,7 +427,7 @@ export class Camera360LinkSettingTab extends PluginSettingTab {
 
 	/** camera startup rules and the folder list that drives them */
 	private renderAutostart(containerEl: HTMLElement): void {
-		containerEl.createEl("h3", { text: this.t("settings.autostart") });
+		this.heading(containerEl, this.t("settings.autostart"));
 
 		new Setting(containerEl)
 			.setName(this.t("settings.autoStartCamera"))
@@ -522,7 +532,7 @@ export class Camera360LinkSettingTab extends PluginSettingTab {
 	}
 
 	private renderDiagnostics(containerEl: HTMLElement): void {
-		containerEl.createEl("h3", { text: this.t("settings.diagnostics") });
+		this.heading(containerEl, this.t("settings.diagnostics"));
 
 		new Setting(containerEl)
 			.setName(this.t("settings.diagVirtual"))
@@ -551,7 +561,7 @@ export class Camera360LinkSettingTab extends PluginSettingTab {
 	}
 
 	private renderProcessing(containerEl: HTMLElement): void {
-		containerEl.createEl("h3", { text: this.t("settings.processing") });
+		this.heading(containerEl, this.t("settings.processing"));
 
 		new Setting(containerEl)
 			.setName(this.t("settings.server"))
