@@ -11,6 +11,22 @@ import { FLUSH_DELAY_MS, StepAccumulator, StepTotals } from "./encoder";
 import { applyStepCount, PtzAxis, StepDirection } from "./ptz";
 
 /**
+ * Timers go through `globalThis`, not `window`.
+ *
+ * This module is unit tested in Node, where `window` does not exist, and it runs
+ * in the Obsidian renderer, where `globalThis` is the same object. Using the bare
+ * `setTimeout` would read as an implicit global to the review; `globalThis` is
+ * explicit and works in both runtimes.
+ */
+function setTimer(fn: () => void, ms: number): number {
+	return globalThis.setTimeout(fn, ms) as unknown as number;
+}
+
+function clearTimer(id: number): void {
+	globalThis.clearTimeout(id);
+}
+
+/**
  * The patch one flush should send, computed from the live camera state.
  *
  * Pure on purpose: the coalescing rule ("seven clicks are one 210-unit move") is
@@ -84,7 +100,7 @@ export class PtzQueue {
 
 	private arm(): void {
 		if (this.timer !== null) return;
-		this.timer = window.setTimeout(() => {
+		this.timer = setTimer(() => {
 			this.timer = null;
 			void this.flush();
 		}, FLUSH_DELAY_MS);
@@ -138,7 +154,7 @@ export class PtzQueue {
 	/** drops the queue and the pending timer, used when the camera is released */
 	clear(): void {
 		if (this.timer !== null) {
-			window.clearTimeout(this.timer);
+			clearTimer(this.timer);
 			this.timer = null;
 		}
 		this.accumulator.clear();
