@@ -16,7 +16,7 @@ const PATH_ATTR = "data-cc-path";
  * What confirming the dialog does with the file on disk.
  *
  * - `note` — the embed leaves the note, the file and its raw original stay
- * - `disk` — the embed leaves the note, and both files move to the trash
+ * - `disk` — the embed leaves the note, and both files go to the trash
  *
  * The distinction matters because a photo can be wrong for a note while still
  * being worth keeping: a second angle that belongs in another note, or a frame to
@@ -255,8 +255,6 @@ export function decorateGalleryPhotos(el: HTMLElement, plugin: Camera360LinkPlug
 	}
 
 	for (const container of containers) {
-		const state = selectionState(sourcePath);
-
 		for (const img of Array.from(container.querySelectorAll("img"))) {
 			const embed = img.closest<HTMLElement>(".internal-embed, .image-embed");
 			const host = embed ?? img.parentElement;
@@ -393,6 +391,10 @@ function renderSelectionPanel(container: HTMLElement, plugin: Camera360LinkPlugi
  * that is still in the gallery. So a markup removal that changes nothing aborts
  * the whole operation, whatever the mode.
  *
+ * Deletion goes through `fileManager.trashFile()`, the public API for this, which
+ * also honours the user's "deleted files" preference. The deprecated
+ * `vault.trash()` call is gone.
+ *
  * `mode: "note"` is the safe default of a batch: a wrong selection of twenty
  * photos costs one undo of the note, not twenty files.
  */
@@ -446,7 +448,7 @@ export async function deleteGalleryPhotos(
 
 		const rawFile = findRawCounterpart(rawFiles, file.basename);
 		try {
-			await app.vault.trash(file, false);
+			await app.fileManager.trashFile(file);
 			trashed += 1;
 		} catch (e) {
 			failed = String(e);
@@ -457,7 +459,7 @@ export async function deleteGalleryPhotos(
 		const raw = app.vault.getAbstractFileByPath(rawFile.path);
 		if (!(raw instanceof TFile)) continue;
 		try {
-			await app.vault.trash(raw, false);
+			await app.fileManager.trashFile(raw);
 			rawTrashed += 1;
 		} catch (e) {
 			// the processed file is gone already, a leftover raw is not worth failing on
