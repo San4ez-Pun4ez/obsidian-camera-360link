@@ -1,16 +1,33 @@
-import { App, Modal, Notice, Setting, TFile } from "obsidian";
+import { App, Modal, Notice, setIcon, Setting, TFile } from "obsidian";
 import type Camera360LinkPlugin from "../main";
 import { CollectionCameraSettings } from "../settings";
 import { getStorageProvider } from "../storage-provider";
 import { rawFolder } from "../storage";
 import { resolveInsertTarget } from "../target";
 import { findRawCounterpart, removePhotosFromNote } from "../gallery-remove";
+import {
+	bulkDeleteControl,
+	DELETE_ICON,
+	photoCheckSpec,
+	photoDeleteControl,
+	selectToggleSpec,
+	selectionCountLabel,
+} from "./gallery-controls";
 
 /** class added to the embed container so the button can be positioned over it */
 const WRAP_CLASS = "cc-photo";
 const BUTTON_CLASS = "cc-photo-remove";
 const CHECK_CLASS = "cc-photo-check";
 const PATH_ATTR = "data-cc-path";
+
+/** the selection bar and its parts, named so `syncGalleryUi` can find them */
+const PANEL_CLASS = "cc-gallery-selection";
+const PANEL_COUNT_CLASS = "cc-gallery-selection-count";
+const PANEL_DELETE_CLASS = "cc-gallery-selection-delete";
+const PANEL_DELETE_LABEL_CLASS = "cc-gallery-selection-delete-label";
+const PANEL_CLEAR_CLASS = "cc-gallery-selection-clear";
+const TOOLBAR_CLASS = "cc-gallery-toolbar";
+const TOGGLE_CLASS = "cc-gallery-select-toggle";
 
 /**
  * What confirming the dialog does with the file on disk.
@@ -191,11 +208,17 @@ function collectPhotos(container: HTMLElement): Array<{ path: string; host: HTML
 }
 
 /**
- * Mirrors the selection state onto the DOM: classes, labels and panel visibility.
+ * Mirrors the selection state onto the DOM.
  *
- * Visibility goes through `setCssStyles()`, which is the documented way to change
- * a style that only exists at runtime. Assigning the style field directly is what
- * `obsidianmd/no-static-styles-assignment` rejects.
+ * The bulk button carries an **icon and a separate label span**, and only the span
+ * is ever rewritten here. Calling `setText()` on the button itself would replace
+ * its children, and an icon added with `setIcon()` would silently vanish on the
+ * next re-render — the delete control would look like it disappeared for no
+ * reason. Visibility of the bar follows select mode, not the count, so the button
+ * stays where the user expects it and simply goes disabled at zero.
+ *
+ * Visibility goes through `setCssStyles()`, the documented helper; assigning the
+ * style field directly is what `obsidianmd/no-static-styles-assignment` rejects.
  */
 function syncGalleryUi(container: HTMLElement, plugin: Camera360LinkPlugin, sourcePath: string): void {
 	const state = selectionState(sourcePath);
@@ -211,29 +234,43 @@ function syncGalleryUi(container: HTMLElement, plugin: Camera360LinkPlugin, sour
 
 		const check = host.querySelector<HTMLElement>("." + CHECK_CLASS);
 		if (check) {
-			check.setText(selected ? "✓" : "");
+			const spec = photoCheckSpec(t, selected);
+			check.setText(spec.label);
 			check.setAttr("aria-pressed", selected ? "true" : "false");
 		}
 	}
 
-	const toolbar = container.querySelector<HTMLElement>(".cc-gallery-toolbar");
+	const toolbar = container.querySelector<HTMLElement>("." + TOOLBAR_CLASS);
 	if (toolbar) {
-		const toggle = toolbar.querySelector<HTMLButtonElement>(".cc-gallery-select-toggle");
+		const toggle = toolbar.querySelector<HTMLButtonElement>("." + TOGGLE_CLASS);
 		if (toggle) {
-			toggle.setText(state.active ? t("panel.selectPhotosDone") : t("panel.selectPhotos"));
+			const spec = selectToggleSpec(t, state.active);
+			toggle.setText(spec.label);
+			toggle.setAttr("title", spec.title);
 			if (state.active) toggle.addClass("is-active");
 			else toggle.removeClass("is-active");
 		}
 	}
 
-	const panel = container.querySelector<HTMLElement>(".cc-gallery-selection");
+	const panel = container.querySelector<HTMLElement>("." + PANEL_CLASS);
 	if (panel) {
 		const count = state.selected.size;
-		panel.setCssStyles({ display: state.active && count > 0 ? "flex" : "none" });
-		const label = panel.querySelector<HTMLElement>(".cc-gallery-selection-count");
-		if (label) label.setText(t("panel.selectedCount", { count }));
-		const del = panel.querySelector<HTMLButtonElement>(".cc-gallery-selection-delete");
-		if (del) del.setText(t("panel.deleteSelected", { count }));
+		panel.setCssStyles({ display: state.active ? "flex" : "none" });
+
+		const label = panel.querySelector<HTMLElement>("." + PANEL_COUNT_CLASS);
+		if (label) label.setText(selectionCountLabel(t, count));
+
+		const del = panel.querySelector<HTMLButtonElement>("." + PANEL_DELETE_CLASS);
+		if (del) {
+			const spec = bulkDeleteControl(t, count);
+			// the label is a child span, so the icon next to it survives every sync
+			const labelEl = del.querySelector<HTMLElement>("." + PANEL_DELETE_LABEL_CLASS);
+			if (labelEl) labelEl.setText(spec.label);
+			del.disabled = spec.disabled;
+			del.setAttr("aria-disabled", spec.disabled ? "true" : "false");
+			del.setAttr("aria-label", spec.title);
+			del.setAttr("title", spec.title);
+		}
 	}
 }
 
@@ -252,14 +289,15 @@ function requestDelete(
 
 /**
  * Decorates every photo inside a gallery callout with a selection checkbox and a
- * remove button, and adds the two controls of the gallery itself:
+ * trash button, and adds the two controls of the gallery itself:
  *
  * - a "Select photos" toggle in the corner, which reveals the checkboxes
- * - a compact action bar with *Delete selected (N)* and *Clear selection*
+ * - a compact action bar with a trash button and a clear button
  *
- * The buttons and the panel appear on hover or after a selection, so a note in
- * reading view stays a clean grid of photographs. The decoration is idempotent: a
- * re-render must not stack two buttons on one image.
+ * Both trash buttons use the Lucide `trash-2` icon through `setIcon()`, and both
+ * carry an `aria-label` and a `title`: one is icon-only over a photograph, so its
+ * accessible name is the only description it has. The decoration is idempotent —
+ * a re-render must not stack two buttons on one image.
  */
 export function decorateGalleryPhotos(el: HTMLElement, plugin: Camera360LinkPlugin, sourcePath: string): void {
 	const containers: HTMLElement[] = [];
@@ -297,14 +335,14 @@ export function decorateGalleryPhotos(el: HTMLElement, plugin: Camera360LinkPlug
 			}
 
 			if (!host.querySelector("." + BUTTON_CLASS)) {
+				const spec = photoDeleteControl((key, vars) => plugin.t(key, vars));
 				const remove = host.createEl("button", {
 					cls: BUTTON_CLASS,
-					text: "×",
-					attr: {
-						"aria-label": plugin.t("panel.deletePhoto"),
-						title: plugin.t("panel.deletePhoto"),
-					},
+					attr: { "aria-label": spec.title, title: spec.title },
 				});
+				// the icon is a child SVG, so nothing here may rewrite the button text
+				setIcon(remove, spec.icon);
+				remove.disabled = spec.disabled;
 				remove.addEventListener("click", (evt: MouseEvent) => {
 					evt.preventDefault();
 					evt.stopPropagation();
@@ -345,13 +383,14 @@ function togglePhoto(
 }
 
 function renderToolbar(container: HTMLElement, plugin: Camera360LinkPlugin, sourcePath: string): void {
-	if (container.querySelector(".cc-gallery-toolbar")) return;
+	if (container.querySelector("." + TOOLBAR_CLASS)) return;
 
-	const toolbar = container.createDiv({ cls: "cc-gallery-toolbar" });
+	const toolbar = container.createDiv({ cls: TOOLBAR_CLASS });
+	const spec = selectToggleSpec((key, vars) => plugin.t(key, vars), false);
 	const toggle = toolbar.createEl("button", {
-		cls: "cc-gallery-select-toggle",
-		text: plugin.t("panel.selectPhotos"),
-		attr: { title: plugin.t("panel.selectPhotosTooltip") },
+		cls: TOGGLE_CLASS,
+		text: spec.label,
+		attr: { title: spec.title, "aria-label": spec.title },
 	});
 
 	toggle.addEventListener("click", (evt: MouseEvent) => {
@@ -364,28 +403,44 @@ function renderToolbar(container: HTMLElement, plugin: Camera360LinkPlugin, sour
 	});
 }
 
+/**
+ * The action bar.
+ *
+ * Built once and then only updated, because the buttons hold an SVG icon: tearing
+ * the bar down on every re-render would drop it, and re-creating it is how the
+ * delete control used to look missing.
+ */
 function renderSelectionPanel(container: HTMLElement, plugin: Camera360LinkPlugin, sourcePath: string): void {
-	if (container.querySelector(".cc-gallery-selection")) return;
+	if (container.querySelector("." + PANEL_CLASS)) return;
 
-	// the bar is hidden by styles.css until a photo is selected
-	const panel = container.createDiv({ cls: "cc-gallery-selection" });
+	const t = (key: string, vars?: Record<string, string | number>) => plugin.t(key, vars);
+	const panel = container.createDiv({ cls: PANEL_CLASS });
 
-	panel.createSpan({ cls: "cc-gallery-selection-count", text: plugin.t("panel.selectedCount", { count: 0 }) });
+	panel.createSpan({ cls: PANEL_COUNT_CLASS, text: selectionCountLabel(t, 0) });
 
+	const spec = bulkDeleteControl(t, 0);
 	const del = panel.createEl("button", {
-		cls: "cc-gallery-selection-delete mod-warning",
-		text: plugin.t("panel.deleteSelected", { count: 0 }),
+		cls: PANEL_DELETE_CLASS + " mod-warning",
+		attr: { "aria-label": spec.title, title: spec.title, "aria-disabled": "true" },
 	});
+	setIcon(del, spec.icon);
+	// the label lives in its own span: `setIcon` owns the button's other children
+	del.createSpan({ cls: PANEL_DELETE_LABEL_CLASS, text: spec.label });
+	del.disabled = spec.disabled;
 	del.addEventListener("click", (evt: MouseEvent) => {
 		evt.preventDefault();
 		evt.stopPropagation();
 		const state = selectionState(sourcePath);
-		requestDelete(plugin, plugin.settings, Array.from(state.selected), sourcePath);
+		const chosen = Array.from(state.selected);
+		// nothing selected means the button is disabled, but a stale click must not
+		// open an empty dialog either
+		if (!chosen.length) return;
+		requestDelete(plugin, plugin.settings, chosen, sourcePath);
 	});
 
 	const clear = panel.createEl("button", {
-		cls: "cc-gallery-selection-clear",
-		text: plugin.t("panel.clearSelection"),
+		cls: PANEL_CLEAR_CLASS,
+		text: t("panel.clearSelection"),
 	});
 	clear.addEventListener("click", (evt: MouseEvent) => {
 		evt.preventDefault();
@@ -397,6 +452,9 @@ function renderSelectionPanel(container: HTMLElement, plugin: Camera360LinkPlugi
 	});
 }
 
+/** the icon ids the gallery relies on, exported so the tests can assert them */
+export const GALLERY_ICONS = { delete: DELETE_ICON };
+
 /**
  * Removes the embeds from the note, then optionally the files.
  *
@@ -404,6 +462,10 @@ function renderSelectionPanel(container: HTMLElement, plugin: Camera360LinkPlugi
  * broken embed behind, and a broken embed is much harder to notice than a photo
  * that is still in the gallery. So a markup removal that changes nothing aborts
  * the whole operation, whatever the mode.
+ *
+ * The removal itself goes through `removePhotosFromNote`, which drops every
+ * mentioned line in one pass and then tidies the callout separators once: no
+ * doubled `>`, no separator hanging under the header, no `>` left at the end.
  *
  * Deletion goes through `fileManager.trashFile()`, the public API for this, which
  * also honours the user's "deleted files" preference.
@@ -450,7 +512,7 @@ export async function deleteGalleryPhotos(
 	}
 
 	// raw copies keep the camera's own extension, so they are matched by name
-	const rawFiles = getStorageProvider(app).listFiles(rawFolder(settings, preferred));
+	const rawFiles = getStorageProvider(app, settings).listFiles(rawFolder(settings, preferred));
 	let trashed = 0;
 	let rawTrashed = 0;
 	let failed = "";
