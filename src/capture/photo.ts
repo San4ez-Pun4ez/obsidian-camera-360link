@@ -1,3 +1,5 @@
+import { createImageCapture } from "./media";
+
 export type CaptureSource = "still" | "frame";
 
 export interface CaptureResult {
@@ -14,21 +16,22 @@ export interface CaptureResult {
  * "setPhotoOptions failed", and a camera can also refuse it while another
  * process holds the device. The caller reports which path was used, because a
  * silently degraded capture is worse than a visible one.
+ *
+ * `ImageCapture` is reached through `./media`, which declares the missing part of
+ * the DOM for it: `(window as any).ImageCapture` is what the review flags as an
+ * unsafe member access.
  */
 export async function captureStill(
 	stream: MediaStream,
 	videoEl: HTMLVideoElement | null,
 ): Promise<CaptureResult> {
 	const track = stream.getVideoTracks()[0];
-	const ImageCaptureCtor = (window as any).ImageCapture;
+	const capture = track ? createImageCapture(track) : null;
 
-	if (track && typeof ImageCaptureCtor === "function") {
+	if (capture && typeof capture.takePhoto === "function") {
 		try {
-			const capture = new ImageCaptureCtor(track);
-			if (typeof capture.takePhoto === "function") {
-				const blob: Blob = await capture.takePhoto();
-				if (blob && blob.size > 0) return { blob, source: "still" };
-			}
+			const blob = await capture.takePhoto();
+			if (blob && blob.size > 0) return { blob, source: "still" };
 		} catch (e) {
 			console.warn("[camera-360link] takePhoto unavailable, using a video frame", e);
 		}
