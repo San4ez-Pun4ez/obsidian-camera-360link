@@ -18,8 +18,8 @@ import {
 	readState,
 	resetCameraPatch,
 } from "../capture/controls";
-import { FLUSH_DELAY_MS, StepAccumulator, wheelIntent } from "../capture/encoder";
-import { buildStepPatch, PtzQueue } from "../capture/ptz-actions";
+import { wheelIntent } from "../capture/encoder";
+import { PtzQueue } from "../capture/ptz-actions";
 import { BurstCounter, FLASH_CLASS, FLASH_MS } from "../capture/burst";
 import { describePtzPreset, isPresetEmpty, presetSlotName, PtzPreset } from "../capture/ptz";
 import { getPreset, listPresets } from "../pipeline/preset";
@@ -80,12 +80,13 @@ export class CameraView extends ItemView {
 	private applyTimer: number | null = null;
 
 	/**
-	 * Wheel input lands here and leaves in one request.
+	 * Wheel and arrow-pad input lands here and leaves in one request.
 	 *
-	 * A Crown or a dial emits a hundred events while it spins; a UVC driver answers
-	 * one `applyConstraints` at a time over USB. The shared `PtzQueue` sums the
-	 * steps and sends one constraint per flush, which is what keeps the camera
-	 * responsive and stops it from visiting ninety-nine intermediate positions.
+	 * A Crown or a dial emits a hundred events while it spins, and a UVC driver
+	 * answers one `applyConstraints` at a time over USB. The shared `PtzQueue` sums
+	 * the steps and sends one constraint per flush, so the camera never visits the
+	 * ninety-nine intermediate positions. The palette commands in `main.ts` own a
+	 * second queue: a different device, a different burst.
 	 */
 	private wheelQueue: PtzQueue | null = null;
 	private flashTimer: number | null = null;
@@ -532,6 +533,12 @@ export class CameraView extends ItemView {
 		});
 	}
 
+	/** the queue used by the wheel and by the arrow pad */
+	private getWheelQueue(): PtzQueue {
+		if (!this.wheelQueue) this.wheelQueue = this.createWheelQueue();
+		return this.wheelQueue;
+	}
+
 	/** an absolute zoom value from the panel slider */
 	private applyZoomValue(value: number): void {
 		if (!this.stream) return;
@@ -556,9 +563,9 @@ export class CameraView extends ItemView {
 			new Notice(this.t("notice.controlsFailed", { error: String(error) }));
 			return;
 		}
-		this.applyExternalPtzPatch({});
 		this.renderPtz();
 		this.renderZoomBar();
+		this.applyExternalPtzPatch({});
 	}
 
 	private async applyPtzPreset(index: number): Promise<void> {
@@ -582,8 +589,8 @@ export class CameraView extends ItemView {
 		}
 
 		new Notice(this.t("panel.ptzApplied", { name: preset.name }));
-		this.applyExternalPtzPatch(patch);
 		this.renderZoomBar();
+		this.applyExternalPtzPatch(patch);
 	}
 
 	private async savePtzPreset(index: number): Promise<void> {
@@ -623,10 +630,7 @@ export class CameraView extends ItemView {
 			zoom: controls.zoom,
 			zoomValue: readState(this.stream).zoom,
 			presets: this.plugin.settings.ptzPresets,
-			onStep: (axis, direction) => {
-				if (!this.wheelQueue) this.wheelQueue = this.createWheelQueue();
-				this.wheelQueue.step(axis, direction);
-			},
+			onStep: (axis, direction) => this.getWheelQueue().step(axis, direction),
 			onReset: () => {
 				void this.resetPtz();
 			},
@@ -638,11 +642,6 @@ export class CameraView extends ItemView {
 				void this.savePtzPreset(index);
 			},
 		});
-	}
-
-	/** waits until the queued steps have reached the camera, used by the tests of flow */
-	async flushWheelQueue(): Promise<void> {
-		await this.wheelQueue?.flush();
 	}
 
 	// ---------------------------------------------------------------- quick zoom
