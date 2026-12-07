@@ -1,9 +1,5 @@
 import { asRecord } from "./media";
-import {
-	CameraFailure,
-	OpenStreamOptions,
-	openWithFallback,
-} from "./stream-fallback";
+import { CameraFailure, OpenStreamOptions, openWithFallback } from "./stream-fallback";
 
 export type { CameraFailure, OpenStreamOptions } from "./stream-fallback";
 
@@ -27,9 +23,24 @@ export type OpenOutcome =
 	| { status: "error"; error: string; failure: CameraFailure; attempts: string[] };
 
 /**
+ * The one place the camera is actually requested.
+ *
+ * Kept private and constraint-shaped so the fallback ladder can drive it: each
+ * attempt in `./stream-fallback` is a `MediaStreamConstraints` object, and passing
+ * an options bag here instead would mean the ladder had to know how to build
+ * constraints, which is exactly what it already does.
+ */
+function getUserMediaWith(constraints: MediaStreamConstraints): Promise<MediaStream> {
+	return navigator.mediaDevices.getUserMedia(constraints);
+}
+
+/**
  * audio:false on purpose. Requesting a microphone for a photo adds a permission
  * prompt and slows stream start. Constraints are "ideal", so a device that
  * cannot do 4K still connects.
+ *
+ * This is the "best effort" call on its own; `openStreamWithTimeout` is what the
+ * plugin uses, because it adds the deadline and the fallback ladder.
  */
 export async function openStream(options: OpenStreamOptions): Promise<MediaStream> {
 	const video: MediaTrackConstraints = {
@@ -39,7 +50,7 @@ export async function openStream(options: OpenStreamOptions): Promise<MediaStrea
 	};
 	if (options.deviceId) video.deviceId = { exact: options.deviceId };
 
-	return navigator.mediaDevices.getUserMedia({ audio: false, video });
+	return getUserMediaWith({ audio: false, video });
 }
 
 export function stopStream(stream: MediaStream | null | undefined): void {
@@ -74,7 +85,7 @@ export async function openStreamWithTimeout(
 	options: OpenStreamOptions,
 	timeoutMs: number = OPEN_TIMEOUT_MS,
 ): Promise<OpenOutcome> {
-	const result = await openWithFallback(options, openStream, timeoutMs, stopStream);
+	const result = await openWithFallback(options, getUserMediaWith, timeoutMs, stopStream);
 	const attempts = result.attempts.map((attempt) => attempt.id + ":" + attempt.outcome);
 
 	if (result.status === "ok") return { status: "ok", stream: result.stream, attempts };
