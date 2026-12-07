@@ -9,6 +9,7 @@ import {
 	resolveGalleryHeading,
 } from "./settings";
 import { Lang, resolveLang, translate } from "./i18n";
+import { translateExtra } from "./i18n-ptz";
 import { runDiagnostics } from "./diagnostics";
 import { matchesFolderList, normalizeFolderList } from "./folder-match";
 import { getStorageProvider } from "./storage-provider";
@@ -18,6 +19,9 @@ import { missingPhotos, notePhotos } from "./gallery-fill";
 import { insertFilesIntoGallery } from "./gallery-insert";
 import { resolvePresetForPath } from "./preset-rules";
 import { getPreset, listPresets } from "./pipeline/preset";
+import { applyControls } from "./capture/controls";
+import { PtzQueue } from "./capture/ptz-actions";
+import { MAX_PTZ_PRESETS, nextPresetIndex, PtzAxis, presetToPtzPatch, StepDirection } from "./capture/ptz";
 
 /** markdown block that renders the two inline buttons inside a note or template */
 export const ACTIONS_BLOCK = "camera-actions";
@@ -27,6 +31,24 @@ export default class Camera360LinkPlugin extends Plugin {
 	lang: Lang = "en";
 	/** last note the user worked in, kept so panel buttons can insert into it */
 	lastMarkdownFile: TFile | null = null;
+
+	/**
+	 * The queue behind the palette commands an encoder is bound to.
+	 *
+	 * Separate from the queue of the panel wheel by design: a Crown spin and a
+	 * Stream Deck key are different devices, each has to coalesce its own burst,
+	 * and neither should cancel the clicks of the other.
+	 */
+	private ptzQueue = new PtzQueue({
+		getStream: () => this.getView()?.stream ?? null,
+		getSettings: () => this.settings,
+		onError: (error) => {
+			new Notice(this.t("notice.controlsFailed", { error }));
+		},
+	});
+
+	/** which slot Next / Previous cycles from */
+	private ptzCursor = 0;
 
 	async onload(): Promise<void> {
 		/*
@@ -93,6 +115,8 @@ export default class Camera360LinkPlugin extends Plugin {
 			callback: () => runDiagnostics(this.app, this.settings, this.lang, this.manifest.version),
 		});
 
+		this.registerPtzCommands();
+
 		/*
 		 * The block processor receives the path of the note it lives in, which is a
 		 * far better insertion target than guessing from the workspace: the click
@@ -131,6 +155,120 @@ export default class Camera360LinkPlugin extends Plugin {
 		);
 
 		this.addSettingTab(new Camera360LinkSettingTab(this.app, this));
+	}
+
+	/**
+	 * The granular commands an external controller is bound to.
+	 *
+	 * A Ulanzi D200 key or a Logitech Crown profile sends a hotkey, and a hotkey can
+	 * only run a command: there is no "rotate" event a plugin can subscribe to. So
+	 * the whole PTZ surface is exposed as separate commands, one per direction,
+	 * each with a step small enough to be useful on its own when one dial click
+	 * fires it once.
+	 */
+	private registerPtzCommands(): void {
+		const steps: Array<{ id: string; name: string; axis: PtzAxis; direction: StepDirection }> = [
+			{ id: "zoom-in-step", name: this.t("cmd.zoomInStep"), axis: "zoom", direction: 1 },
+			{ id: "zoom-out-step", name: this.t("cmd.zoomOutStep"), axis: "zoom", direction: -1 },
+			{ id: "pan-left-step", name: this.t("cmd.panLeftStep"), axis: "pan", direction: -1 },
+			{ id: "pan-right-step", name: this.t("cmd.panRightStep"), axis: "pan", direction: 1 },
+			{ id: "tilt-up-step", name: this.t("cmd.tiltUpStep"), axis: "tilt", direction: 1 },
+			{ id: "tilt-down-step", name: this.t("cmd.tiltDownStep"), axis: "tilt", direction: -1 },
+		];
+
+		for (const step of steps) {
+			this.addCommand({
+				id: step.id,
+				name: step.name,
+				callback: () => this.stepPtz(step.axis, step.direction),
+			});
+		}
+
+		this.addCommand({
+			id: "reset-ptz",
+			name: this.t("cmd.resetPtz"),
+			callback: () => void this.resetPtzNow(),
+		});
+
+		this.addCommand({
+			id: "next-ptz-preset",
+			name: this.t("cmd.nextPtzPreset"),
+			callback: () => void this.cyclePtzPreset(1),
+		});
+
+		this.addCommand({
+			id: "prev-ptz-preset",
+			name: this.t("cmd.prevPtzPreset"),
+			callback: () => void this.cyclePtzPreset(-1),
+		});
+
+		for (let slot = 0; slot < MAX_PTZ_PRESETS; slot += 1) {
+			this.addCommand({
+				id: "apply-ptz-preset-" + (slot + 1),
+				name: this.t("cmd.applyPtzPreset", { slot: slot + 1 }),
+				callback: () => void this.applyPtzPreset(slot),
+			});
+		}
+	}
+
+	/** one step from a key or a dial click; the queue merges a burst into one request */
+	private stepPtz(axis: PtzAxis, direction: StepDirection): void {
+		const view = this.getView();
+		if (!view || !view.running) {
+			new Notice(this.t("notice.ptzUnavailable"));
+			return;
+		}
+		if (!this.ptzQueue.step(axis, direction)) new Notice(this.t("notice.ptzUnavailable"));
+	}
+
+	private async resetPtzNow(): Promise<void> {
+		const view = this.getView();
+		if (!view || !view.running) {
+			new Notice(this.t("notice.ptzUnavailable"));
+			return;
+		}
+		const moved = await this.ptzQueue.reset();
+		if (!moved) new Notice(this.t("panel.ptzUnsupported"));
+	}
+
+	/** the slot the user asked for by number */
+	private async applyPtzPreset(slot: number): Promise<void> {
+		const view = this.getView();
+		if (!view || !view.stream) {
+			new Notice(this.t("notice.ptzUnavailable"));
+			return;
+		}
+
+		const preset = this.settings.ptzPresets[slot];
+		if (!preset || (preset.pan === undefined && preset.tilt === undefined && preset.zoom === undefined)) {
+			new Notice(this.t("panel.ptzEmptySlot", { slot: slot + 1 }));
+			return;
+		}
+
+		try {
+			await applyControls(view.stream, presetToPtzPatch(preset));
+		} catch (error) {
+			new Notice(this.t("notice.controlsFailed", { error: String(error) }));
+			return;
+		}
+		this.ptzCursor = slot;
+		new Notice(this.t("panel.ptzApplied", { name: preset.name }));
+	}
+
+	/**
+	 * Next / Previous, skipping empty slots.
+	 *
+	 * A Stream Deck key bound to Next is the usual way to walk the five slots, and
+	 * landing on an empty one would look like a dropped press: the camera would not
+	 * move and nothing would explain why.
+	 */
+	private async cyclePtzPreset(direction: StepDirection): Promise<void> {
+		const target = nextPresetIndex(this.ptzCursor, this.settings.ptzPresets, direction);
+		if (target < 0) {
+			new Notice(this.t("notice.ptzNoPresets"));
+			return;
+		}
+		await this.applyPtzPreset(target);
 	}
 
 	/**
@@ -232,9 +370,16 @@ export default class Camera360LinkPlugin extends Plugin {
 		return this.app.workspace.getActiveFile() ?? this.lastMarkdownFile;
 	}
 
-	/** translation helper used by every interface element */
+	/**
+	 * Translation helper used by every interface element.
+	 *
+	 * The 0.8.0 strings live in their own table (see `i18n-ptz.ts`), so this asks
+	 * there first and falls back to the base dictionary. Two lookups, no behaviour
+	 * change at any call site.
+	 */
 	t(key: string, vars?: Record<string, string | number>): string {
-		return translate(this.lang, key, vars);
+		const extra = translateExtra(this.lang, key, vars);
+		return extra === null ? translate(this.lang, key, vars) : extra;
 	}
 
 	private getView(): CameraView | null {
@@ -307,8 +452,16 @@ export default class Camera360LinkPlugin extends Plugin {
 		}
 		this.lastMarkdownFile = file;
 
+		const provider = getStorageProvider(this.app, this.settings);
+		if (!provider.canList) {
+			// a WebDAV share cannot be listed synchronously, so the scan would find
+			// nothing and the command would look broken instead of unsupported
+			new Notice(this.t("settings.webdavCaveat"));
+			return;
+		}
+
 		const folder = shotFolder(this.settings, file);
-		const files = getStorageProvider(this.app).listFiles(folder);
+		const files = provider.listFiles(folder);
 		if (!files.length) {
 			new Notice(this.t("notice.fillNoFolder", { folder: folder || this.t("panel.vaultRoot") }));
 			return;
