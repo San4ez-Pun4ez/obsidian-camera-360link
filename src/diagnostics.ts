@@ -312,8 +312,8 @@ async function probeDevice(device: CameraDevice, settings: CollectionCameraSetti
  * run. Progress is reported per camera.
  *
  * The operating system comes from `Platform`, the constraint list from
- * `capture/media`: a direct `navigator` access in this file reads as platform
- * sniffing to the community review, so there is none.
+ * `capture/media`: this file reads no browser globals of its own, which is
+ * exactly what the community review asks for.
  *
  * `version` is the manifest version of the running plugin, passed in by the
  * caller, so the report cannot drift from the build that wrote it.
@@ -364,19 +364,16 @@ export async function runDiagnostics(
 		lines.push("");
 
 		const supported = supportedConstraints();
+		lines.push("## Supported constraints");
+		lines.push("");
 		if (supported) {
-			lines.push("## Supported constraints");
-			lines.push("");
 			lines.push("```json");
 			lines.push(safeJson(supported));
 			lines.push("```");
-			lines.push("");
 		} else {
-			lines.push("## Supported constraints");
-			lines.push("");
 			lines.push("not available in this environment");
-			lines.push("");
 		}
+		lines.push("");
 
 		// the header is on disk before any camera is touched
 		step = "requesting camera permission";
