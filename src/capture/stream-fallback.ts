@@ -45,7 +45,7 @@ export interface AttemptLog {
 	id: string;
 	/** `ok`, `error` or `timeout` */
 	outcome: string;
-	/** the failure name, or the resolution that was granted */
+	/** the failure name, or what the attempt produced */
 	detail: string;
 }
 
@@ -59,6 +59,12 @@ export type FallbackResult =
 	| { status: "ok"; stream: MediaStream; attempts: AttemptLog[] }
 	| { status: "error"; failure: CameraFailure; attempts: AttemptLog[] }
 	| { status: "busy"; failure: CameraFailure; attempts: AttemptLog[]; afterMs: number };
+
+/** what one attempt produced */
+type AttemptResult =
+	| { kind: "ok"; stream: MediaStream }
+	| { kind: "failure"; failure: CameraFailure }
+	| { kind: "timeout"; afterMs: number };
 
 /**
  * Reads `name` and `message` off a thrown value.
@@ -145,9 +151,7 @@ export function buildStreamAttempts(options: OpenStreamOptions): StreamAttempt[]
 	};
 	if (options.deviceId) full.deviceId = { exact: options.deviceId };
 
-	const attempts: StreamAttempt[] = [
-		{ id: "full", constraints: { audio: false, video: full } },
-	];
+	const attempts: StreamAttempt[] = [{ id: "full", constraints: { audio: false, video: full } }];
 
 	if (options.deviceId) {
 		attempts.push({
@@ -169,20 +173,20 @@ export function buildStreamAttempts(options: OpenStreamOptions): StreamAttempt[]
  * `onLateStream` and stopped there: otherwise a camera that took eleven seconds
  * would stay locked and invisible after the retry already succeeded elsewhere.
  */
-function runAttempt(
+async function runAttempt(
 	attempt: StreamAttempt,
 	open: (constraints: MediaStreamConstraints) => Promise<MediaStream>,
 	timeoutMs: number,
 	onLateStream?: (stream: MediaStream) => void,
-): Promise<{ kind: "ok"; stream: MediaStream } | { kind: "failure"; failure: CameraFailure } | { kind: "timeout"; afterMs: number }> {
+): Promise<AttemptResult> {
 	const started = performance.now();
 
 	const settled = open(attempt.constraints)
-		.then((stream) => ({ kind: "ok" as const, stream }))
-		.catch((error: unknown) => ({ kind: "failure" as const, failure: describeCameraError(error) }));
+		.then((stream): AttemptResult => ({ kind: "ok", stream }))
+		.catch((error: unknown): AttemptResult => ({ kind: "failure", failure: describeCameraError(error) }));
 
 	let timer: number | undefined;
-	const deadline = new Promise<{ kind: "timeout"; afterMs: number }>((resolve) => {
+	const deadline = new Promise<AttemptResult>((resolve) => {
 		timer = globalThis.setTimeout(() => {
 			resolve({ kind: "timeout", afterMs: Math.round(performance.now() - started) });
 		}, timeoutMs) as unknown as number;
