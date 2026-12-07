@@ -62,7 +62,7 @@ those was a finding in a real report, so each one is a test now.
 
 ## 0.7.6 — the last of the reviewer's findings
 
-- [x] `src/diagnostics.ts` contains no `navigator` at all: the constraint list moved to `calc`-free helpers in `src/capture/media.ts`
+- [x] `src/diagnostics.ts` contains no `navigator` at all: the camera-facing calls moved behind `src/capture/media.ts`, and the operating system comes from `Platform`
 - [x] Settings headings go through `Setting.setHeading()`, checked on code lines by the gate
 - [x] `obsidianmd/no-static-styles-assignment` fixed everywhere: `setCssStyles()` for the runtime rectangle and the two bars, `styles.css` for everything static
 - [x] The gate grew tests for direct style assignment, raw heading markup and `setAttr("style", …)`
