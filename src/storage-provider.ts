@@ -1,4 +1,4 @@
-import { App, normalizePath, TFile, TFolder } from "obsidian";
+import { normalizePath, TFile, TFolder } from "obsidian";
 
 export interface StorageFile {
 	/** full provider path, the form an embed needs */
@@ -59,7 +59,7 @@ export class VaultStorageProvider implements StorageProvider {
 			if (!this.app.vault.getAbstractFileByPath(current)) {
 				try {
 					await this.app.vault.createFolder(current);
-				} catch (e) {
+				} catch {
 					// a parallel capture may have created it first; harmless
 				}
 			}
