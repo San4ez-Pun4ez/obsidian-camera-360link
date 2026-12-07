@@ -89,7 +89,7 @@ export class CameraView extends ItemView {
 	async waitForReady(timeoutMs = OPEN_TIMEOUT_MS + 10000): Promise<boolean> {
 		if (!this.readyPromise) return true;
 		const ready = this.readyPromise.then(() => true);
-		const timeout = new Promise<boolean>((resolve) => setTimeout(() => resolve(false), timeoutMs));
+		const timeout = new Promise<boolean>((resolve) => window.setTimeout(() => resolve(false), timeoutMs));
 		return Promise.race([ready, timeout]);
 	}
 
@@ -741,8 +741,8 @@ export class CameraView extends ItemView {
 			const shouldInsert = options.insertImmediately ?? this.plugin.settings.autoInsert;
 			let inserted = false;
 			if (shouldInsert) {
-				// the manifest version is public API; `app.plugins` is not, so the
-				// version is passed down instead of being looked up in the registry
+				// the manifest version is public API; the plugin registry is not, so the
+				// version is passed down instead of being looked up there
 				inserted = await insertIntoGallery(
 					this.app,
 					shot,
