@@ -1,63 +1,101 @@
 # Roadmap
 
-## 0.8.2 — the gallery delete controls (released)
+## 0.8.3 — gallery layout (released)
 
-The delete affordances were the weakest part of the gallery: a glyph instead of an
-icon, reachable only with a mouse, and a bulk button that was already gone by the
-time you looked for it.
+A screenshot of a real note with three photos in a two column grid showed two
+independent bugs, and both were caused by a line that looked harmless.
 
-### What was actually wrong
+### The button only appeared on the first photo
 
-| Symptom | Cause |
-|---|---|
-| No delete button on a tablet or a touchscreen laptop | `.cc-photo-remove` was `opacity: 0` and revealed only by `:hover` / `:focus-visible`, and a touch pointer never fires `:hover` |
-| Per-photo control looked like a stray character | it carried the text `×`, not an icon |
-| The bulk button seemed to disappear | the action bar was `display: none` until at least one photo was ticked, so the control vanished exactly when the user was looking for it |
-| An icon would have vanished on re-render | `syncGalleryUi` called `setText()` on the button itself, which replaces its children — SVG included |
+`decorateGalleryPhotos` attached its controls to
 
-That last one is the trap worth naming: `setText` on the button would have thrown
-away the icon on the very next markdown re-render, which is what a disappearing
-button looks like.
+```ts
+const host = img.closest(".internal-embed") ?? img.parentElement;
+```
 
-### Fixed
+That is fine while each embed owns exactly one image. An Obsidian callout often
+renders several images inside the **same paragraph**, and then every image resolved
+to the same `<p>`. One `.cc-photo` class, one `position: relative`, and three
+buttons appended to that one element — all at `top: 4px; right: 4px`. The pile read
+as a single urn in the first photo's corner, and a click on the second or third
+photo was delivered to whichever button sat on top.
 
-- [x] **`src/ui/gallery-controls.ts`** — the buttons as a testable model: which
-      icon, which accessible name, and whether the button is enabled, decided in a
-      pure module instead of inside the renderer
-- [x] **Lucide `trash-2` on both buttons** through `setIcon()`, with `aria-label`
-      and `title`: the per-photo control is icon-only over a photograph, so its
-      accessible name is the only description it has
-- [x] **The bulk label lives in its own child span**, so `setIcon` is never wiped
-      and the count stays visible after every re-render
-- [x] **The action bar follows select mode, not the selection**: it stays put with
-      the button disabled at zero, and the button carries the count in its label
-- [x] **`@media (hover: none)`** reveals both the toolbar and the per-photo button
-      on devices without a hover pointer, plus `:focus-within` for keyboards
-- [x] Icons are sized through `.cc-photo-remove svg` and
-      `.cc-gallery-selection-delete svg`, not with an inline style
-- [x] Removal still goes through `removePhotosFromNote`, which tidies the callout
-      once per write: no doubled `>`, none under the header, none at the end
+- [x] **One card per photo, created by the renderer.** Each image is wrapped in its
+      own `.cc-photo`, which is the element that carries `position: relative` and
+      owns the trash button. A shared paragraph no longer collapses the cards.
+- [x] An existing card is reused only when it holds exactly this one image, so a
+      re-render neither nests cards nor duplicates buttons.
+- [x] Same fix covers an embed that happens to contain several images: it is not a
+      card for any of them.
+
+### The toolbar covered the second photo
+
+It was `position: absolute; top: -4px; right: 0` against the callout, and the
+callout spans the whole grid: `right: 0` therefore landed on the top-right cell,
+which in a two column grid is the second photograph.
+
+- [x] **The toolbar is a block above the grid**, inserted before `.callout-content`,
+      so it owns a row and cannot cover a photo at any column count or panel width.
+- [x] The row keeps its height while the toggle is hidden, so revealing it on hover
+      never shifts the grid underneath.
+- [x] The action bar below the grid is confirmed to be a sibling of the grid, not a
+      grid item.
+
+### The click reached the viewer
+
+The guard only covered `click`, but the image embed starts its own gesture on
+`pointerdown`: by the time `click` fired, the viewer was already being prepared.
+
+- [x] `pointerdown`, `mousedown` and `click` on both the trash and the checkbox are
+      stopped, so a press deletes and never opens the lightbox.
+
+### Structure
+
+- [x] **`src/ui/gallery-render.ts`** — the DOM work, with `setIcon` and the
+      translator injected, so the module imports nothing from `obsidian` and can be
+      rendered in JSDOM
+- [x] `src/ui/gallery-photos.ts` is now the Obsidian shell: the confirmation modal,
+      the note edit and the file move
 
 ### Tests
 
-- [x] `test/gallery-controls.test.ts`: the model for both modes, the disabled
-      state at zero, the count reaching the label, and source-level assertions that
-      `setIcon` is called for both buttons, that no `×` glyph is left, and that
-      `setText` is never called on the icon host
-- [x] Removal from the real template shape: an empty callout in the middle of the
-      note followed by `---`, two photos inserted, both then deleted — the callout
-      keeps its header, no bare `>` survives, and the rest of the note is untouched
+- [x] **`test/gallery-dom.test.ts`** (JSDOM): three photos give three cards and
+      three buttons, each inside its own card; three images in one paragraph still
+      give three cards — the exact regression; a re-render does not stack buttons;
+      the toolbar is outside the grid and outside every card, and precedes the grid;
+      the action bar follows it; a click on the second photo's trash deletes the
+      second photo; the click never reaches the document, so the viewer cannot open;
+      select mode enables the bulk button at one photo and removes exactly the
+      ticked ones
+- [x] `jsdom` added as a dev dependency; that one bundle is built with
+      `--packages=external`, so the rest of the suite stays dependency free
+
+### Honest limits
+
+- JSDOM has **no layout**, so "the toolbar does not overlap the photo" is asserted
+  as structure — a sibling that precedes the grid — not as pixel geometry. That is
+  the part a unit test can honestly check; the pixels need a live vault, and the
+  screenshot that prompted this release.
+- The trash button is revealed on `:hover` / `:focus-within` and always visible
+  under `@media (hover: none)`. A hybrid device that reports a hover-capable pointer
+  and is used by touch still needs the CSS media query to be right; that is a
+  browser decision, not a plugin one.
+
+## 0.8.2 — the gallery delete controls
+
+- [x] Lucide `trash-2` on both delete buttons through `setIcon()`, with `aria-label` and `title`
+- [x] The bulk label lives in its own child span, so `setIcon` is never wiped by `setText`
+- [x] The action bar follows select mode, not the selection: disabled at zero instead of hidden
+- [x] `@media (hover: none)` reveals the controls on touch devices
+- [x] Removal still tidies the callout once per write: no doubled `>`, none under the header, none at the end
 
 ## 0.8.1 — live-camera fixes
 
-Two bugs found by testing 0.8.0 on an actual Insta360 Link.
-
-- [x] **An existing `> [!cc-gallery]` wins over the heading**: the search starts with a document-wide scan, so a template with its own empty callout no longer gains a second `## Галерея` at the bottom of the file
+- [x] **An existing `> [!cc-gallery]` wins over the heading**: a document-wide scan first, so a template with its own empty callout no longer gains a second `## Галерея` at the bottom
 - [x] `## Галерея` is created only when the document has no gallery callout at all
 - [x] **PTZ step bounds 0.1 % … 25 %**, sliders in tenths, `clampPtzStep` keeps one decimal
 - [x] New defaults: 0.5 % for pan and tilt, 2 % for zoom
-- [x] `stepSizeFor` trims floating noise, because 1 % of ±522000 is ten thousand units and 0.1 % has to be exact
-- [x] A stored `10` — the 0.8.0 default — is upgraded to the new default per axis; any other value is only clamped
+- [x] `stepSizeFor` trims floating noise; a stored `10` from 0.8.0 is upgraded per axis
 
 ## 0.8.0 — PTZ, encoders, burst and remote storage
 
