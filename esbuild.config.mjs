@@ -1,6 +1,6 @@
 import esbuild from "esbuild";
 import process from "process";
-import builtins from "builtin-modules";
+import { builtinModules } from "node:module";
 
 const banner = `/*
 Camera 360Link - bundled build.
@@ -28,7 +28,8 @@ const context = await esbuild.context({
 		"@lezer/common",
 		"@lezer/highlight",
 		"@lezer/lr",
-		...builtins,
+		// node builtins come from the runtime, not from a devDependency
+		...builtinModules,
 	],
 	format: "cjs",
 	target: "es2018",
