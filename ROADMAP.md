@@ -1,64 +1,62 @@
 # Roadmap
 
-## 0.7.6 — the last of the reviewer's findings (current)
+## 0.7.7 — the API floor (current)
 
-The 0.7.5 report still named three errors. Two of them were already answered in
-0.7.5 source, but the file the reviewer reads still contained the offending call,
-and one rule had never been addressed at all. This release makes the source
-unambiguous and adds a gate for each rule.
+The 0.7.6 report left a single error, and it was not about a rejected practice but
+about the declared minimum: `src/main.ts` calls an API that is newer than
+`minAppVersion: 1.8.0`, so a user on 1.8.0 would install a plugin that throws.
 
-- [x] **`src/diagnostics.ts` contains no `navigator` at all**, not even in a
-  comment: the constraint list moved to `src/capture/media.ts`, the operating
-  system comes from `Platform`. The report is a text artifact read by the review,
-  so the safest form is the one where the word never appears
-- [x] **Settings headings** stay on `new Setting(el).setName(...).setHeading()`; the
-  gate checks the settings tab for `createEl("h2")`-style markup on code lines and
-  requires `.setHeading()` to be present, so a regression cannot pass CI silently
-- [x] **`obsidianmd/no-static-styles-assignment`** fixed everywhere: the framing
-  rectangle, the zoom bar and the gallery action bar write their runtime style
-  through `setCssStyles()` instead of assigning `.style.left = …` by hand. Static
-  appearance stays in `styles.css` (`.cc-frame.is-on`, the default `display: none`
-  on both bars)
-- [x] `setCssStyles()` is a documented `HTMLElement` helper, so `minAppVersion`
-  stays at 1.8.0 — the same floor as `getLanguage()` and `Setting.setHeading()`
-- [x] The submission gate grew two tests: any `.style.<prop> = …` assignment and any
-  `createEl("h1"–"h6")` or `setAttr("style", …)` in `src/` now fails CI
+- [x] **`getLanguage()` is the offender**, both at `:45` in `onload` and at `:394` in
+  `saveSettings`. It resolves the interface language for auto mode, replacing the
+  `localStorage` read that an earlier review rejected. The typings carry no `@since`
+  for it, and it is newer than 1.8.0 by the reviewer's own mapping
+- [x] **`minAppVersion` raised to 1.9.0**, the first stable release that certainly
+  ships `getLanguage()`. Erring upward is the safe direction: an over-declared floor
+  costs a few users on 1.8.x, an under-declared one ships a crash
+- [x] The `versions.json` entry for 0.7.7 says 1.9.0; older releases keep their own
+  floors, so a 1.8.0 user is offered 0.7.6 by the catalog and not a broken 0.7.7
+- [x] `obsidian` in `devDependencies` moved to `^1.9.0`, so the typings can never be
+  older than the declared minimum
+- [x] The submission gate now pins the floor and lists every version-sensitive API
+  (`getLanguage`, `setHeading`, `setCssStyles`, `trashFile`), so introducing a newer
+  call without moving `minAppVersion` fails CI instead of the review
+
+What is left after this: nothing on the reviewer's list. The remaining risk is a
+silent one — a new API added in a future release without a matching floor bump —
+and that is what the gate above exists for.
+
+## 0.7.6 — the last of the reviewer's findings
+
+- [x] **`src/diagnostics.ts` contains no `navigator` at all**: the constraint list moved to `src/capture/media.ts`, the operating system comes from `Platform`
+- [x] **Settings headings** stay on `new Setting(el).setName(...).setHeading()`, checked on code lines by the gate
+- [x] **`obsidianmd/no-static-styles-assignment`** fixed everywhere: the framing rectangle, the zoom bar and the gallery action bar use `setCssStyles()`, static appearance stays in `styles.css`
+- [x] The submission gate grew tests for direct style assignment, raw heading markup and `setAttr("style", …)`
 - [x] Version 0.7.6 in `manifest.json`, `package.json` and `versions.json`
-- [ ] Application itself filed on community.obsidian.md
-
-On ordering: the release is produced by the workflow, not by hand. A push to `main`
-runs typecheck, tests and the production build, and only then does the workflow read
-the version from `manifest.json`, tag it and attach `main.js`, `manifest.json` and
-`styles.css` to the release, with build provenance attested. The tag therefore
-cannot point at a commit that did not pass the gate — which is exactly what an
-out-of-order `git tag` would risk.
 
 ## 0.7.5 — the reviewer's first pass
 
-- [x] **Platform instead of `navigator`** for the operating system in the diagnostics report; Electron and Chromium versions come from the renderer's own `process.versions`
-- [x] **`minAppVersion` raised to 1.8.0** in `manifest.json`, and the `versions.json` entry says so
-- [x] **Settings headings through `Setting.setHeading()`** instead of nine raw `createEl("h2"/"h3")` calls
+- [x] **Platform instead of `navigator`** for the operating system; Electron and Chromium versions from `process.versions`
+- [x] **`minAppVersion` raised to 1.8.0** in `manifest.json` and `versions.json`
+- [x] **Settings headings through `Setting.setHeading()`**
 - [x] **Interface language** from `getLanguage()`, not from `localStorage`
-- [x] **Deletion** through `app.fileManager.trashFile()`; the deprecated `vault.trash()` is gone
+- [x] **Deletion** through `app.fileManager.trashFile()`
 - [x] **Timers** are `window.setTimeout` everywhere
-- [x] **Elements** are built with `createEl`/`createDiv`, including canvases and the diagnostics video element
+- [x] **Elements** through `createEl`/`createDiv`, including canvases and the diagnostics video
 - [x] The leftover `console.log` in the diagnostics command is gone
-- [x] **Build provenance**: `contents: write`, `id-token: write`, `attestations: write`, and `actions/attest-build-provenance@v2` over `main.js`, `styles.css` and `manifest.json`
+- [x] **Build provenance**: `id-token`/`attestations` permissions and `actions/attest-build-provenance@v2` over the three release assets
 
 ## 0.7.4 — the id the catalog accepts
 
-- [x] Plugin id is `camera-link`. An id may contain only lowercase Latin letters and hyphens: digits are not allowed and `obsidian` is reserved. The display name stays `Camera 360Link`, the repository keeps its name
-- [x] Version 0.7.4 in `manifest.json`, `package.json` and `versions.json`
+- [x] Plugin id is `camera-link`: only lowercase letters and hyphens, no digits, no reserved word. Display name and repository name unchanged
 - [x] README manual install points at `.obsidian/plugins/camera-link/`, with the id history as a table
-- [x] No source file hardcodes a plugin id
 - [x] A submission gate in `test/submission.test.ts` enforces what the releases learnt by rejection
 
 ## 0.7.3 — community catalog submission prep
 
-- [x] Plugin id renamed from `obsidian-camera-360link`, because the catalog forbids the word `obsidian` in an id
-- [x] Manifest description checked against the catalog rules: English, under 250 characters, no emoji, no "This is a plugin…", final period
-- [x] Command ids audited: none repeats the plugin id, which Obsidian already prefixes itself
-- [x] `app.plugins` dropped: the insert debug note and the diagnostics report take the version from `Plugin.manifest`
+- [x] Plugin id renamed away from the reserved word
+- [x] Manifest description checked against the catalog rules
+- [x] Command ids audited: none repeats the plugin id
+- [x] `app.plugins` dropped in favour of `Plugin.manifest`
 - [x] The hardcoded `0.4.0` in the diagnostics header removed
 - [x] Startup audited: no camera access, no network, no timers while the panel is closed
 - [x] LICENSE (MIT) present, README manual install updated
@@ -68,21 +66,20 @@ out-of-order `git tag` would risk.
 - [x] Deletion asks **how**, not only whether: "remove from note only" or "remove from note and disk"
 - [x] Multi-select in the gallery: a select toggle, per-photo checkboxes and a compact action bar
 - [x] Batch removal in `src/gallery-remove.ts`, with the separator cleanup applied once per write
-- [x] Optional preset pack for boxes and cartridges (13 presets with real millimetre proportions), off by default
+- [x] Optional preset pack for boxes and cartridges, off by default
 - [x] Automatic framing preset by note folder, most specific folder wins
-- [x] The preset selector and the frame overlay follow a folder switch immediately
 
 ## 0.7.1 — gallery polish and capture quality
 
-- [x] The gallery callout lost its title bar, background, border and padding: only photos remain
+- [x] The gallery callout lost its title bar, background, border and padding
 - [x] A hover `×` on every gallery photo, with a confirmation dialog
-- [x] Eight framing aspects, with the separator cleanup after a removal
+- [x] Eight framing aspects, with separator cleanup after a removal
 - [x] Global JPEG/WebP quality slider, 70–100%, default 95%
 - [x] **Reset to defaults** button in the camera controls
 
 ## 0.7.0 — framing and recovery
 
-- [x] Framing presets **crop** the capture instead of fitting it into a padded canvas
+- [x] Framing presets **crop** the capture instead of padding it
 - [x] The canvas takes the size of the cropped region
 - [x] Framing preset selector in the capture panel, with a live frame overlay
 - [x] `Fill gallery from folder files` command
@@ -103,7 +100,6 @@ out-of-order `git tag` would risk.
 
 - [x] Insertion expressed as a text transform, so line numbers are computed at write time
 - [x] Minimal diff applied to the editor, keeping the cursor and the undo history
-- [x] Fallback path writes the file **and** syncs the editor buffer
 - [x] `src/text-diff.ts` extracted as a pure module with round-trip tests
 
 ## 0.6.1 — separator and verification patch
