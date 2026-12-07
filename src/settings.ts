@@ -167,16 +167,24 @@ export function clampImageQuality(value: unknown): number {
 }
 
 /**
+ * Reads whatever was stored in `data.json` into a partial settings object.
+ *
+ * `Object.assign` copies own enumerable properties and needs no assertion: the
+ * stored value stays `unknown`, a non-object is treated as "nothing stored", and
+ * the copy is typed as `Partial<CollectionCameraSettings>` by the annotation
+ * alone. That is what `no-unnecessary-type-assertion` asks for.
+ */
+function storedOverrides(stored: unknown): Partial<CollectionCameraSettings> {
+	if (typeof stored !== "object" || stored === null) return {};
+	return Object.assign({}, stored);
+}
+
+/**
  * Merges stored data over the defaults and repairs values that an earlier
  * version wrote in a form the current code cannot honour.
  */
 export function migrateSettings(stored: unknown): CollectionCameraSettings {
-	const overrides: Partial<CollectionCameraSettings> =
-		typeof stored === "object" && stored !== null ? (stored as Partial<CollectionCameraSettings>) : {};
-
-	// Object.assign over the defaults already yields a complete settings object,
-	// so the result needs no second assertion
-	const merged: CollectionCameraSettings = Object.assign({}, DEFAULT_SETTINGS, overrides);
+	const merged: CollectionCameraSettings = Object.assign({}, DEFAULT_SETTINGS, storedOverrides(stored));
 
 	merged.filenameTemplate = repairTemplate(merged.filenameTemplate);
 
