@@ -4,11 +4,15 @@ import { CameraDevice, Shot } from "../types";
 import { findDeviceByLabel, listCameras, warmUpPermissions } from "../capture/devices";
 import {
 	describeCapabilities,
+	describeFailure,
 	OPEN_TIMEOUT_MS,
 	openStreamWithTimeout,
+	READY_TIMEOUT_MS,
 	stopStream,
 	streamInfo,
+	waitForVideoReady,
 } from "../capture/stream";
+import { CameraFailure, CameraFailureKind, classifyCameraFailure } from "../capture/stream-fallback";
 import { captureStill } from "../capture/photo";
 import {
 	applyCameraPreset,
@@ -426,6 +430,45 @@ export class CameraView extends ItemView {
 		await this.startCamera();
 	}
 
+	// ---------------------------------------------------------------- start-up failure
+
+	/**
+	 * A hint that names the actual cause instead of blaming a busy device.
+	 *
+	 * `NotAllowedError` is a Windows or macOS privacy switch, `NotReadableError` is
+	 * another application holding the device, `OverconstrainedError` is a driver
+	 * refusing the request, and `Timeout` is a camera that never woke up. Printing
+	 * one "not responding" for all four is what made a working office webcam look
+	 * broken, so the notice says which one it was and what usually fixes it.
+	 */
+	private failureHint(kind: CameraFailureKind, afterMs?: number): string {
+		switch (kind) {
+			case "permission":
+				return this.t("notice.cameraHintPermission");
+			case "constraints":
+				return this.t("notice.cameraHintConstraints");
+			case "device":
+				return this.t("notice.cameraHintDevice");
+			case "missing":
+				return this.t("notice.cameraHintMissing");
+			case "timeout":
+				return this.t("notice.cameraHintTimeout", { timeout: String(afterMs ?? OPEN_TIMEOUT_MS) });
+			default:
+				return this.t("notice.cameraBusy");
+		}
+	}
+
+	/** the full notice: what the browser said, what it means, what was tried */
+	private failureNotice(failure: CameraFailure, attempts: string[], afterMs?: number): string {
+		const kind = classifyCameraFailure(failure.name);
+		const head = this.t("notice.cameraFailedWith", {
+			name: failure.name,
+			message: failure.message || this.t("notice.cameraAttempts", { list: attempts.join(", ") }),
+		});
+		const tried = this.t("notice.cameraAttempts", { list: attempts.join(", ") });
+		return [head, this.failureHint(kind, afterMs), tried].join(" ");
+	}
+
 	// ---------------------------------------------------------------- grid
 
 	private applyGridState(): void {
@@ -817,15 +860,16 @@ export class CameraView extends ItemView {
 			OPEN_TIMEOUT_MS,
 		);
 
-		if (opened.status === "busy") {
-			this.setStatus(this.t("notice.cameraBusy"));
-			new Notice(this.t("notice.cameraBusy"));
-			this.renderControls();
-			this.updatePowerButton();
-			return;
-		}
-		if (opened.status === "error") {
-			this.setStatus(this.t("panel.cameraError", { error: opened.error }));
+		/*
+		 * Both branches carry the browser's own failure and the attempts that led to
+		 * it, so the notice can name the cause: a privacy switch, a resolution the
+		 * driver refused, a device another process holds, or a camera that never
+		 * answered within the deadline.
+		 */
+		if (opened.status !== "ok") {
+			const afterMs = opened.status === "busy" ? opened.afterMs : undefined;
+			this.setStatus(this.t("panel.cameraError", { error: describeFailure(opened.failure) }));
+			new Notice(this.failureNotice(opened.failure, opened.attempts, afterMs), 12000);
 			this.renderControls();
 			this.updatePowerButton();
 			return;
@@ -841,6 +885,12 @@ export class CameraView extends ItemView {
 			} catch {
 				/* autoplay race, harmless */
 			}
+
+			// a stream that opened is not a stream that renders: wait for the sensor
+			const ready = await waitForVideoReady(this.videoEl);
+			if (!ready) {
+				new Notice(this.t("notice.cameraNoFrame", { timeout: String(READY_TIMEOUT_MS) }), 8000);
+			}
 		}
 
 		this.currentLabel = label;
@@ -852,7 +902,8 @@ export class CameraView extends ItemView {
 		const info = streamInfo(this.stream);
 		const caps = describeCapabilities(this.stream);
 		const capText = caps.length ? " | UVC: " + caps.join(", ") : "";
-		this.setStatus(info.width + "×" + info.height + capText + " | " + label);
+		const retryText = opened.attempts.length > 1 ? " | " + opened.attempts.join(", ") : "";
+		this.setStatus(info.width + "×" + info.height + capText + " | " + label + retryText);
 		this.updatePowerButton();
 		this.renderTarget();
 		this.renderPtz();
