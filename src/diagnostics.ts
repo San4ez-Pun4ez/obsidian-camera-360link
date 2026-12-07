@@ -37,9 +37,9 @@ function safeJson(value: unknown): string {
 /**
  * The operating system as Obsidian reports it.
  *
- * Sniffing `navigator.userAgent` for this is both unreliable inside Electron and
- * disallowed by the community review, so the public `Platform` helpers are the
- * only source here.
+ * Sniffing `navigator.userAgent` for this is unreliable inside Electron and is
+ * rejected by the community review, so the public `Platform` helpers are the only
+ * source here.
  */
 function describePlatform(): string {
 	const os = Platform.isWin
@@ -51,6 +51,12 @@ function describePlatform(): string {
 				: "unknown";
 	const kind = Platform.isMobile ? "mobile" : "desktop";
 	return os + " (" + kind + ")";
+}
+
+/** Electron and Chromium versions, when the renderer exposes them */
+function rendererVersions(): Record<string, string> | null {
+	const proc = (window as any).process as { versions?: Record<string, string> } | undefined;
+	return proc && proc.versions ? proc.versions : null;
 }
 
 async function sleep(ms: number): Promise<void> {
@@ -306,8 +312,7 @@ async function probeDevice(device: CameraDevice, settings: CollectionCameraSetti
  * run. Progress is reported per camera.
  *
  * `version` is the manifest version of the running plugin, passed in by the
- * caller. It used to be a hardcoded constant, which drifted two releases behind
- * and made every report name the wrong build.
+ * caller, so the report cannot drift from the build that wrote it.
  *
  * The report body is intentionally in English: it is a technical artifact meant
  * to be pasted into an issue. Only the notifications are localized.
@@ -335,10 +340,16 @@ export async function runDiagnostics(
 	};
 
 	try {
+		const versions = rendererVersions();
+
 		lines.push("# Camera 360Link diagnostics");
 		lines.push("");
 		lines.push("- started: " + startedAt);
 		lines.push("- plugin version: " + version);
+		lines.push("- operating system: " + describePlatform());
+		lines.push("- Electron: " + (versions?.electron ?? "?"));
+		lines.push("- Chromium: " + (versions?.chrome ?? "?"));
+		lines.push("- Node in renderer: " + (versions?.node ?? "?"));
 		lines.push("- requested resolution: " + settings.requestWidth + "×" + settings.requestHeight);
 		lines.push("- preset: " + settings.presetId);
 		lines.push("- image format: " + settings.imageFormat);
@@ -347,27 +358,6 @@ export async function runDiagnostics(
 		lines.push("- open timeout per device: " + OPEN_TIMEOUT_MS + " ms");
 		lines.push("- virtual cameras probed: " + (includeVirtual ? "yes" : "no (disabled in settings)"));
 		lines.push("");
-
-		/*
-		 * Electron and Chromium versions come from the renderer process object,
-		 * which is what Obsidian runs in; the operating system comes from `Platform`
-		 * rather than from user-agent sniffing.
-		 */
-		const proc = window.process;
-		if (proc && proc.versions) {
-			lines.push("## Environment");
-			lines.push("");
-			lines.push("- operating system: " + describePlatform());
-			lines.push("- Electron: " + (proc.versions.electron ?? "?"));
-			lines.push("- Chromium: " + (proc.versions.chrome ?? "?"));
-			lines.push("- Node in renderer: " + (proc.versions.node ?? "?"));
-			lines.push("");
-		} else {
-			lines.push("## Environment");
-			lines.push("");
-			lines.push("- operating system: " + describePlatform());
-			lines.push("");
-		}
 
 		try {
 			const supported = navigator.mediaDevices.getSupportedConstraints();
