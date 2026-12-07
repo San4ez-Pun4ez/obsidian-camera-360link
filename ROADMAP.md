@@ -1,13 +1,49 @@
 # Roadmap
 
-## 0.7.4 — the id the catalog accepts (current)
+## 0.7.5 — the reviewer's three errors (current)
+
+The community reviewer runs ESLint with the `obsidianmd` ruleset. It rejected
+0.7.4 with three errors and a list of warnings; this release answers all of them.
+
+- [x] **Platform instead of `navigator`**: the diagnostics report no longer sniffs
+  `navigator.userAgent` for the operating system. It uses `Platform.isWin`,
+  `isMacOS`, `isLinux` and `isMobile`, and the Electron and Chromium versions come
+  from the renderer's own `process.versions`
+- [x] **`minAppVersion` raised to 1.8.0** in `manifest.json`, and the 0.7.5 entry in
+  `versions.json` says so: the code calls `getLanguage()`, `Setting.setHeading()`,
+  `FileManager.trashFile()` and the DOM helpers, which is the floor the reviewer
+  checks every call against. `obsidian` in `devDependencies` was bumped to `^1.8.0`
+  so the typings cannot be older than the declared minimum
+- [x] **Settings headings through the documented pattern**: nine raw
+  `createEl("h2"/"h3")` calls became `new Setting(el).setName(...).setHeading()`
+- [x] **Interface language** comes from `getLanguage()`, not from
+  `localStorage.getItem("language")`. `i18n.ts` stays free of Obsidian imports: the
+  language is passed into `resolveLang(setting, appLanguage)`
+- [x] **Deletion** goes through `app.fileManager.trashFile()`; the deprecated
+  `vault.trash()` is gone, so the user's "deleted files" preference is honoured
+- [x] **Timers** are `window.setTimeout` everywhere (`diagnostics.ts`, `target.ts`,
+  `CameraView.ts`)
+- [x] **Elements** are built with `createEl`/`createDiv`, including the canvases and
+  the diagnostics video element: no `document.createElement` remains
+- [x] The leftover `console.log` in the diagnostics command is gone; the report
+  still goes to the note and to the console through the command's own return value
+- [x] **Build provenance**: the workflow now asks for `contents: write`,
+  `id-token: write` and `attestations: write`, and attests `main.js`, `styles.css`
+  and `manifest.json` with `actions/attest-build-provenance@v2`, so anyone can run
+  `gh attestation verify` on an asset and see the commit that produced it
+- [x] The submission gate in `test/submission.test.ts` grew to cover every finding:
+  id alphabet, description rules, version sync, the API floor, `navigator`,
+  `localStorage`, `document.createElement`, `vault.trash` and raw heading markup.
+  The gate reads code lines only, so a comment that explains why an API is avoided
+  is documentation, not a violation
+
+## 0.7.4 — the id the catalog accepts
 
 - [x] Plugin id is `camera-link`. The validator rejected `camera-360link`: an id may contain only lowercase Latin letters and hyphens, so digits are not allowed, and the word `obsidian` is reserved. The display name stays `Camera 360Link`, the repository keeps its name
 - [x] Version 0.7.4 in `manifest.json`, `package.json` and `versions.json`
 - [x] README manual install points at `.obsidian/plugins/camera-link/`, and the id history is a table: `obsidian-camera-360link` up to 0.7.2, `camera-360link` in 0.7.3, `camera-link` from 0.7.4
 - [x] No source file hardcodes a plugin id; the view type `camera-360link-view` and the console tags are not ids and stay, so an open panel still restores after the update
-- [x] A submission gate in `test/submission.test.ts` now enforces what three releases learnt by rejection: the id alphabet, the description rules, the manifest/package/versions sync, no `innerHTML`, no `app.plugins`, an MIT `LICENSE`
-- [ ] Application itself filed on community.obsidian.md
+- [x] A submission gate in `test/submission.test.ts` now enforces what three releases learnt by rejection
 
 What an id change costs: settings live in `data.json` inside the plugin folder, so the
 new id starts with an empty settings file. The README explains the one-time copy. This
@@ -147,4 +183,4 @@ runs on the home NAS or a small Ubuntu box on the same LAN.
 
 - [ ] Strict TypeScript across the codebase
 - [ ] Catalog listing kept in sync with every release: tag, manifest and `versions.json` identical
-- [ ] The submission gate in `test/submission.test.ts` stays green, so an id or a description cannot drift again
+- [ ] The submission gate in `test/submission.test.ts` stays green, so an id, a description or a rejected API cannot drift again
