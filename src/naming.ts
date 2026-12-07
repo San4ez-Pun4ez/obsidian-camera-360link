@@ -9,12 +9,36 @@ import { StorageProvider } from "./storage-provider";
  * Note the "#": it is legal on disk but breaks every wikilink embed, because
  * Obsidian reads `![[file#1.jpg]]` as "file, heading 1.jpg". File name templates
  * therefore cannot use it, and the default index separator is the numero sign.
+ *
+ * Only `\` and `]` are escaped here, and `^` is not the first character, so the
+ * class stays literal. Control characters are not in this class on purpose: a
+ * `\u0000-\u001f` range inside a class is what `no-control-regex` flags, and a
+ * code-point check says the same thing more clearly.
  */
-const ILLEGAL = /[<>:"/\\|?*\[\]#^\u0000-\u001F]/g;
-const EMOJI = /[\u{1F300}-\u{1FAFF}\u{1F000}-\u{1F02F}\u{2600}-\u{27BF}\u{FE0F}\u{2190}-\u{21FF}]/gu;
+const ILLEGAL = /[<>:"/\\|?*[\]^#]/g;
+
+/**
+ * Emoji and the variation selector that follows them.
+ *
+ * The selector sits in its own alternative rather than inside the class: a
+ * combining mark in a character class is what `no-misleading-character-class`
+ * reports, because the class then looks like it matches a base character plus its
+ * modifier while it really matches either of them.
+ */
+const EMOJI = /[\u{1F300}-\u{1FAFF}\u{1F000}-\u{1F02F}\u{2600}-\u{27BF}\u{2190}-\u{21FF}]|\uFE0F/gu;
+
+/** drops control characters, which no regex in this file has to describe */
+function stripControl(input: string): string {
+	let out = "";
+	for (const char of input) {
+		const code = char.codePointAt(0) ?? 0;
+		out += code < 0x20 || code === 0x7f ? "-" : char;
+	}
+	return out;
+}
 
 export function sanitizeName(input: string, maxLen = 110): string {
-	let s = (input ?? "").replace(EMOJI, "").replace(ILLEGAL, "-");
+	let s = stripControl(input ?? "").replace(EMOJI, "").replace(ILLEGAL, "-");
 	s = s.replace(/\s+/g, " ").trim();
 	// Windows silently drops trailing dots and spaces, which makes the file
 	// unreachable by the path that was just written.
