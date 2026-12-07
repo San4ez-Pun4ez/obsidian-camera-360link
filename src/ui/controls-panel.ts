@@ -1,5 +1,13 @@
 import type { CameraPreset } from "../types";
-import { hasAnyControl, RangeCap, readControls, readState, resetCameraPatch } from "../capture/controls";
+import {
+	CameraModeKey,
+	CameraNumberKey,
+	hasAnyControl,
+	RangeCap,
+	readControls,
+	readState,
+	resetCameraPatch,
+} from "../capture/controls";
 import { renderPresetsPanel } from "./presets-panel";
 
 export interface ControlsPanelOptions {
@@ -29,6 +37,9 @@ export interface ControlsHandle {
  * Collapsible camera controls, built strictly from what the connected track
  * reports. A device without pan and tilt gets no PTZ group at all, so no slider
  * can ever be shown for a control the camera does not have.
+ *
+ * The current values come from `readState`, which is typed as `CameraState`, so a
+ * slider reads `state.zoom` instead of casting the settings object to `any`.
  */
 export function renderControlsPanel(options: ControlsPanelOptions): ControlsHandle | null {
 	const { host, stream, t, queueApply } = options;
@@ -40,11 +51,13 @@ export function renderControlsPanel(options: ControlsPanelOptions): ControlsHand
 		return null;
 	}
 
+	const state = readState(stream);
+
 	/** current slider elements, needed when a mode select switches to manual */
 	const inputs: Record<string, HTMLInputElement> = {};
 	const values: Record<string, HTMLElement> = {};
 
-	const addSlider = (parent: HTMLElement, key: string, labelKey: string, cap: RangeCap | undefined): void => {
+	const addSlider = (parent: HTMLElement, key: CameraNumberKey, labelKey: string, cap: RangeCap | undefined): void => {
 		if (!cap) return;
 		const row = parent.createDiv({ cls: "cc-ctl-row" });
 		row.createSpan({ text: t(labelKey), cls: "cc-ctl-label" });
@@ -56,7 +69,6 @@ export function renderControlsPanel(options: ControlsPanelOptions): ControlsHand
 		input.max = String(cap.max);
 		input.step = String(cap.step && cap.step > 0 ? cap.step : 1);
 
-		const state = readState(stream) as any;
 		const initial = state[key];
 		if (typeof initial === "number" && Number.isFinite(initial)) {
 			input.value = String(initial);
@@ -73,9 +85,11 @@ export function renderControlsPanel(options: ControlsPanelOptions): ControlsHand
 		});
 	};
 
+	const selects: Record<string, HTMLSelectElement> = {};
+
 	const addModeSelect = (
 		parent: HTMLElement,
-		key: string,
+		key: CameraModeKey,
 		labelKey: string,
 		modes: string[] | undefined,
 	): void => {
@@ -88,8 +102,8 @@ export function renderControlsPanel(options: ControlsPanelOptions): ControlsHand
 			const option = select.createEl("option", { text: mode });
 			option.value = mode;
 		}
-		const state = readState(stream) as any;
-		if (typeof state[key] === "string" && modes.includes(state[key])) select.value = state[key];
+		const current = state[key];
+		if (typeof current === "string" && modes.includes(current)) select.value = current;
 
 		select.addEventListener("change", () => {
 			const patch: Record<string, unknown> = { [key]: select.value };
@@ -104,12 +118,9 @@ export function renderControlsPanel(options: ControlsPanelOptions): ControlsHand
 				if (slider) patch.colorTemperature = Number(slider.value);
 			}
 			queueApply(patch);
-			selects[key] = select;
 		});
 		selects[key] = select;
 	};
-
-	const selects: Record<string, HTMLSelectElement> = {};
 
 	const details = host.createEl("details", { cls: "cc-ctl-block" });
 	const summary = details.createEl("summary", { text: t("panel.controls") });
