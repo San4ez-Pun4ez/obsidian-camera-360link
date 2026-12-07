@@ -1,23 +1,30 @@
 # Roadmap
 
-## 0.7.3 — community catalog submission prep (current)
+## 0.7.4 — the id the catalog accepts (current)
 
-- [x] Plugin id renamed from `obsidian-camera-360link` to `camera-360link`: the catalog forbids the word `obsidian` in an id. The GitHub repository keeps its name; only the folder Obsidian stores the plugin in changes
+- [x] Plugin id is `camera-link`. The validator rejected `camera-360link`: an id may contain only lowercase Latin letters and hyphens, so digits are not allowed, and the word `obsidian` is reserved. The display name stays `Camera 360Link`, the repository keeps its name
+- [x] Version 0.7.4 in `manifest.json`, `package.json` and `versions.json`
+- [x] README manual install points at `.obsidian/plugins/camera-link/`, and the id history is a table: `obsidian-camera-360link` up to 0.7.2, `camera-360link` in 0.7.3, `camera-link` from 0.7.4
+- [x] No source file hardcodes a plugin id; the view type `camera-360link-view` and the console tags are not ids and stay, so an open panel still restores after the update
+- [x] A submission gate in `test/submission.test.ts` now enforces what three releases learnt by rejection: the id alphabet, the description rules, the manifest/package/versions sync, no `innerHTML`, no `app.plugins`, an MIT `LICENSE`
+- [ ] Application itself filed on community.obsidian.md
+
+What an id change costs: settings live in `data.json` inside the plugin folder, so the
+new id starts with an empty settings file. The README explains the one-time copy. This
+is the second move in two releases and the last one available: after the catalog
+listing an id cannot change again without losing the settings a second time, which is
+why the gate above exists — the rule is now tested, not remembered.
+
+## 0.7.3 — community catalog submission prep
+
+- [x] Plugin id renamed from `obsidian-camera-360link`, because the catalog forbids the word `obsidian` in an id (corrected again in 0.7.4: digits are not allowed either)
 - [x] Manifest description checked against the catalog rules: English, under 250 characters, no emoji, no "This is a plugin…", final period
-- [x] Version 0.7.3 in `manifest.json`, `package.json` and `versions.json`, so the release tag, the manifest and the compatibility table agree
 - [x] Command ids audited: none repeats the plugin id, which Obsidian already prefixes itself
 - [x] `app.plugins` dropped: the insert debug note and the diagnostics report take the version from `Plugin.manifest`, a public field, instead of the internal plugin registry
 - [x] The hardcoded `0.4.0` in the diagnostics header removed — every report used to name a build two releases old
 - [x] Startup audited: with the panel closed and the folder rules off, loading the plugin only reads settings and registers the view, the commands, the block processors and two workspace events. No camera access, no network, no timers
 - [x] DOM audited: every element is built through `createEl`/`setText`, no `innerHTML` anywhere
-- [x] LICENSE (MIT) present, README manual install points at `.obsidian/plugins/camera-360link/`, with a note on copying `data.json` from the old folder
-- [ ] Application itself filed on community.obsidian.md
-
-What the id change costs the existing users: settings live in `data.json` inside the
-plugin folder, so the new id starts with an empty settings file. The README explains
-the one-time copy from `.obsidian/plugins/obsidian-camera-360link/`. A released
-plugin cannot change its id again without losing settings a second time, which is
-why the move happens now, before the catalog listing rather than after it.
+- [x] LICENSE (MIT) present, README manual install updated for the new folder
 
 ## 0.7.2 — delete modes, batch selection and folder framing
 
@@ -140,3 +147,4 @@ runs on the home NAS or a small Ubuntu box on the same LAN.
 
 - [ ] Strict TypeScript across the codebase
 - [ ] Catalog listing kept in sync with every release: tag, manifest and `versions.json` identical
+- [ ] The submission gate in `test/submission.test.ts` stays green, so an id or a description cannot drift again
