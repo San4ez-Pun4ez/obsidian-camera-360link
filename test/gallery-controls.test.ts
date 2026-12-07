@@ -17,16 +17,17 @@ import { applyGalleryPlan, planGalleryInsertion } from "../src/gallery-plan";
 import { removePhotosFromNote, tidyGallerySeparators } from "../src/gallery-remove";
 
 /**
- * A stand-in for the real translator: placeholders are substituted, so an
- * assertion can check that the count really reaches the label instead of
- * trusting that it does.
+ * A stand-in for the real translator.
+ *
+ * The real one looks the key up in a dictionary and substitutes the variables into
+ * that *value*; this mock has no dictionary, so it appends the variables to the key
+ * instead. Either way the assertion can see whether the count reached the label,
+ * which is the thing under test.
  */
 const t: Translate = (key, vars) => {
-	let text = key;
-	if (vars) {
-		for (const name of Object.keys(vars)) text = text.split("{" + name + "}").join(String(vars[name]));
-	}
-	return text;
+	if (!vars) return key;
+	const values = Object.keys(vars).map((name) => String(vars[name]));
+	return key + " " + values.join(" ");
 };
 
 const ROOT = process.cwd();
