@@ -13,8 +13,12 @@ on:
       - "ci-report.txt"
   workflow_dispatch:
 
+# contents: write publishes the release and commits the report back,
+# id-token and attestations are what the build provenance attestation needs
 permissions:
   contents: write
+  id-token: write
+  attestations: write
 
 jobs:
   build:
@@ -85,12 +89,21 @@ jobs:
         if: env.STATUS == 'OK'
         uses: actions/upload-artifact@v4
         with:
-          name: camera-360link-bundle
+          name: camera-link-bundle
           path: |
             main.js
             manifest.json
             styles.css
           if-no-files-found: error
+
+      # Signed provenance for the three files Obsidian installs. Anyone can verify
+      # that the asset came from this repository and this workflow commit:
+      #   gh attestation verify main.js --repo San4ez-Pun4ez/obsidian-camera-360link
+      - name: Attest build provenance
+        if: env.STATUS == 'OK'
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: 'main.js, styles.css, manifest.json'
 
       - name: Read version
         if: env.STATUS == 'OK'
