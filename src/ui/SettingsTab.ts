@@ -126,6 +126,9 @@ export class Camera360LinkSettingTab extends PluginSettingTab {
 		/*
 		 * One slider for the whole library. Before this, quality could only be
 		 * changed by editing preset objects in the data file, which nobody does.
+		 *
+		 * No `setDynamicTooltip()`: it is deprecated, and the current value is
+		 * already displayed next to the slider by the slider component itself.
 		 */
 		new Setting(containerEl)
 			.setName(this.t("settings.imageQuality"))
@@ -134,7 +137,6 @@ export class Camera360LinkSettingTab extends PluginSettingTab {
 				slider
 					.setLimits(MIN_IMAGE_QUALITY, MAX_IMAGE_QUALITY, 1)
 					.setValue(clampImageQuality(this.plugin.settings.imageQuality))
-					.setDynamicTooltip()
 					.onChange(async (value) => {
 						this.plugin.settings.imageQuality = clampImageQuality(value);
 						await this.plugin.saveSettings();
@@ -513,10 +515,13 @@ export class Camera360LinkSettingTab extends PluginSettingTab {
 				text: "×",
 				attr: { "aria-label": this.t("settings.quickTagsRemove"), title: this.t("settings.quickTagsRemove") },
 			});
-			remove.addEventListener("click", async () => {
-				this.plugin.settings.quickTags = (this.plugin.settings.quickTags ?? []).filter((item) => item !== tag);
-				await this.plugin.saveSettings();
-				this.display();
+			/*
+			 * The listener stays synchronous: an `async` callback hands a Promise to
+			 * `addEventListener`, which expects nothing back, and that mismatch is what
+			 * the review reports. The work is started with `void` instead.
+			 */
+			remove.addEventListener("click", () => {
+				void this.deleteQuickTag(tag);
 			});
 		}
 	}
@@ -527,6 +532,12 @@ export class Camera360LinkSettingTab extends PluginSettingTab {
 		const tags = this.plugin.settings.quickTags ?? [];
 		if (tags.some((item) => item.toLowerCase() === tag.toLowerCase())) return;
 		this.plugin.settings.quickTags = [...tags, tag];
+		await this.plugin.saveSettings();
+		this.display();
+	}
+
+	private async deleteQuickTag(tag: string): Promise<void> {
+		this.plugin.settings.quickTags = (this.plugin.settings.quickTags ?? []).filter((item) => item !== tag);
 		await this.plugin.saveSettings();
 		this.display();
 	}
