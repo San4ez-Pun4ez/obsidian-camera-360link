@@ -10,7 +10,26 @@ import {
 	streamInfo,
 } from "../capture/stream";
 import { captureStill } from "../capture/photo";
-import { applyCameraPreset, applyControls, buildPresetFromState, readControls, readState } from "../capture/controls";
+import {
+	applyCameraPreset,
+	applyControls,
+	buildPresetFromState,
+	readControls,
+	readState,
+	resetCameraPatch,
+} from "../capture/controls";
+import { FLUSH_DELAY_MS, StepAccumulator, wheelIntent } from "../capture/encoder";
+import { BurstCounter, FLASH_CLASS, FLASH_MS } from "../capture/burst";
+import {
+	applyStepCount,
+	describePtzPreset,
+	isPresetEmpty,
+	presetSlotName,
+	presetToPtzPatch,
+	PtzAxis,
+	PtzPreset,
+	StepDirection,
+} from "../capture/ptz";
 import { getPreset, listPresets } from "../pipeline/preset";
 import { cropFractions } from "../pipeline/crop";
 import { extForFormat, extForMime, renderToPreset, sharpnessScore } from "../pipeline/frame";
@@ -22,6 +41,7 @@ import { insertShots } from "../insert";
 import { insertIntoGallery } from "../gallery-insert";
 import { resolveGalleryHeading } from "../settings";
 import { ControlsHandle, renderControlsPanel } from "./controls-panel";
+import { PtzHandle, renderPtzPanel } from "./ptz-panel";
 
 export const VIEW_TYPE_CAMERA = "camera-360link-view";
 
@@ -43,15 +63,20 @@ export class CameraView extends ItemView {
 	currentLabel = "";
 	/** true while the video track is open */
 	running = false;
+	/** frames taken since the session was last cleared */
+	burstCounter = new BurstCounter();
 
 	private videoEl: HTMLVideoElement | null = null;
 	private statusEl: HTMLElement | null = null;
 	private targetEl: HTMLElement | null = null;
 	private stripEl: HTMLElement | null = null;
 	private controlsHost: HTMLElement | null = null;
+	private ptzHost: HTMLElement | null = null;
+	private burstEl: HTMLElement | null = null;
 	private deviceSelect: HTMLSelectElement | null = null;
 	private tagRow: HTMLElement | null = null;
 	private shootBtn: HTMLButtonElement | null = null;
+	private burstBtn: HTMLButtonElement | null = null;
 	private gridBtn: HTMLButtonElement | null = null;
 	private powerBtn: HTMLButtonElement | null = null;
 	private stageEl: HTMLElement | null = null;
@@ -59,7 +84,20 @@ export class CameraView extends ItemView {
 	private presetSelectEl: HTMLSelectElement | null = null;
 	private frameEl: HTMLElement | null = null;
 	private controlsHandle: ControlsHandle | null = null;
+	private ptzHandle: PtzHandle | null = null;
 	private applyTimer: number | null = null;
+
+	/**
+	 * Encoder and wheel input lands here and leaves in one request.
+	 *
+	 * A Crown or a dial emits a hundred events while it spins; a UVC driver answers
+	 * one `applyConstraints` at a time over USB. Summing the steps and sending one
+	 * constraint per flush is what keeps the camera responsive, and a step count is
+	 * also why the camera never visits the ninety-nine intermediate positions.
+	 */
+	private ptzAccumulator = new StepAccumulator();
+	private ptzTimer: number | null = null;
+	private flashTimer: number | null = null;
 
 	/** resolved once the first connection attempt has finished, success or not */
 	private readyPromise: Promise<void> | null = null;
@@ -174,11 +212,22 @@ export class CameraView extends ItemView {
 		this.tagRow = scroll.createDiv({ cls: "cc-sides" });
 		this.renderTags();
 
+		// the PTZ block sits above the full controls: it is the part a Stream Deck
+		// key and a Crown reach for most often, so it must not be behind a fold
+		this.ptzHost = scroll.createDiv({ cls: "cc-ptz-host" });
+
 		this.controlsHost = scroll.createDiv({ cls: "cc-controls-host" });
 
 		const actions = scroll.createDiv({ cls: "cc-actions" });
 		this.shootBtn = actions.createEl("button", { text: this.t("panel.shoot"), cls: "mod-cta" });
 		this.shootBtn.addEventListener("click", () => void this.takeShot());
+
+		this.burstBtn = actions.createEl("button", {
+			text: this.t("panel.burst"),
+			cls: "cc-burst-toggle",
+			attr: { title: this.t("panel.burstTooltip"), "aria-label": this.t("panel.burstTooltip") },
+		});
+		this.burstBtn.addEventListener("click", () => void this.toggleBurst());
 
 		const insertBtn = actions.createEl("button", { text: this.t("panel.insert") });
 		insertBtn.addEventListener("click", () => void this.insertAll());
@@ -193,12 +242,17 @@ export class CameraView extends ItemView {
 		const clearBtn = actions.createEl("button", { text: this.t("panel.clear") });
 		clearBtn.addEventListener("click", () => {
 			this.session.clear();
+			this.burstCounter.reset();
+			this.renderBurstCount();
 			this.renderStrip();
 		});
 
+		this.burstEl = scroll.createDiv({ cls: "cc-burst-count" });
 		this.stripEl = scroll.createDiv({ cls: "cc-strip" });
 		this.renderStrip();
+		this.renderBurstCount();
 		this.applyGridState();
+		this.applyBurstState();
 		this.updatePowerButton();
 		this.applyFrameOverlay();
 
@@ -211,6 +265,15 @@ export class CameraView extends ItemView {
 				evt.preventDefault();
 				void this.takeShot();
 			}
+		});
+
+		/*
+		 * Wheel over the preview: zoom by default, Shift for pan and Alt for tilt.
+		 * `passive: false` is required for `preventDefault`, otherwise the note behind
+		 * the panel scrolls while the gimbal moves.
+		 */
+		this.registerDomEvent(this.stageEl, "wheel", (evt: WheelEvent) => this.onWheel(evt), {
+			passive: false,
 		});
 
 		this.registerEvent(
@@ -236,6 +299,8 @@ export class CameraView extends ItemView {
 		this.stream = null;
 		this.running = false;
 		this.session.clear();
+		if (this.ptzTimer !== null) window.clearTimeout(this.ptzTimer);
+		if (this.flashTimer !== null) window.clearTimeout(this.flashTimer);
 		this.markReady();
 	}
 
@@ -353,7 +418,10 @@ export class CameraView extends ItemView {
 		this.running = false;
 		if (this.videoEl) this.videoEl.srcObject = null;
 		this.controlsHandle = null;
+		this.ptzHandle = null;
+		this.ptzAccumulator.clear();
 		if (this.controlsHost) this.controlsHost.empty();
+		if (this.ptzHost) this.ptzHost.empty();
 		if (this.zoomBar) this.zoomBar.empty();
 		this.setStatus(this.t("panel.cameraStopped"));
 		this.updatePowerButton();
@@ -383,6 +451,207 @@ export class CameraView extends ItemView {
 		this.plugin.settings.showGridOverlay = !this.plugin.settings.showGridOverlay;
 		await this.plugin.saveSettings();
 		this.applyGridState();
+	}
+
+	// ---------------------------------------------------------------- burst mode
+
+	/** every frame of a burst goes into the note, so no session strip builds up */
+	private async toggleBurst(): Promise<void> {
+		this.plugin.settings.burstMode = !this.plugin.settings.burstMode;
+		await this.plugin.saveSettings();
+		this.applyBurstState();
+	}
+
+	private applyBurstState(): void {
+		if (!this.burstBtn) return;
+		const on = this.plugin.settings.burstMode;
+		if (on) this.burstBtn.addClass("is-active");
+		else this.burstBtn.removeClass("is-active");
+		this.burstBtn.setAttr("aria-pressed", on ? "true" : "false");
+	}
+
+	private renderBurstCount(): void {
+		if (!this.burstEl) return;
+		this.burstEl.setText(this.t("panel.burstCount", { count: this.burstCounter.value }));
+	}
+
+	/**
+	 * Visible feedback for one frame: a class for a moment, nothing else.
+	 *
+	 * The class is toggled rather than a style written, both because the review
+	 * rejects inline styles and because the animation belongs in `styles.css` where
+	 * a theme can override it.
+	 */
+	private flash(): void {
+		const stage = this.stageEl;
+		if (!stage) return;
+		stage.addClass(FLASH_CLASS);
+		if (this.flashTimer !== null) window.clearTimeout(this.flashTimer);
+		this.flashTimer = window.setTimeout(() => {
+			this.flashTimer = null;
+			stage.removeClass(FLASH_CLASS);
+		}, FLASH_MS);
+	}
+
+	// ---------------------------------------------------------------- PTZ
+
+	/** one wheel event over the preview, mapped to an axis and a direction */
+	private onWheel(evt: WheelEvent): void {
+		if (!this.running || !this.plugin.settings.ptzWheelEnabled) return;
+		const intent = wheelIntent(evt.deltaY, evt);
+		if (!intent) return;
+		evt.preventDefault();
+		this.queuePtzStep(intent.axis, intent.direction);
+	}
+
+	/**
+	 * Queues a step and schedules one flush.
+	 *
+	 * The timer is armed only when none is pending, so a spin of a hundred events
+	 * produces one request per `FLUSH_DELAY_MS` instead of a hundred requests in a
+	 * burst. This is the whole reason the accumulator exists.
+	 */
+	private queuePtzStep(axis: PtzAxis, direction: StepDirection): void {
+		this.ptzAccumulator.add(axis, direction);
+		if (this.ptzTimer !== null) return;
+		this.ptzTimer = window.setTimeout(() => {
+			this.ptzTimer = null;
+			void this.flushPtz();
+		}, FLUSH_DELAY_MS);
+	}
+
+	/** sends the accumulated steps as a single constraint change */
+	private async flushPtz(): Promise<void> {
+		const totals = this.ptzAccumulator.take();
+		if (!totals) return;
+
+		const controls = readControls(this.stream);
+		const state = readState(this.stream);
+		const settings = this.plugin.settings;
+		const patch: Record<string, unknown> = {};
+
+		if (controls.zoom && totals.zoom !== 0) {
+			patch.zoom = applyStepCount(state.zoom, controls.zoom, totals.zoom, settings.ptzZoomStep, settings.ptzInvertZoom);
+		}
+		if (controls.pan && totals.pan !== 0) {
+			patch.pan = applyStepCount(state.pan, controls.pan, totals.pan, settings.ptzPanStep, settings.ptzInvertPan);
+		}
+		if (controls.tilt && totals.tilt !== 0) {
+			patch.tilt = applyStepCount(state.tilt, controls.tilt, totals.tilt, settings.ptzTiltStep, settings.ptzInvertTilt);
+		}
+
+		if (!Object.keys(patch).length) return;
+
+		try {
+			await applyControls(this.stream, patch);
+		} catch (error) {
+			new Notice(this.t("notice.controlsFailed", { error: String(error) }));
+			return;
+		}
+
+		const zoom = patch.zoom;
+		if (typeof zoom === "number") {
+			this.ptzHandle?.setZoom(zoom);
+			this.controlsHandle?.setValue("zoom", zoom);
+		}
+	}
+
+	/** an absolute zoom value from the panel slider */
+	private applyZoomValue(value: number): void {
+		if (!this.stream) return;
+		this.ptzAccumulator.clear();
+		applyControls(this.stream, { zoom: value }).catch((error: unknown) => {
+			new Notice(this.t("notice.controlsFailed", { error: String(error) }));
+		});
+		this.controlsHandle?.setValue("zoom", value);
+	}
+
+	private async resetPtz(): Promise<void> {
+		const patch = resetCameraPatch(readControls(this.stream));
+		if (!Object.keys(patch).length) {
+			new Notice(this.t("panel.ptzUnsupported"));
+			return;
+		}
+		this.ptzAccumulator.clear();
+		try {
+			await applyControls(this.stream, patch);
+		} catch (error) {
+			new Notice(this.t("notice.controlsFailed", { error: String(error) }));
+			return;
+		}
+		this.renderPtz();
+		this.renderZoomBar();
+	}
+
+	private async applyPtzPreset(index: number): Promise<void> {
+		const preset = this.plugin.settings.ptzPresets[index];
+		if (!preset || isPresetEmpty(preset)) {
+			new Notice(this.t("panel.ptzEmptySlot", { slot: index + 1 }));
+			return;
+		}
+
+		this.ptzAccumulator.clear();
+		try {
+			await applyControls(this.stream, presetToPtzPatch(preset));
+		} catch (error) {
+			new Notice(this.t("notice.controlsFailed", { error: String(error) }));
+			return;
+		}
+
+		new Notice(this.t("panel.ptzApplied", { name: preset.name }));
+		this.renderPtz();
+		this.renderZoomBar();
+	}
+
+	private async savePtzPreset(index: number): Promise<void> {
+		if (!this.stream) {
+			new Notice(this.t("notice.cameraNotConnected"));
+			return;
+		}
+
+		const state = readState(this.stream);
+		const existing = this.plugin.settings.ptzPresets[index];
+		const next: PtzPreset = {
+			id: existing ? existing.id : "preset-" + (index + 1),
+			name: existing ? existing.name : presetSlotName(index),
+			pan: state.pan,
+			tilt: state.tilt,
+			zoom: state.zoom,
+		};
+
+		const presets = this.plugin.settings.ptzPresets.slice();
+		presets[index] = next;
+		this.plugin.settings.ptzPresets = presets;
+		await this.plugin.saveSettings();
+
+		this.renderPtz();
+		new Notice(this.t("panel.ptzSaved", { slot: index + 1, state: describePtzPreset(next) }));
+	}
+
+	/** renders the PTZ block for the ranges the connected device reports */
+	private renderPtz(): void {
+		if (!this.ptzHost) return;
+		const controls = readControls(this.stream);
+		this.ptzHandle = renderPtzPanel({
+			host: this.ptzHost,
+			t: (key, vars) => this.t(key, vars),
+			pan: controls.pan,
+			tilt: controls.tilt,
+			zoom: controls.zoom,
+			zoomValue: readState(this.stream).zoom,
+			presets: this.plugin.settings.ptzPresets,
+			onStep: (axis, direction) => this.queuePtzStep(axis, direction),
+			onReset: () => {
+				void this.resetPtz();
+			},
+			onZoom: (value) => this.applyZoomValue(value),
+			onApplyPreset: (index) => {
+				void this.applyPtzPreset(index);
+			},
+			onSavePreset: (index) => {
+				void this.savePtzPreset(index);
+			},
+		});
 	}
 
 	// ---------------------------------------------------------------- quick zoom
@@ -435,6 +704,7 @@ export class CameraView extends ItemView {
 			value.setText(String(next));
 			// keep the big control block in sync without re-rendering it
 			this.controlsHandle?.setValue("zoom", next);
+			this.ptzHandle?.setZoom(next);
 			this.queueApply({ zoom: next });
 		};
 
@@ -453,7 +723,7 @@ export class CameraView extends ItemView {
 			return;
 		}
 
-		const provider = getStorageProvider(this.app);
+		const provider = getStorageProvider(this.app, this.plugin.settings);
 		const folder = shotFolder(this.plugin.settings, file) || this.t("panel.vaultRoot");
 		const noteBase = sanitizeName(file.basename);
 		const index = nextIndex(provider, shotFolder(this.plugin.settings, file), noteBase);
@@ -595,6 +865,7 @@ export class CameraView extends ItemView {
 		this.setStatus(info.width + "×" + info.height + capText + " | " + label);
 		this.updatePowerButton();
 		this.renderTarget();
+		this.renderPtz();
 		this.renderControls();
 		this.renderZoomBar();
 		this.applyFrameOverlay();
@@ -634,6 +905,7 @@ export class CameraView extends ItemView {
 		try {
 			await applyCameraPreset(this.stream, preset);
 			new Notice(this.t("notice.presetApplied", { name: preset.name }));
+			this.renderPtz();
 			this.renderControls();
 			this.renderZoomBar();
 		} catch (error) {
@@ -686,7 +958,7 @@ export class CameraView extends ItemView {
 				options.targetFile ?? this.app.workspace.getActiveFile() ?? this.plugin.lastMarkdownFile;
 			const noteTitle = activeFile ? activeFile.basename : "Untitled";
 			const noteBase = sanitizeName(noteTitle);
-			const provider = getStorageProvider(this.app);
+			const provider = getStorageProvider(this.app, this.plugin.settings);
 
 			const captured = await captureStill(this.stream, this.videoEl);
 			const raw = captured.blob;
@@ -740,6 +1012,11 @@ export class CameraView extends ItemView {
 			await provider.write(rawPath, await raw.arrayBuffer());
 			await provider.write(finalPath, await framed.arrayBuffer());
 
+			// one frame is on disk: flash the preview and count it, whatever happens next
+			this.flash();
+			this.burstCounter.increment();
+			this.renderBurstCount();
+
 			const shot: Shot = {
 				id: "shot-" + now.getTime() + "-" + Math.random().toString(36).slice(2, 7),
 				tag: this.activeTag,
@@ -753,7 +1030,13 @@ export class CameraView extends ItemView {
 				height,
 			};
 
-			const shouldInsert = options.insertImmediately ?? this.plugin.settings.autoInsert;
+			/*
+			 * Burst mode is "write it now" for every frame: the session strip would
+			 * otherwise grow by one thumbnail per click and the note would stay behind
+			 * until the user pressed Insert.
+			 */
+			const shouldInsert =
+				options.insertImmediately ?? (this.plugin.settings.autoInsert || this.plugin.settings.burstMode);
 			let inserted = false;
 			if (shouldInsert) {
 				// the manifest version is public API; the plugin registry is not, so the
