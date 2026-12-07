@@ -115,7 +115,8 @@ export function findMarkdownView(
 	/*
 	 * `workspace.activeEditor` is public API and keeps pointing at the last editor
 	 * even while focus sits in a side panel. It is typed as `MarkdownFileInfo`, so
-	 * `file` is a `TFile | null` and needs no cast and no `instanceof` dance.
+	 * `file` is a `TFile | null` and needs neither a cast nor a plain check: the
+	 * `instanceof` guard narrows it to a real file.
 	 */
 	const activeEditorFile = app.workspace.activeEditor?.file ?? null;
 	if (activeEditorFile instanceof TFile) {
@@ -146,15 +147,9 @@ async function writeThroughVault(
 	trace: TraceFn = silent,
 ): Promise<boolean> {
 	try {
-		// `vault.process` is public API, so the guard is a runtime courtesy for
-		// older builds rather than a way around the type system
-		if (typeof app.vault.process === "function") {
-			await app.vault.process(file, () => next);
-			trace("vault write", "vault.process wrote " + next.length + " chars into " + file.path);
-		} else {
-			await app.vault.modify(file, next);
-			trace("vault write", "vault.modify wrote " + next.length + " chars into " + file.path);
-		}
+		// `vault.process` reads and writes atomically, and is public API
+		await app.vault.process(file, () => next);
+		trace("vault write", "vault.process wrote " + next.length + " chars into " + file.path);
 		return true;
 	} catch (e) {
 		console.error("[camera-360link] vault write failed", e);
