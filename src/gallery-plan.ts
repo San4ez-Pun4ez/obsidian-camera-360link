@@ -3,7 +3,7 @@ import { applyPlan, findSection, headingLevel, InsertPlan, normalizeHeading } fr
 
 /**
  * Pure planning for the gallery section. No Obsidian imports, covered by
- * test/gallery-plan.test.ts.
+ * test/gallery-plan.test.ts and test/gallery-existing-callout.test.ts.
  *
  * The gallery is a callout, not a bare list of embeds:
  *
@@ -28,6 +28,23 @@ import { applyPlan, findSection, headingLevel, InsertPlan, normalizeHeading } fr
  * as a single `<p>` with a `<br>`, and a grid can only place one item there.
  * Separating them with `>` produces distinct paragraphs, which is what makes the
  * two column layout actually work.
+ *
+ * ## The callout is found before the heading
+ *
+ * A template usually ships the callout already, under a heading of its own:
+ *
+ * ```markdown
+ * ## 📸 Фотография моей копии
+ *
+ * > [!cc-gallery]
+ * ```
+ *
+ * 0.8.0 looked for the configured heading first, did not find `## Галерея`, and
+ * appended a whole new section at the end of the file — so the note ended up with
+ * two galleries and the photo in the wrong one, below everything else. The search
+ * therefore starts with a document-wide scan for `> [!cc-gallery]`: **an existing
+ * callout wins, wherever it is and whatever heading it sits under**, empty or not.
+ * A new section is created only when the document has no such callout at all.
  */
 
 export const CALLOUT_TYPE = "cc-gallery";
@@ -44,22 +61,42 @@ export interface CalloutBlock {
 }
 
 /**
- * Finds the gallery callout inside a section. A callout is a run of consecutive
- * `>` lines, so the block ends at the first line that is not a quote.
+ * First gallery callout between two line indexes.
+ *
+ * A callout is a run of consecutive `>` lines, so the block ends at the first line
+ * that is not a quote. An **empty** callout is therefore a block of exactly one
+ * line — the header — which is the shape a template ships and the shape the old
+ * code failed to find.
  */
-export function findGalleryCallout(lines: string[], section: Section): CalloutBlock | null {
-	const from = section.start + 1;
-	const to = Math.min(section.end, lines.length);
-	for (let i = from; i < to; i++) {
+function scanForCallout(lines: string[], from: number, to: number): CalloutBlock | null {
+	const limit = Math.min(to, lines.length);
+	for (let i = from; i < limit; i++) {
 		if (!CALLOUT_HEADER.test(lines[i])) continue;
 		let end = i;
-		for (let j = i + 1; j < to; j++) {
+		for (let j = i + 1; j < limit; j++) {
 			if (!QUOTE_LINE.test(lines[j])) break;
 			end = j;
 		}
 		return { start: i, end };
 	}
 	return null;
+}
+
+/** the gallery callout inside one section, if that section has one */
+export function findGalleryCallout(lines: string[], section: Section): CalloutBlock | null {
+	return scanForCallout(lines, section.start + 1, section.end);
+}
+
+/**
+ * The first gallery callout anywhere in the note.
+ *
+ * This is what decides where a photo goes. The heading is only consulted when the
+ * note has no callout yet, so a template that puts `> [!cc-gallery]` under its own
+ * heading keeps receiving photos into that callout instead of growing a second one
+ * at the bottom of the file.
+ */
+export function findGalleryCalloutInDocument(lines: string[]): CalloutBlock | null {
+	return scanForCallout(lines, 0, lines.length);
 }
 
 /** the `> ` prefix every callout body line needs */
@@ -91,7 +128,8 @@ export function calloutLines(embeds: string[]): string[] {
  *    the case that used to double up: the old version skipped the gap line and
  *    then found the embed above it, concluding a gap was needed again
  *  - a photo means a separator is required
- *  - the header (or nothing) means the new photo goes straight underneath it
+ *  - the header (or nothing) means the new photo goes straight underneath it,
+ *    which is what an empty template callout needs
  */
 function needsGapBeforeAppend(lines: string[], callout: CalloutBlock): boolean {
 	for (let i = callout.end; i > callout.start; i--) {
@@ -124,6 +162,9 @@ export function planAppendToCallout(lines: string[], callout: CalloutBlock, embe
 /**
  * Creates a whole gallery section at the end of the note: heading, blank line,
  * callout header, then the quoted embeds.
+ *
+ * Used only when the note has no gallery callout anywhere, so a template with its
+ * own callout never gains a second one.
  */
 export function planCreateGallery(lines: string[], heading: string, embeds: string[]): InsertPlan {
 	const body: string[] = [heading, "", ...calloutLines(embeds)];
@@ -150,20 +191,24 @@ function trailingFor(lines: string[], afterIndex: number): string {
 }
 
 /**
- * Full decision for one insertion: append into an existing callout, append under
- * an existing heading by creating the callout, or create the section at the end.
+ * Full decision for one insertion, in this order:
+ *
+ * 1. **A gallery callout anywhere in the note** — append into it. This covers the
+ *    template case: the callout may be empty and sit under any heading.
+ * 2. **The configured heading, without a callout** — put the callout into that
+ *    section instead of creating a second heading below it.
+ * 3. **Nothing at all** — create the heading and the callout at the end.
  */
 export function planGalleryInsertion(
 	lines: string[],
 	heading: string,
 	embeds: string[],
 ): { plan: InsertPlan; mode: "callout" | "section" | "created" } {
+	const anywhere = findGalleryCalloutInDocument(lines);
+	if (anywhere) return { plan: planAppendToCallout(lines, anywhere, embeds), mode: "callout" };
+
 	const section = findSection(lines, heading);
-
 	if (section) {
-		const callout = findGalleryCallout(lines, section);
-		if (callout) return { plan: planAppendToCallout(lines, callout, embeds), mode: "callout" };
-
 		// heading exists but no callout yet: place it after the last content line of
 		// that section, keeping one blank line above and one below
 		let insertIdx = section.end;
