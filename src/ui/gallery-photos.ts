@@ -1,4 +1,4 @@
-import { App, Modal, Notice, TFile } from "obsidian";
+import { App, Modal, Notice, Setting, TFile } from "obsidian";
 import type Camera360LinkPlugin from "../main";
 import { CollectionCameraSettings } from "../settings";
 import { getStorageProvider } from "../storage-provider";
@@ -120,12 +120,20 @@ class DeleteGalleryModal extends Modal {
 		const { contentEl } = this;
 		contentEl.empty();
 
+		/*
+		 * The dialog title is a heading, and headings go through
+		 * `Setting.setHeading()`: the same call as the settings tab, so the title
+		 * cannot drift from the rest of the plugin and the review has nothing to
+		 * flag about raw heading markup.
+		 */
 		const single = this.paths.length === 1;
-		contentEl.createEl("h3", {
-			text: single
-				? this.t("modal.deletePhotoTitle")
-				: this.t("modal.deletePhotosTitle", { count: this.paths.length }),
-		});
+		new Setting(contentEl)
+			.setName(
+				single
+					? this.t("modal.deletePhotoTitle")
+					: this.t("modal.deletePhotosTitle", { count: this.paths.length }),
+			)
+			.setHeading();
 
 		contentEl.createEl("p", { text: this.t("modal.deleteModeHint") });
 
@@ -186,7 +194,7 @@ function collectPhotos(container: HTMLElement): Array<{ path: string; host: HTML
  * Mirrors the selection state onto the DOM: classes, labels and panel visibility.
  *
  * Visibility goes through `setCssStyles()`, which is the documented way to change
- * a style that only exists at runtime. A direct `panel.style.display = …` is what
+ * a style that only exists at runtime. Assigning the style field directly is what
  * `obsidianmd/no-static-styles-assignment` rejects.
  */
 function syncGalleryUi(container: HTMLElement, plugin: Camera360LinkPlugin, sourcePath: string): void {
@@ -359,7 +367,7 @@ function renderToolbar(container: HTMLElement, plugin: Camera360LinkPlugin, sour
 function renderSelectionPanel(container: HTMLElement, plugin: Camera360LinkPlugin, sourcePath: string): void {
 	if (container.querySelector(".cc-gallery-selection")) return;
 
-	// the bar is hidden by `styles.css` until a photo is selected
+	// the bar is hidden by styles.css until a photo is selected
 	const panel = container.createDiv({ cls: "cc-gallery-selection" });
 
 	panel.createSpan({ cls: "cc-gallery-selection-count", text: plugin.t("panel.selectedCount", { count: 0 }) });
