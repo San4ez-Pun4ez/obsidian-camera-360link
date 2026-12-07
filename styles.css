@@ -226,8 +226,8 @@
 }
 
 /*
- * Framing preset row directly under the preview: the one setting that changes
- * per shot, so it belongs next to the picture and not in the settings tab.
+ * Framing preset row directly under the preview: the one setting that changes per
+ * shot, so it belongs next to the picture and not in the settings tab.
  */
 .cc-framing {
 	display: flex;
@@ -663,25 +663,19 @@
 /*
  * Gallery grid.
  *
- * The gallery is a callout only because its body is still parsed as markdown,
- * which keeps `![[...]]` embeds working while giving the grid one stable parent.
- * Visually it must not look like a callout at all: no title bar, no background,
- * no border, no padding. Anything else would put a "Cc gallery" plate above a
- * photo grid, which is a decoration nobody asked for.
+ * The gallery is a callout only because its body is still parsed as markdown, which
+ * keeps `![[...]]` embeds working while giving the grid one stable parent. Visually
+ * it must not look like a callout at all: no title bar, no background, no border, no
+ * padding.
  *
  * Two details make the grid work in practice:
  *
- * 1. Obsidian wraps each callout line in its own block element only when the
- *    lines are separated in the source, which is why the plugin writes a bare
- *    ">" between photos. Without it the whole body would be one paragraph with
- *    <br> separators and no grid could place the images.
- * 2. `minmax(0, 1fr)` rather than `1fr`: a grid item defaults to
- *    `min-width: auto`, so a wide image would push its column past its share.
- *
- * `align-items: start` keeps an odd last photo in its own cell instead of
- * stretching it across the row.
- *
- * `position: relative` is what the select toggle in the corner anchors to.
+ * 1. Obsidian wraps each callout line in its own block element only when the lines
+ *    are separated in the source, which is why the plugin writes a bare ">" between
+ *    photos. Without it the whole body would be one paragraph with <br> separators
+ *    and no grid could place the images.
+ * 2. `minmax(0, 1fr)` rather than `1fr`: a grid item defaults to `min-width: auto`,
+ *    so a wide image would push its column past its share.
  */
 .callout[data-callout="cc-gallery"] {
 	position: relative;
@@ -729,20 +723,30 @@
 	display: block;
 }
 
-/* gallery toolbar: the "select photos" toggle in the corner */
-
+/*
+ * Gallery toolbar, above the grid and in the normal flow.
+ *
+ * It used to be `position: absolute; top: -4px; right: 0` against the callout, and
+ * the callout spans the whole grid: `right: 0` therefore landed on the top-right
+ * cell, covering the second photo of a two column grid. A control that hides a
+ * photograph cannot be fixed with z-index, only by giving it a row of its own.
+ *
+ * The row keeps its height while hidden, so revealing the toggle on hover never
+ * shifts the grid underneath.
+ */
 .cc-gallery-toolbar {
-	position: absolute;
-	top: -4px;
-	right: 0;
 	display: flex;
+	justify-content: flex-end;
+	align-items: center;
 	gap: 4px;
+	min-height: 22px;
+	margin: 0 0 4px;
 	opacity: 0;
 	transition: opacity 100ms ease-in-out;
-	z-index: 3;
 }
 
 .callout[data-callout="cc-gallery"]:hover .cc-gallery-toolbar,
+.callout[data-callout="cc-gallery"]:focus-within .cc-gallery-toolbar,
 .callout[data-callout="cc-gallery"].cc-selecting .cc-gallery-toolbar {
 	opacity: 1;
 }
@@ -762,7 +766,7 @@
 	border-color: var(--interactive-accent);
 }
 
-/* compact action bar; its visibility is switched from syncGalleryUi */
+/* action bar, below the grid; its visibility is switched from syncGalleryUi */
 
 .cc-gallery-selection {
 	display: none;
@@ -792,10 +796,9 @@
 /*
  * The bulk delete button holds an SVG icon and a label span.
  *
- * `inline-flex` keeps them on one line, and the label is what carries the count,
- * so the icon is never the only thing left after a re-render. The disabled state
- * is styled rather than hidden: the button stays in place while the user ticks
- * boxes, which is where the eye looks for it.
+ * `inline-flex` keeps them on one line, and the label carries the count, so the icon
+ * is never the only thing left after a re-render. The disabled state is styled
+ * rather than hidden: the button stays in place while the user ticks boxes.
  */
 .cc-gallery-selection-delete {
 	display: inline-flex;
@@ -818,15 +821,18 @@
 }
 
 /*
- * Photo controls.
+ * One card per photograph.
  *
- * Hidden until hover, so a note in reading view is a clean grid of photographs.
- * The wrapper is `position: relative` because the buttons are anchored to the
- * photo corners, and they must not shift the image.
+ * This element is created by the renderer around each image, and it is the only
+ * thing that carries `position: relative`. Attaching the class to the embed or, in
+ * the fallback, to the shared paragraph is what put three buttons in one corner:
+ * the paragraph laid out once, so every button was placed at the same spot.
  */
 .callout[data-callout="cc-gallery"] .cc-photo {
 	position: relative;
 	display: block;
+	min-width: 0;
+	margin: 0;
 }
 
 .cc-photo-remove {
@@ -857,7 +863,7 @@
 }
 
 .cc-photo:hover .cc-photo-remove,
-.cc-photo:focus-within .cc-photo-remove,
+.callout[data-callout="cc-gallery"] .cc-photo:focus-within .cc-photo-remove,
 .cc-photo-remove:focus-visible {
 	opacity: 1;
 }
