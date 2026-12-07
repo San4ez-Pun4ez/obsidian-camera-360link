@@ -1,4 +1,4 @@
-import { App, Notice } from "obsidian";
+import { App, Notice, Platform } from "obsidian";
 import { CollectionCameraSettings } from "./settings";
 import { listCameras, warmUpPermissions } from "./capture/devices";
 import {
@@ -34,8 +34,27 @@ function safeJson(value: unknown): string {
 	}
 }
 
+/**
+ * The operating system as Obsidian reports it.
+ *
+ * Sniffing `navigator.userAgent` for this is both unreliable inside Electron and
+ * disallowed by the community review, so the public `Platform` helpers are the
+ * only source here.
+ */
+function describePlatform(): string {
+	const os = Platform.isWin
+		? "Windows"
+		: Platform.isMacOS
+			? "macOS"
+			: Platform.isLinux
+				? "Linux"
+				: "unknown";
+	const kind = Platform.isMobile ? "mobile" : "desktop";
+	return os + " (" + kind + ")";
+}
+
 async function sleep(ms: number): Promise<void> {
-	return new Promise((resolve) => setTimeout(resolve, ms));
+	return new Promise((resolve) => window.setTimeout(resolve, ms));
 }
 
 /**
@@ -43,7 +62,7 @@ async function sleep(ms: number): Promise<void> {
  * arrives. Without the wait videoWidth is 0 and the frame grab fails.
  */
 async function makeVideo(stream: MediaStream): Promise<HTMLVideoElement> {
-	const video = document.createElement("video");
+	const video = createEl("video");
 	video.muted = true;
 	video.autoplay = true;
 	video.playsInline = true;
@@ -57,7 +76,7 @@ async function makeVideo(stream: MediaStream): Promise<HTMLVideoElement> {
 			resolve();
 		};
 		video.onloadedmetadata = finish;
-		setTimeout(finish, 3000);
+		window.setTimeout(finish, 3000);
 	});
 
 	try {
@@ -329,22 +348,26 @@ export async function runDiagnostics(
 		lines.push("- virtual cameras probed: " + (includeVirtual ? "yes" : "no (disabled in settings)"));
 		lines.push("");
 
-		const proc = (window as any).process;
+		/*
+		 * Electron and Chromium versions come from the renderer process object,
+		 * which is what Obsidian runs in; the operating system comes from `Platform`
+		 * rather than from user-agent sniffing.
+		 */
+		const proc = window.process;
 		if (proc && proc.versions) {
 			lines.push("## Environment");
 			lines.push("");
+			lines.push("- operating system: " + describePlatform());
 			lines.push("- Electron: " + (proc.versions.electron ?? "?"));
 			lines.push("- Chromium: " + (proc.versions.chrome ?? "?"));
 			lines.push("- Node in renderer: " + (proc.versions.node ?? "?"));
-			lines.push("- platform: " + (proc.platform ?? "?") + " / " + (proc.arch ?? "?"));
+			lines.push("");
+		} else {
+			lines.push("## Environment");
+			lines.push("");
+			lines.push("- operating system: " + describePlatform());
 			lines.push("");
 		}
-
-		lines.push("## Browser");
-		lines.push("");
-		lines.push("- userAgent: `" + navigator.userAgent + "`");
-		lines.push("- hardwareConcurrency: " + (navigator.hardwareConcurrency ?? "?"));
-		lines.push("");
 
 		try {
 			const supported = navigator.mediaDevices.getSupportedConstraints();
