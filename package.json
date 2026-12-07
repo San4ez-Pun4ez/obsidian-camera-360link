@@ -1,6 +1,6 @@
 {
 	"name": "obsidian-camera-360link",
-	"version": "0.8.0-dev",
+	"version": "0.8.0",
 	"description": "Capture photos from a webcam and insert them into your Obsidian notes",
 	"main": "main.js",
 	"scripts": {
