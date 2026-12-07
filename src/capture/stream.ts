@@ -1,18 +1,32 @@
-import { asRecord } from "./media";
+import { asRecord, } from "./media";
+import {
+	CameraFailure,
+	describeAttempts,
+	describeCameraError,
+	OpenStreamOptions,
+	openWithFallback,
+} from "./stream-fallback";
 
-export interface OpenStreamOptions {
-	deviceId?: string;
-	width: number;
-	height: number;
-}
+export type { CameraFailure, OpenStreamOptions } from "./stream-fallback";
 
-/** how long to wait for a device before treating it as occupied */
-export const OPEN_TIMEOUT_MS = 5000;
+/**
+ * How long a cold camera is given to answer.
+ *
+ * Ten seconds, not five. A monitor-mounted office camera and an older USB model
+ * power their sensor up on demand and can take eight seconds before
+ * `getUserMedia` settles; the previous 5 s deadline cut that off and reported
+ * "device busy" for a camera that was neither busy nor broken. The first attempt
+ * gets this full budget, retries get less (see `openWithFallback`).
+ */
+export const OPEN_TIMEOUT_MS = 10000;
+
+/** how long the video element is given to deliver its first frame */
+export const READY_TIMEOUT_MS = 8000;
 
 export type OpenOutcome =
-	| { status: "ok"; stream: MediaStream }
-	| { status: "busy"; afterMs: number }
-	| { status: "error"; error: string };
+	| { status: "ok"; stream: MediaStream; attempts: string[] }
+	| { status: "busy"; afterMs: number; failure: CameraFailure; attempts: string[] }
+	| { status: "error"; error: string; failure: CameraFailure; attempts: string[] };
 
 /**
  * audio:false on purpose. Requesting a microphone for a photo adds a permission
@@ -42,44 +56,97 @@ export function stopStream(stream: MediaStream | null | undefined): void {
 }
 
 /**
- * Opens a device with a deadline.
+ * Opens a device with a deadline and a fallback ladder.
  *
- * getUserMedia has no cancellation: when another application holds the camera,
+ * `getUserMedia` has no cancellation: when another application holds the camera,
  * Windows often neither grants nor rejects the request, it simply never settles.
- * Obsidian then appears frozen. Racing against a timer keeps the interface alive.
+ * Obsidian then appears frozen. Racing against a timer keeps the interface alive,
+ * and the ladder in `./stream-fallback` retries with cheaper constraints when the
+ * refusal is about the request rather than about the device being taken.
  *
  * The pending request is not abandoned on timeout: if the device answers later,
  * the stream is stopped immediately so the camera is not left locked.
+ *
+ * The returned outcome carries the failure verbatim (`OverconstrainedError`,
+ * `NotAllowedError`, `Timeout`, …) and the list of attempts, so the notice and the
+ * diagnostics report can say which of the four usual causes it was instead of
+ * blaming a busy device every time.
  */
 export async function openStreamWithTimeout(
 	options: OpenStreamOptions,
 	timeoutMs: number = OPEN_TIMEOUT_MS,
 ): Promise<OpenOutcome> {
-	const started = performance.now();
+	const result = await openWithFallback(options, openStream, timeoutMs, stopStream);
+	const attempts = result.attempts.map((attempt) => attempt.id + ":" + attempt.outcome);
 
-	// both branches produce the same union, so the race below stays typed
-	const resolved: Promise<OpenOutcome> = openStream(options)
-		.then((stream): OpenOutcome => ({ status: "ok", stream }))
-		.catch((error: unknown): OpenOutcome => ({ status: "error", error: String(error) }));
+	if (result.status === "ok") return { status: "ok", stream: result.stream, attempts };
 
-	let timer: number | undefined;
-	const timeout = new Promise<OpenOutcome>((resolve) => {
-		timer = window.setTimeout(
-			() => resolve({ status: "busy", afterMs: Math.round(performance.now() - started) }),
-			timeoutMs,
-		);
-	});
-
-	const outcome = await Promise.race([resolved, timeout]);
-	if (timer !== undefined) window.clearTimeout(timer);
-
-	if (outcome.status === "busy") {
-		void resolved.then((late) => {
-			if (late.status === "ok") stopStream(late.stream);
-		});
+	if (result.status === "busy") {
+		return {
+			status: "busy",
+			afterMs: result.afterMs,
+			failure: result.failure,
+			attempts,
+		};
 	}
 
-	return outcome;
+	return {
+		status: "error",
+		error: describeFailure(result.failure),
+		failure: result.failure,
+		attempts,
+	};
+}
+
+/** `NotReadableError: Could not start video source` */
+export function describeFailure(failure: CameraFailure): string {
+	return failure.message ? failure.failure_label ?? failure.name + ": " + failure.message : failure.name;
+}
+
+/** one line for the status bar: the failure and the attempts that led to it */
+export function describeOutcome(outcome: OpenOutcome): string {
+	if (outcome.status === "ok") return "opened";
+	if (outcome.status === "busy") {
+		return "no answer in " + outcome.afterMs + " ms (" + describeAttemptsFrom(outcome.attempts) + ")";
+	}
+	return outcome.error + " (" + describeAttemptsFrom(outcome.attempts) + ")";
+}
+
+function describeAttemptsFrom(attempts: string[]): string {
+	return attempts.join(", ");
+}
+
+/**
+ * Waits until the video element actually has pixels.
+ *
+ * A stream that opened is not a stream that renders: the first frame arrives when
+ * the sensor produces it, and on a cold camera that is a second or two after
+ * `getUserMedia` resolved. `play()` can also reject while the element is still
+ * detaching from a previous stream, which used to surface as a silent failure.
+ */
+export async function waitForVideoReady(
+	video: HTMLVideoElement | null,
+	timeoutMs: number = READY_TIMEOUT_MS,
+): Promise<boolean> {
+	if (!video) return false;
+	if (video.videoWidth > 0) return true;
+
+	return new Promise<boolean>((resolve) => {
+		let settled = false;
+
+		const finish = (ok: boolean): void => {
+			if (settled) return;
+			settled = true;
+			video.removeEventListener("loadedmetadata", onMeta);
+			globalThis.clearTimeout(timer);
+			resolve(ok);
+		};
+
+		const onMeta = (): void => finish(video.videoWidth > 0);
+
+		video.addEventListener("loadedmetadata", onMeta);
+		const timer = globalThis.setTimeout(() => finish(video.videoWidth > 0), timeoutMs) as unknown as number;
+	});
 }
 
 export interface StreamInfo {
