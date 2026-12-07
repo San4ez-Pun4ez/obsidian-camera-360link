@@ -9,8 +9,9 @@ import { join } from "node:path";
  * Every rule here was already broken once, in a way no ordinary unit test could
  * catch: the plugin id carried the word the catalog reserves, then a pair of
  * digits it does not allow, the description lived outside any check at all, and
- * six releases in a row were rejected by the reviewer for API usage or typing.
- * The rules are cheap to test, so they are tested instead of remembered.
+ * seven releases in a row were rejected or warned by the reviewer for API usage,
+ * typing or styling. The rules are cheap to test, so they are tested instead of
+ * remembered.
  *
  * The source scans look at **code lines only**: a comment that names a rejected
  * API to explain why it is not used is documentation, and failing on it would
@@ -177,6 +178,33 @@ test("no source file declares or casts to any", () => {
 	);
 });
 
+test("no source file keeps an unnecessary type assertion in the settings migration", () => {
+	// no-unnecessary-type-assertion: the stored value is narrowed, not asserted
+	const code = readCode("src/settings.ts");
+	assert.equal(
+		/as\s+Partial<CollectionCameraSettings>/.test(code),
+		false,
+		"read stored settings through Object.assign instead of asserting the type",
+	);
+});
+
+test("no source file takes a method off an object without binding it", () => {
+	// @typescript-eslint/unbound-method: a saved method loses its `this`
+	const offenders = offendersIn([
+		/=\s*[A-Za-z_$][\w$]*(\?\.)?\.[A-Za-z_$][\w$]*\s*;?\s*$/m,
+	]);
+	const suspicious = offenders.filter((file) => {
+		const code = readCode(file);
+		// only the specific shape the reviewer reported is rejected here
+		return /const\s+\w+\s*:[^=]*=\s*\w+\.\w+\s*;/.test(code);
+	});
+	assert.deepEqual(
+		suspicious,
+		[],
+		"call the method through its object instead of storing the reference: " + suspicious.join(", "),
+	);
+});
+
 test("no source file detects the platform through navigator", () => {
 	const offenders = offendersIn([
 		/\bnavigator\.userAgent\b/,
@@ -208,8 +236,18 @@ test("no source file reads the interface language from localStorage", () => {
 });
 
 test("no source file creates elements through document.createElement", () => {
-	const offenders = offendersIn([/\bdocument\.createElement\b/]);
+	const offenders = offendersIn([/\bdocument\.createElement\b/, /\bdocument\.createElementNS\b/]);
 	assert.deepEqual(offenders, [], "use createEl()/createDiv() instead: " + offenders.join(", "));
+});
+
+test("no source file builds a span or a div with the generic helper", () => {
+	// createSpan() and createDiv() are the documented helpers for these two tags
+	const offenders = offendersIn([/createEl\(\s*["'`](span|div)["'`]/]);
+	assert.deepEqual(
+		offenders,
+		[],
+		"use createSpan()/createDiv() instead of createEl() for them: " + offenders.join(", "),
+	);
 });
 
 test("no source file trashes a file through the deprecated vault API", () => {
