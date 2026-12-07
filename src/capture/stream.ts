@@ -1,3 +1,5 @@
+import { asRecord } from "./media";
+
 export interface OpenStreamOptions {
 	deviceId?: string;
 	width: number;
@@ -33,7 +35,7 @@ export function stopStream(stream: MediaStream | null | undefined): void {
 	for (const track of stream.getTracks()) {
 		try {
 			track.stop();
-		} catch (e) {
+		} catch {
 			/* already stopped */
 		}
 	}
@@ -58,7 +60,7 @@ export async function openStreamWithTimeout(
 	// both branches produce the same union, so the race below stays typed
 	const resolved: Promise<OpenOutcome> = openStream(options)
 		.then((stream): OpenOutcome => ({ status: "ok", stream }))
-		.catch((error): OpenOutcome => ({ status: "error", error: String(error) }));
+		.catch((error: unknown): OpenOutcome => ({ status: "error", error: String(error) }));
 
 	let timer: number | undefined;
 	const timeout = new Promise<OpenOutcome>((resolve) => {
@@ -88,11 +90,23 @@ export interface StreamInfo {
 
 export function streamInfo(stream: MediaStream | null): StreamInfo {
 	const track = stream?.getVideoTracks?.()[0];
-	const settings = (track && track.getSettings ? track.getSettings() : {}) as MediaTrackSettings;
+	if (!track || typeof track.getSettings !== "function") {
+		return { width: 0, height: 0, label: track?.label ?? "" };
+	}
+
+	let settings: Record<string, unknown> | null;
+	try {
+		settings = asRecord(track.getSettings());
+	} catch {
+		settings = null;
+	}
+
+	const width = settings?.width;
+	const height = settings?.height;
 	return {
-		width: settings.width ?? 0,
-		height: settings.height ?? 0,
-		label: track?.label ?? "",
+		width: typeof width === "number" ? width : 0,
+		height: typeof height === "number" ? height : 0,
+		label: track.label ?? "",
 	};
 }
 
@@ -105,13 +119,13 @@ export function trackCapabilities(stream: MediaStream | null): MediaTrackCapabil
 	if (!track || !track.getCapabilities) return null;
 	try {
 		return track.getCapabilities();
-	} catch (e) {
+	} catch {
 		return null;
 	}
 }
 
 export function describeCapabilities(stream: MediaStream | null): string[] {
-	const caps = trackCapabilities(stream) as any;
+	const caps = asRecord(trackCapabilities(stream));
 	if (!caps) return [];
 	const names = [
 		"zoom",
