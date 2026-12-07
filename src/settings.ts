@@ -225,17 +225,31 @@ const BOOLEAN_DEFAULTS: BooleanSettingKey[] = [
 	"burstMode",
 ];
 
-/** the string keys that need a type check after the merge */
-const STRING_DEFAULTS: Array<keyof CollectionCameraSettings> = [
-	"galleryHeading",
-	"autoStartFolders",
-	"preferredDeviceLabel",
-	"webdavUrl",
-	"webdavUsername",
-	"webdavPassword",
-	"webdavFolder",
-	"serverUrl",
-];
+/**
+ * String settings are repaired one by one rather than through a keyed loop.
+ *
+ * A loop over `keyof` produces a union key, and `merged[key] = DEFAULT_SETTINGS[key]`
+ * then has to satisfy every member of the interface at once, which TypeScript
+ * collapses to `never`. Explicit lines are a few more of them and are checked
+ * exactly.
+ */
+function repairStrings(merged: CollectionCameraSettings): void {
+	if (typeof merged.galleryHeading !== "string") merged.galleryHeading = DEFAULT_SETTINGS.galleryHeading;
+	if (typeof merged.autoStartFolders !== "string") merged.autoStartFolders = DEFAULT_SETTINGS.autoStartFolders;
+	if (typeof merged.preferredDeviceLabel !== "string") {
+		merged.preferredDeviceLabel = DEFAULT_SETTINGS.preferredDeviceLabel;
+	}
+	if (typeof merged.photosFolder !== "string") merged.photosFolder = DEFAULT_SETTINGS.photosFolder;
+	if (typeof merged.rawSubfolder !== "string") merged.rawSubfolder = DEFAULT_SETTINGS.rawSubfolder;
+	if (typeof merged.anchorTag !== "string") merged.anchorTag = DEFAULT_SETTINGS.anchorTag;
+	if (typeof merged.anchorHeading !== "string") merged.anchorHeading = DEFAULT_SETTINGS.anchorHeading;
+	if (typeof merged.presetId !== "string") merged.presetId = DEFAULT_SETTINGS.presetId;
+	if (typeof merged.serverUrl !== "string") merged.serverUrl = DEFAULT_SETTINGS.serverUrl;
+	if (typeof merged.webdavUrl !== "string") merged.webdavUrl = DEFAULT_SETTINGS.webdavUrl;
+	if (typeof merged.webdavUsername !== "string") merged.webdavUsername = DEFAULT_SETTINGS.webdavUsername;
+	if (typeof merged.webdavPassword !== "string") merged.webdavPassword = DEFAULT_SETTINGS.webdavPassword;
+	if (typeof merged.webdavFolder !== "string") merged.webdavFolder = DEFAULT_SETTINGS.webdavFolder;
+}
 
 /** clamps the quality into the supported band, falling back to the default */
 export function clampImageQuality(value: unknown): number {
@@ -292,9 +306,7 @@ export function migrateSettings(stored: unknown): CollectionCameraSettings {
 	for (const key of BOOLEAN_DEFAULTS) {
 		if (typeof merged[key] !== "boolean") merged[key] = DEFAULT_SETTINGS[key];
 	}
-	for (const key of STRING_DEFAULTS) {
-		if (typeof merged[key] !== "string") merged[key] = DEFAULT_SETTINGS[key];
-	}
+	repairStrings(merged);
 
 	merged.imageQuality = clampImageQuality(merged.imageQuality);
 	merged.presetFolderRules = sanitizePresetRules(merged.presetFolderRules);
