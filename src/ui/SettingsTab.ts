@@ -1,14 +1,20 @@
-import { App, PluginSettingTab, Setting } from "obsidian";
+import { App, Notice, PluginSettingTab, Setting } from "obsidian";
 import type Camera360LinkPlugin from "../main";
 import {
 	DEFAULT_SETTINGS,
 	MAX_IMAGE_QUALITY,
+	MAX_PTZ_STEP,
 	MIN_IMAGE_QUALITY,
+	MIN_PTZ_STEP,
 	clampImageQuality,
+	clampPtzStep,
 } from "../settings";
+import type { StorageChoice } from "../settings";
 import { getPreset, listPresets } from "../pipeline/preset";
 import { LanguageSetting } from "../i18n";
 import type { ImageFormat } from "../types";
+import { MAX_PTZ_PRESETS, PtzPreset, presetSlotName } from "../capture/ptz";
+import { testWebDavConnection } from "../storage/webdav-test";
 
 export class Camera360LinkSettingTab extends PluginSettingTab {
 	plugin: Camera360LinkPlugin;
@@ -44,6 +50,8 @@ export class Camera360LinkSettingTab extends PluginSettingTab {
 		this.renderCapture(containerEl);
 		this.renderPresetRules(containerEl);
 		this.renderAutostart(containerEl);
+		this.renderPtz(containerEl);
+		this.renderStorageBackend(containerEl);
 		this.renderDiagnostics(containerEl);
 		this.renderProcessing(containerEl);
 	}
@@ -475,6 +483,253 @@ export class Camera360LinkSettingTab extends PluginSettingTab {
 					await this.plugin.saveSettings();
 				}),
 			);
+	}
+
+	/**
+	 * PTZ and the controllers that drive it.
+	 *
+	 * The step is a share of the range the device reports, not a raw UVC unit: the
+	 * same camera family reports zoom as `1..4` or as `100..400` depending on the
+	 * driver, so a fixed number of units would be a third of a percent on one
+	 * machine and a quarter of the range on another.
+	 */
+	private renderPtz(containerEl: HTMLElement): void {
+		this.heading(containerEl, this.t("settings.ptzControllers"));
+		containerEl.createEl("p", { cls: "setting-item-description", text: this.t("settings.ptzIntro") });
+
+		new Setting(containerEl)
+			.setName(this.t("settings.ptzStepZoom"))
+			.setDesc(this.t("settings.ptzStepZoomDesc"))
+			.addSlider((slider) =>
+				slider
+					.setLimits(MIN_PTZ_STEP, MAX_PTZ_STEP, 1)
+					.setValue(clampPtzStep(this.plugin.settings.ptzZoomStep))
+					.onChange(async (value) => {
+						this.plugin.settings.ptzZoomStep = clampPtzStep(value);
+						await this.plugin.saveSettings();
+					}),
+			);
+
+		// one slider for both axes: a pan that moves further than a tilt on the same
+		// dial click feels broken, and nobody tunes them apart in practice
+		new Setting(containerEl)
+			.setName(this.t("settings.ptzStepPan"))
+			.setDesc(this.t("settings.ptzStepPanDesc"))
+			.addSlider((slider) =>
+				slider
+					.setLimits(MIN_PTZ_STEP, MAX_PTZ_STEP, 1)
+					.setValue(clampPtzStep(this.plugin.settings.ptzPanStep))
+					.onChange(async (value) => {
+						const step = clampPtzStep(value);
+						this.plugin.settings.ptzPanStep = step;
+						this.plugin.settings.ptzTiltStep = step;
+						await this.plugin.saveSettings();
+					}),
+			);
+
+		new Setting(containerEl)
+			.setName(this.t("settings.ptzInvert"))
+			.setDesc(this.t("settings.ptzInvertDesc"))
+			.addToggle((toggle) =>
+				toggle.setValue(this.plugin.settings.ptzInvertZoom).onChange(async (value) => {
+					this.plugin.settings.ptzInvertZoom = value;
+					await this.plugin.saveSettings();
+				}),
+			)
+			.then((setting) => setting.nameEl.createSpan({ text: "" }));
+
+		new Setting(containerEl)
+			.setName(this.t("settings.ptzInvertZoom"))
+			.addToggle((toggle) =>
+				toggle.setValue(this.plugin.settings.ptzInvertZoom).onChange(async (value) => {
+					this.plugin.settings.ptzInvertZoom = value;
+					await this.plugin.saveSettings();
+				}),
+			);
+
+		new Setting(containerEl)
+			.setName(this.t("settings.ptzInvertPan"))
+			.addToggle((toggle) =>
+				toggle.setValue(this.plugin.settings.ptzInvertPan).onChange(async (value) => {
+					this.plugin.settings.ptzInvertPan = value;
+					await this.plugin.saveSettings();
+				}),
+			);
+
+		new Setting(containerEl)
+			.setName(this.t("settings.ptzInvertTilt"))
+			.addToggle((toggle) =>
+				toggle.setValue(this.plugin.settings.ptzInvertTilt).onChange(async (value) => {
+					this.plugin.settings.ptzInvertTilt = value;
+					await this.plugin.saveSettings();
+				}),
+			);
+
+		new Setting(containerEl)
+			.setName(this.t("settings.ptzWheel"))
+			.setDesc(this.t("settings.ptzWheelDesc"))
+			.addToggle((toggle) =>
+				toggle.setValue(this.plugin.settings.ptzWheelEnabled).onChange(async (value) => {
+					this.plugin.settings.ptzWheelEnabled = value;
+					await this.plugin.saveSettings();
+				}),
+			);
+
+		this.heading(containerEl, this.t("settings.ptzPresets"));
+		containerEl.createEl("p", { cls: "setting-item-description", text: this.t("settings.ptzPresetsDesc") });
+
+		for (let slot = 0; slot < MAX_PTZ_PRESETS; slot += 1) {
+			const current = this.plugin.settings.ptzPresets[slot];
+			new Setting(containerEl)
+				.setName(this.t("settings.ptzPresetName", { slot: slot + 1 }))
+				.setDesc(this.describeSlot(slot))
+				.addText((text) =>
+					text.setValue(current ? current.name : presetSlotName(slot)).onChange(async (value) => {
+						const name = value.trim();
+						if (!name) return;
+						this.renamePtzPreset(slot, name);
+						await this.plugin.saveSettings();
+					}),
+				);
+		}
+	}
+
+	/** `pan 10 · zoom 200`, or the localized "empty" */
+	private describeSlot(slot: number): string {
+		const preset = this.plugin.settings.ptzPresets[slot];
+		if (!preset || (preset.pan === undefined && preset.tilt === undefined && preset.zoom === undefined)) {
+			return this.t("settings.ptzPresetEmpty");
+		}
+		const parts: string[] = [];
+		if (typeof preset.pan === "number") parts.push(this.t("panel.pan") + " " + preset.pan);
+		if (typeof preset.tilt === "number") parts.push(this.t("panel.tilt") + " " + preset.tilt);
+		if (typeof preset.zoom === "number") parts.push(this.t("panel.zoom") + " " + preset.zoom);
+		return parts.join(" · ");
+	}
+
+	/** renames one slot, keeping the array immutable so the save cannot race */
+	private renamePtzPreset(slot: number, name: string): void {
+		const presets: PtzPreset[] = this.plugin.settings.ptzPresets.map((preset) => ({ ...preset }));
+		const existing = presets[slot];
+		if (existing) presets[slot] = { ...existing, name };
+		else presets[slot] = { id: "preset-" + (slot + 1), name };
+		this.plugin.settings.ptzPresets = presets;
+	}
+
+	/**
+	 * Where the photos land: the vault, or a WebDAV share on the LAN.
+	 *
+	 * The remote fields are only drawn for WebDAV, so a user who never leaves the
+	 * vault is not asked for a password that would sit unused in `data.json`.
+	 */
+	private renderStorageBackend(containerEl: HTMLElement): void {
+		this.heading(containerEl, this.t("settings.storageBackend"));
+
+		new Setting(containerEl)
+			.setName(this.t("settings.storageBackend"))
+			.setDesc(this.t("settings.storageBackendDesc"))
+			.addDropdown((dropdown) => {
+				dropdown.addOption("vault", this.t("settings.storageVault"));
+				dropdown.addOption("webdav", this.t("settings.storageWebdavOption"));
+				dropdown.setValue(this.plugin.settings.storageProvider).onChange(async (value) => {
+					this.plugin.settings.storageProvider = (value === "webdav" ? "webdav" : "vault") as StorageChoice;
+					await this.plugin.saveSettings();
+					this.display();
+				});
+			});
+
+		if (this.plugin.settings.storageProvider !== "webdav") return;
+
+		containerEl.createEl("p", { cls: "setting-item-description", text: this.t("settings.webdavCaveat") });
+
+		new Setting(containerEl)
+			.setName(this.t("settings.webdavUrl"))
+			.setDesc(this.t("settings.webdavUrlDesc"))
+			.addText((text) =>
+				text
+					.setPlaceholder(this.t("settings.webdavUrlPlaceholder"))
+					.setValue(this.plugin.settings.webdavUrl)
+					.onChange(async (value) => {
+						this.plugin.settings.webdavUrl = value.trim();
+						await this.plugin.saveSettings();
+					}),
+			);
+
+		new Setting(containerEl)
+			.setName(this.t("settings.webdavUser"))
+			.setDesc(this.t("settings.webdavUserDesc"))
+			.addText((text) =>
+				text.setValue(this.plugin.settings.webdavUsername).onChange(async (value) => {
+					this.plugin.settings.webdavUsername = value.trim();
+					await this.plugin.saveSettings();
+				}),
+			);
+
+		new Setting(containerEl)
+			.setName(this.t("settings.webdavPassword"))
+			.setDesc(this.t("settings.webdavPasswordDesc"))
+			.addText((text) => {
+				// a masked field: the value is a password, and a plain text box would
+				// show it to anyone looking over the shoulder during a screen share
+				text.inputEl.type = "password";
+				text.setValue(this.plugin.settings.webdavPassword).onChange(async (value) => {
+					this.plugin.settings.webdavPassword = value;
+					await this.plugin.saveSettings();
+				});
+			});
+
+		new Setting(containerEl)
+			.setName(this.t("settings.webdavFolder"))
+			.setDesc(this.t("settings.webdavFolderDesc"))
+			.addText((text) =>
+				text
+					.setPlaceholder(this.plugin.settings.photosFolder)
+					.setValue(this.plugin.settings.webdavFolder)
+					.onChange(async (value) => {
+						this.plugin.settings.webdavFolder = value.trim();
+						await this.plugin.saveSettings();
+					}),
+			);
+
+		new Setting(containerEl)
+			.setName(this.t("settings.webdavTest"))
+			.setDesc(this.t("settings.webdavTestDesc"))
+			.addButton((button) =>
+				button
+					.setButtonText(this.t("settings.webdavTestButton"))
+					.onClick(() => {
+						// the handler stays synchronous: an async callback hands a Promise
+						// to a slot that expects nothing back
+						void this.checkWebdav();
+					}),
+			);
+	}
+
+	/** one PROPFIND with the settings as they are right now */
+	private async checkWebdav(): Promise<void> {
+		if (!this.plugin.settings.webdavUrl.trim()) {
+			new Notice(this.t("settings.webdavNeedUrl"));
+			return;
+		}
+
+		const progress = new Notice(this.t("settings.webdavTesting"), 0);
+		const result = await testWebDavConnection({
+			baseUrl: this.plugin.settings.webdavUrl,
+			username: this.plugin.settings.webdavUsername,
+			password: this.plugin.settings.webdavPassword,
+			folder: this.plugin.settings.webdavFolder,
+		});
+		progress.hide();
+
+		if (result.ok) {
+			new Notice(this.t("settings.webdavOk", { status: result.status, ms: result.ms }));
+			return;
+		}
+
+		const detail = result.status
+			? "HTTP " + result.status
+			: result.error ?? "unknown error";
+		new Notice(this.t("settings.webdavFail", { detail }));
 	}
 
 	/** add and remove buttons for the quick tags shown in the capture panel */
