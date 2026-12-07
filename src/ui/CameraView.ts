@@ -19,17 +19,9 @@ import {
 	resetCameraPatch,
 } from "../capture/controls";
 import { FLUSH_DELAY_MS, StepAccumulator, wheelIntent } from "../capture/encoder";
+import { buildStepPatch, PtzQueue } from "../capture/ptz-actions";
 import { BurstCounter, FLASH_CLASS, FLASH_MS } from "../capture/burst";
-import {
-	applyStepCount,
-	describePtzPreset,
-	isPresetEmpty,
-	presetSlotName,
-	presetToPtzPatch,
-	PtzAxis,
-	PtzPreset,
-	StepDirection,
-} from "../capture/ptz";
+import { describePtzPreset, isPresetEmpty, presetSlotName, PtzPreset } from "../capture/ptz";
 import { getPreset, listPresets } from "../pipeline/preset";
 import { cropFractions } from "../pipeline/crop";
 import { extForFormat, extForMime, renderToPreset, sharpnessScore } from "../pipeline/frame";
@@ -88,15 +80,14 @@ export class CameraView extends ItemView {
 	private applyTimer: number | null = null;
 
 	/**
-	 * Encoder and wheel input lands here and leaves in one request.
+	 * Wheel input lands here and leaves in one request.
 	 *
 	 * A Crown or a dial emits a hundred events while it spins; a UVC driver answers
-	 * one `applyConstraints` at a time over USB. Summing the steps and sending one
-	 * constraint per flush is what keeps the camera responsive, and a step count is
-	 * also why the camera never visits the ninety-nine intermediate positions.
+	 * one `applyConstraints` at a time over USB. The shared `PtzQueue` sums the
+	 * steps and sends one constraint per flush, which is what keeps the camera
+	 * responsive and stops it from visiting ninety-nine intermediate positions.
 	 */
-	private ptzAccumulator = new StepAccumulator();
-	private ptzTimer: number | null = null;
+	private wheelQueue: PtzQueue | null = null;
 	private flashTimer: number | null = null;
 
 	/** resolved once the first connection attempt has finished, success or not */
@@ -299,7 +290,7 @@ export class CameraView extends ItemView {
 		this.stream = null;
 		this.running = false;
 		this.session.clear();
-		if (this.ptzTimer !== null) window.clearTimeout(this.ptzTimer);
+		this.wheelQueue?.clear();
 		if (this.flashTimer !== null) window.clearTimeout(this.flashTimer);
 		this.markReady();
 	}
@@ -419,7 +410,7 @@ export class CameraView extends ItemView {
 		if (this.videoEl) this.videoEl.srcObject = null;
 		this.controlsHandle = null;
 		this.ptzHandle = null;
-		this.ptzAccumulator.clear();
+		this.wheelQueue?.clear();
 		if (this.controlsHost) this.controlsHost.empty();
 		if (this.ptzHost) this.ptzHost.empty();
 		if (this.zoomBar) this.zoomBar.empty();
@@ -495,71 +486,56 @@ export class CameraView extends ItemView {
 
 	// ---------------------------------------------------------------- PTZ
 
+	/**
+	 * Pushes values that were applied somewhere else into the panel widgets.
+	 *
+	 * A hotkey bound to `Zoom In (Step)` runs in `main.ts`, which owns its own
+	 * queue: without this the camera would move while the slider under the preview
+	 * kept the old number, and the user would have no way to see where the zoom
+	 * really is. An empty patch means "re-read the device", which is what a reset
+	 * or a preset jump needs.
+	 */
+	applyExternalPtzPatch(patch: Record<string, number>): void {
+		const zoom = patch.zoom;
+		if (typeof zoom === "number") {
+			this.ptzHandle?.setZoom(zoom);
+			this.controlsHandle?.setValue("zoom", zoom);
+			return;
+		}
+
+		// no explicit value: take whatever the device reports after the change
+		const state = readState(this.stream);
+		if (typeof state.zoom === "number") {
+			this.ptzHandle?.setZoom(state.zoom);
+			this.controlsHandle?.setValue("zoom", state.zoom);
+		}
+	}
+
 	/** one wheel event over the preview, mapped to an axis and a direction */
 	private onWheel(evt: WheelEvent): void {
 		if (!this.running || !this.plugin.settings.ptzWheelEnabled) return;
 		const intent = wheelIntent(evt.deltaY, evt);
 		if (!intent) return;
 		evt.preventDefault();
-		this.queuePtzStep(intent.axis, intent.direction);
+
+		if (!this.wheelQueue) this.wheelQueue = this.createWheelQueue();
+		this.wheelQueue.step(intent.axis, intent.direction);
 	}
 
-	/**
-	 * Queues a step and schedules one flush.
-	 *
-	 * The timer is armed only when none is pending, so a spin of a hundred events
-	 * produces one request per `FLUSH_DELAY_MS` instead of a hundred requests in a
-	 * burst. This is the whole reason the accumulator exists.
-	 */
-	private queuePtzStep(axis: PtzAxis, direction: StepDirection): void {
-		this.ptzAccumulator.add(axis, direction);
-		if (this.ptzTimer !== null) return;
-		this.ptzTimer = window.setTimeout(() => {
-			this.ptzTimer = null;
-			void this.flushPtz();
-		}, FLUSH_DELAY_MS);
-	}
-
-	/** sends the accumulated steps as a single constraint change */
-	private async flushPtz(): Promise<void> {
-		const totals = this.ptzAccumulator.take();
-		if (!totals) return;
-
-		const controls = readControls(this.stream);
-		const state = readState(this.stream);
-		const settings = this.plugin.settings;
-		const patch: Record<string, unknown> = {};
-
-		if (controls.zoom && totals.zoom !== 0) {
-			patch.zoom = applyStepCount(state.zoom, controls.zoom, totals.zoom, settings.ptzZoomStep, settings.ptzInvertZoom);
-		}
-		if (controls.pan && totals.pan !== 0) {
-			patch.pan = applyStepCount(state.pan, controls.pan, totals.pan, settings.ptzPanStep, settings.ptzInvertPan);
-		}
-		if (controls.tilt && totals.tilt !== 0) {
-			patch.tilt = applyStepCount(state.tilt, controls.tilt, totals.tilt, settings.ptzTiltStep, settings.ptzInvertTilt);
-		}
-
-		if (!Object.keys(patch).length) return;
-
-		try {
-			await applyControls(this.stream, patch);
-		} catch (error) {
-			new Notice(this.t("notice.controlsFailed", { error: String(error) }));
-			return;
-		}
-
-		const zoom = patch.zoom;
-		if (typeof zoom === "number") {
-			this.ptzHandle?.setZoom(zoom);
-			this.controlsHandle?.setValue("zoom", zoom);
-		}
+	/** the panel's own queue: a separate device from the palette commands */
+	private createWheelQueue(): PtzQueue {
+		return new PtzQueue({
+			getStream: () => this.stream,
+			getSettings: () => this.plugin.settings,
+			onApplied: (patch) => this.applyExternalPtzPatch(patch),
+			onError: (error) => new Notice(this.t("notice.controlsFailed", { error })),
+		});
 	}
 
 	/** an absolute zoom value from the panel slider */
 	private applyZoomValue(value: number): void {
 		if (!this.stream) return;
-		this.ptzAccumulator.clear();
+		this.wheelQueue?.clear();
 		applyControls(this.stream, { zoom: value }).catch((error: unknown) => {
 			new Notice(this.t("notice.controlsFailed", { error: String(error) }));
 		});
@@ -567,18 +543,20 @@ export class CameraView extends ItemView {
 	}
 
 	private async resetPtz(): Promise<void> {
-		const patch = resetCameraPatch(readControls(this.stream));
+		const stream = this.stream;
+		const patch = resetCameraPatch(readControls(stream));
 		if (!Object.keys(patch).length) {
 			new Notice(this.t("panel.ptzUnsupported"));
 			return;
 		}
-		this.ptzAccumulator.clear();
+		this.wheelQueue?.clear();
 		try {
-			await applyControls(this.stream, patch);
+			await applyControls(stream, patch);
 		} catch (error) {
 			new Notice(this.t("notice.controlsFailed", { error: String(error) }));
 			return;
 		}
+		this.applyExternalPtzPatch({});
 		this.renderPtz();
 		this.renderZoomBar();
 	}
@@ -590,16 +568,21 @@ export class CameraView extends ItemView {
 			return;
 		}
 
-		this.ptzAccumulator.clear();
+		this.wheelQueue?.clear();
+		const patch: Record<string, number> = {};
+		if (typeof preset.pan === "number") patch.pan = preset.pan;
+		if (typeof preset.tilt === "number") patch.tilt = preset.tilt;
+		if (typeof preset.zoom === "number") patch.zoom = preset.zoom;
+
 		try {
-			await applyControls(this.stream, presetToPtzPatch(preset));
+			await applyControls(this.stream, patch);
 		} catch (error) {
 			new Notice(this.t("notice.controlsFailed", { error: String(error) }));
 			return;
 		}
 
 		new Notice(this.t("panel.ptzApplied", { name: preset.name }));
-		this.renderPtz();
+		this.applyExternalPtzPatch(patch);
 		this.renderZoomBar();
 	}
 
@@ -640,7 +623,10 @@ export class CameraView extends ItemView {
 			zoom: controls.zoom,
 			zoomValue: readState(this.stream).zoom,
 			presets: this.plugin.settings.ptzPresets,
-			onStep: (axis, direction) => this.queuePtzStep(axis, direction),
+			onStep: (axis, direction) => {
+				if (!this.wheelQueue) this.wheelQueue = this.createWheelQueue();
+				this.wheelQueue.step(axis, direction);
+			},
 			onReset: () => {
 				void this.resetPtz();
 			},
@@ -652,6 +638,11 @@ export class CameraView extends ItemView {
 				void this.savePtzPreset(index);
 			},
 		});
+	}
+
+	/** waits until the queued steps have reached the camera, used by the tests of flow */
+	async flushWheelQueue(): Promise<void> {
+		await this.wheelQueue?.flush();
 	}
 
 	// ---------------------------------------------------------------- quick zoom
@@ -905,7 +896,7 @@ export class CameraView extends ItemView {
 		try {
 			await applyCameraPreset(this.stream, preset);
 			new Notice(this.t("notice.presetApplied", { name: preset.name }));
-			this.renderPtz();
+			this.applyExternalPtzPatch({});
 			this.renderControls();
 			this.renderZoomBar();
 		} catch (error) {
