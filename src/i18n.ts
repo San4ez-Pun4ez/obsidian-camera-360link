@@ -4,6 +4,11 @@
  *
  * Keys are flat strings so the dictionary stays easy to audit. Placeholders use
  * {name} syntax and are substituted by translate().
+ *
+ * The module is deliberately free of Obsidian imports: the interface language is
+ * passed in by the caller, which reads it through `getLanguage()` from the public
+ * API. Reading it here from `localStorage` used to work by accident, and it is
+ * exactly the kind of undocumented access a community review rejects.
  */
 
 export type Lang = "en" | "ru";
@@ -495,22 +500,17 @@ const RU: Dict = {
 
 const DICTS: Record<Lang, Dict> = { en: EN, ru: RU };
 
-/** Obsidian keeps its interface language in localStorage under "language". */
-export function getObsidianLang(): Lang {
-	try {
-		const raw = window.localStorage.getItem("language");
-		if (raw && raw.toLowerCase().startsWith("ru")) return "ru";
-	} catch (e) {
-		/* localStorage may be unavailable */
-	}
-	const nav = (navigator.language || "en").toLowerCase();
-	return nav.startsWith("ru") ? "ru" : "en";
-}
-
-export function resolveLang(setting: LanguageSetting): Lang {
+/**
+ * Resolves the interface language.
+ *
+ * `appLanguage` is `getLanguage()` from the Obsidian API, passed in by the
+ * caller. Auto mode follows the application language, not the browser one: a
+ * user can run Obsidian in Russian while the system is in English.
+ */
+export function resolveLang(setting: LanguageSetting, appLanguage: string): Lang {
 	if (setting === "en") return "en";
 	if (setting === "ru") return "ru";
-	return getObsidianLang();
+	return (appLanguage ?? "").toLowerCase().startsWith("ru") ? "ru" : "en";
 }
 
 export function translate(lang: Lang, key: string, vars?: Record<string, string | number>): string {
