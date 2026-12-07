@@ -61,13 +61,25 @@ export function isPresetEmpty(preset: PtzPreset | undefined): boolean {
 	return preset.pan === undefined && preset.tilt === undefined && preset.zoom === undefined;
 }
 
-/** clamps into the driver range, and keeps whole numbers for integer ranges */
+/**
+ * Snaps a value onto the driver grid and clamps it into the range.
+ *
+ * Two details matter here:
+ *
+ * - a non-finite value (a `NaN` from an unset slider, `Infinity` from a division
+ *   by zero) falls back to the **low end**, which is the value the driver treats
+ *   as "no movement", never to `NaN`, which `applyConstraints` rejects;
+ * - the snapped result is rounded to six decimals, because
+ *   `Math.round(12) * 0.1` is `1.2000000000000002` and a constraint value with a
+ *   floating tail is rejected by some drivers.
+ */
 export function clampToRange(value: number, range: RangeLike): number {
 	if (!Number.isFinite(value)) return range.min;
 	const clamped = Math.min(range.max, Math.max(range.min, value));
 	const step = range.step && range.step > 0 ? range.step : 1;
 	if (step >= 1) return Math.round(clamped);
-	return Math.round(clamped / step) * step;
+	const snapped = Math.round(clamped / step) * step;
+	return Number(snapped.toFixed(6));
 }
 
 /**
