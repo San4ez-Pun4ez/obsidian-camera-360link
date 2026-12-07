@@ -1,37 +1,71 @@
 # Roadmap
 
-## 0.7.7 — the API floor (current)
+## 0.7.8 — zero errors, warnings cleaned (current)
 
-The 0.7.6 report left a single error, and it was not about a rejected practice but
-about the declared minimum: `src/main.ts` calls an API that is newer than
-`minAppVersion: 1.8.0`, so a user on 1.8.0 would install a plugin that throws.
+The 0.7.7 report had no errors left, only warnings and recommendations. This
+release answers them, and turns each one into a rule the gate enforces, so the
+same finding cannot come back.
 
-- [x] **`getLanguage()` is the offender**, both at `:45` in `onload` and at `:394` in
-  `saveSettings`. It resolves the interface language for auto mode, replacing the
-  `localStorage` read that an earlier review rejected. The typings carry no `@since`
-  for it, and it is newer than 1.8.0 by the reviewer's own mapping
-- [x] **`minAppVersion` raised to 1.9.0**, the first stable release that certainly
-  ships `getLanguage()`. Erring upward is the safe direction: an over-declared floor
-  costs a few users on 1.8.x, an under-declared one ships a crash
-- [x] The `versions.json` entry for 0.7.7 says 1.9.0; older releases keep their own
-  floors, so a 1.8.0 user is offered 0.7.6 by the catalog and not a broken 0.7.7
-- [x] `obsidian` in `devDependencies` moved to `^1.9.0`, so the typings can never be
-  older than the declared minimum
-- [x] The submission gate now pins the floor and lists every version-sensitive API
-  (`getLanguage`, `setHeading`, `setCssStyles`, `trashFile`), so introducing a newer
-  call without moving `minAppVersion` fails CI instead of the review
+### Typing
 
-What is left after this: nothing on the reviewer's list. The remaining risk is a
-silent one — a new API added in a future release without a matching floor bump —
-and that is what the gate above exists for.
+- [x] **`any` is gone from `src/`**: `CameraState` replaces `MediaTrackSettings`
+      reached through `as any`, `ImageCapture` got a narrow local declaration in
+      `capture/media.ts`, and `asRecord` / `numberIn` / `stringIn` narrow untrusted
+      records instead of asserting them
+- [x] `describePlatform`, `rendererVersions`, `readControls`, `readState`,
+      `streamInfo`, `describeCapabilities`, `buildPresetFromState` and the settings
+      migration all read through those helpers
+- [x] **Redundant assertions removed** where the public API is already typed:
+      `streamInfo`, `readState`, the `Object.assign` in `migrateSettings`, and
+      `workspace.activeEditor`, which is `MarkdownFileInfo` now and needs neither a
+      cast nor an `instanceof` dance to be sure of `file`
+- [x] The boolean migration keys are derived from the interface
+      (`BooleanSettingKey`), so `(merged as any)[key]` is replaced by a typed write
+- [x] `vault.process` is public API and is now called directly: the defensive
+      `typeof` branch that needed `(app.vault as any)` is gone
+
+### Obsidian and ESLint rules
+
+- [x] `setDynamicTooltip()` removed from the quality slider: deprecated, and the
+      value is displayed next to the slider anyway
+- [x] The quick tag delete handler is synchronous and starts the async work with
+      `void`, so no Promise is handed to `addEventListener`
+- [x] `catch (e)` became `catch {` wherever the binding was unused
+- [x] `naming.ts`: control characters are dropped by a code-point check instead of
+      a `\u0000-\u001f` class, the emoji variation selector moved out of the
+      character class, and the unnecessary `\[` escape is gone
+- [x] `CameraPreset` import dropped from `CameraView` where it was unused
+- [x] `document.createElement` has no remaining occurrences in `src/`
+
+### Build
+
+- [x] `builtin-modules` devDependency removed; `esbuild.config.mjs` imports
+      `builtinModules` from `node:module`
+- [x] Version 0.7.8 in `manifest.json`, `package.json` and `versions.json`, floor
+      stays at 1.9.0
+- [x] `getSettingDefinitions()` is deliberately **not** used: it needs Obsidian
+      1.13.0 and the declared floor is 1.9.0
+
+### Gate
+
+`test/submission.test.ts` now also fails on `: any` / `as any` / `<any>` /
+`any[]`, on `.setDynamicTooltip(`, on an `async` listener handed to
+`addEventListener`, and on the `builtin-modules` import or devDependency. Each of
+those was a finding in a real report, so each one is a test now.
+
+## 0.7.7 — the API floor
+
+- [x] `getLanguage()` is newer than 1.8.0, so `minAppVersion` moved to 1.9.0, the first stable that certainly ships it
+- [x] The `versions.json` entry says 1.9.0; older releases keep their own floors, so a 1.8.0 user is offered 0.7.6 by the catalog
+- [x] `obsidian` in `devDependencies` moved to `^1.9.0`
+- [x] The gate pins the floor and lists every version-sensitive API
 
 ## 0.7.6 — the last of the reviewer's findings
 
-- [x] **`src/diagnostics.ts` contains no `navigator` at all**: the constraint list moved to `src/capture/media.ts`, the operating system comes from `Platform`
-- [x] **Settings headings** stay on `new Setting(el).setName(...).setHeading()`, checked on code lines by the gate
-- [x] **`obsidianmd/no-static-styles-assignment`** fixed everywhere: the framing rectangle, the zoom bar and the gallery action bar use `setCssStyles()`, static appearance stays in `styles.css`
-- [x] The submission gate grew tests for direct style assignment, raw heading markup and `setAttr("style", …)`
-- [x] Version 0.7.6 in `manifest.json`, `package.json` and `versions.json`
+- [x] `src/diagnostics.ts` contains no `navigator` at all: the constraint list moved to `calc`-free helpers in `src/capture/media.ts`
+- [x] Settings headings go through `Setting.setHeading()`, checked on code lines by the gate
+- [x] `obsidianmd/no-static-styles-assignment` fixed everywhere: `setCssStyles()` for the runtime rectangle and the two bars, `styles.css` for everything static
+- [x] The gate grew tests for direct style assignment, raw heading markup and `setAttr("style", …)`
 
 ## 0.7.5 — the reviewer's first pass
 
@@ -42,7 +76,6 @@ and that is what the gate above exists for.
 - [x] **Deletion** through `app.fileManager.trashFile()`
 - [x] **Timers** are `window.setTimeout` everywhere
 - [x] **Elements** through `createEl`/`createDiv`, including canvases and the diagnostics video
-- [x] The leftover `console.log` in the diagnostics command is gone
 - [x] **Build provenance**: `id-token`/`attestations` permissions and `actions/attest-build-provenance@v2` over the three release assets
 
 ## 0.7.4 — the id the catalog accepts
@@ -129,7 +162,7 @@ and that is what the gate above exists for.
 
 - [x] Incremental diagnostics report with a `started:` stamp and a last-step marker
 
-## 0.8.0 — local processing server on Ubuntu (next)
+## 0.9.0 — local processing server on Ubuntu (next)
 
 The plugin stays fully usable offline; the server is an optional accelerator that
 runs on the home NAS or a small Ubuntu box on the same LAN.
@@ -160,7 +193,7 @@ runs on the home NAS or a small Ubuntu box on the same LAN.
 - [ ] Perceptual hashes and duplicate search
 - [ ] Everything above degrades gracefully: a missing server changes nothing in the capture path
 
-## 0.9.0 — capture ergonomics
+## 1.0.0 — capture ergonomics and the catalog listing
 
 - [ ] Live histogram and clipping warning in the preview
 - [ ] Optional overlay: custom aspect frame, safe-area markers
@@ -168,9 +201,6 @@ runs on the home NAS or a small Ubuntu box on the same LAN.
 - [ ] Contact sheet for one note
 - [ ] Remember the last used framing preset per folder without a rule
 - [ ] Framing preset editor in the interface instead of defaults in code
-
-## 1.0.0 — community release
-
 - [ ] Strict TypeScript across the codebase
 - [ ] Catalog listing kept in sync with every release: tag, manifest and `versions.json` identical
-- [ ] The submission gate in `test/submission.test.ts` stays green, so an id, a description or a rejected API cannot drift again
+- [ ] The submission gate in `test/submission.test.ts` stays green, so an id, a description, a rejected API or an `any` cannot drift again
