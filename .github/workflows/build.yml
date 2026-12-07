@@ -2,19 +2,35 @@ name: Build and release
 
 # Builds the bundle on GitHub, so Node.js is never required on the user's machine.
 # Also writes the raw output of typecheck/tests/build into ci-report.txt and commits
-# it back to main, because the maintainer's assistant cannot read Actions logs
-# (anonymous API access, no log download tool) but can read repository files.
+# it back to the branch that pushed, because the maintainer's assistant cannot read
+# Actions logs (anonymous API access, no log download tool) but can read repository
+# files.
+#
+# Branch policy:
+#   main — the release branch. While the catalog review is running it must not
+#          receive feature work: releases and tags are created here only.
+#   dev  — all development. The same checks run, the bundle is uploaded as a
+#          downloadable artifact, and NOTHING is tagged, released or attested.
+#
+# `release.yml` does not exist: the three steps that publish anything carry an
+# explicit `if:` on `refs/heads/main` + `push`, so a green dev build can never
+# create a tag or a public release by accident.
 
 on:
   push:
     branches:
       - main
+      - dev
     paths-ignore:
       - "ci-report.txt"
+  pull_request:
+    branches:
+      - main
   workflow_dispatch:
 
 # contents: write publishes the release and commits the report back,
-# id-token and attestations are what the build provenance attestation needs
+# id-token and attestations are what the build provenance attestation needs.
+# All three are only exercised on a push to main; see the `if:` guards below.
 permissions:
   contents: write
   id-token: write
@@ -33,6 +49,8 @@ jobs:
       - name: Install dependencies
         run: npm install --no-audit --no-fund
 
+      # Runs on every branch and every pull request: this is the only place where
+      # a broken type, a failing test or a bundling error is caught before review.
       - name: Type check, tests, build
         id: checks
         run: |
@@ -40,6 +58,8 @@ jobs:
           {
             echo "=== obsidian-camera-360link CI report ==="
             echo "commit: ${GITHUB_SHA}"
+            echo "ref:    ${GITHUB_REF}"
+            echo "event:  ${GITHUB_EVENT_NAME}"
             echo "date:   $(date -u +%Y-%m-%dT%H:%M:%SZ)"
             echo "node:   $(node -v 2>&1)"
             echo "npm:    $(npm -v 2>&1)"
@@ -68,8 +88,10 @@ jobs:
           fi
           echo "REPORT_READY=1" >> "$GITHUB_ENV"
 
+      # A pull request from a fork has no write token, and the report belongs to a
+      # branch anyway, so the push is skipped for pull_request events.
       - name: Publish CI report back to the repository
-        if: always()
+        if: always() && github.event_name != 'pull_request'
         run: |
           if [ ! -f ci-report.txt ]; then
             echo "ci-report.txt was not produced, writing a stub"
@@ -85,8 +107,22 @@ jobs:
             git push
           fi
 
-      - name: Upload bundle as a workflow artifact
-        if: env.STATUS == 'OK'
+      # Development build: downloadable from the Actions tab of this run, tagged
+      # with the commit so two dev runs cannot be confused.
+      - name: Upload dev build
+        if: env.STATUS == 'OK' && github.ref == 'refs/heads/dev'
+        uses: actions/upload-artifact@v4
+        with:
+          name: camera-link-dev-build
+          path: |
+            main.js
+            manifest.json
+            styles.css
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload release bundle
+        if: env.STATUS == 'OK' && github.ref == 'refs/heads/main'
         uses: actions/upload-artifact@v4
         with:
           name: camera-link-bundle
@@ -99,20 +135,23 @@ jobs:
       # Signed provenance for the three files Obsidian installs. Anyone can verify
       # that the asset came from this repository and this workflow commit:
       #   gh attestation verify main.js --repo San4ez-Pun4ez/obsidian-camera-360link
+      # Only a push to main attests: a dev build is not a distribution.
       - name: Attest build provenance
-        if: env.STATUS == 'OK'
+        if: env.STATUS == 'OK' && github.ref == 'refs/heads/main' && github.event_name == 'push'
         uses: actions/attest-build-provenance@v2
         with:
           subject-path: 'main.js, styles.css, manifest.json'
 
       - name: Read version
-        if: env.STATUS == 'OK'
+        if: env.STATUS == 'OK' && github.ref == 'refs/heads/main' && github.event_name == 'push'
         id: version
         run: |
           node -e "const m=require('./manifest.json');console.log('version='+m.version)" >> "$GITHUB_OUTPUT"
 
+      # The only step that creates a tag and a public release, and it cannot run
+      # anywhere but on a push to main.
       - name: Publish release for the current version
-        if: env.STATUS == 'OK'
+        if: env.STATUS == 'OK' && github.ref == 'refs/heads/main' && github.event_name == 'push'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.version.outputs.version }}

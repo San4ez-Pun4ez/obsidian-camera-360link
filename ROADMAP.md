@@ -1,166 +1,173 @@
 # Roadmap
 
-## 0.7.8 — zero errors, warnings cleaned (current)
+## 0.8.0 — PTZ, encoders, burst and remote storage (released)
 
-The 0.7.7 report had no errors left, only warnings and recommendations. This
-release answers them, and turns each one into a rule the gate enforces, so the
-same finding cannot come back.
+The release branch was `dev` while `main` stayed on the released 0.7.9 for the
+catalog review. Only a push to `main` may create a tag, a release or a provenance
+attestation, and the workflow enforces that with an explicit `if:` guard; a build of
+`dev` uploads `camera-link-dev-build` to the Actions tab instead. This release is the
+first one where the whole feature set was built under that split.
 
-### Typing
+### Capture and controls
 
-- [x] **`any` is gone from `src/`**: `CameraState` replaces `MediaTrackSettings`
-      reached through `as any`, `ImageCapture` got a narrow local declaration in
-      `capture/media.ts`, and `asRecord` / `numberIn` / `stringIn` narrow untrusted
-      records instead of asserting them
-- [x] `describePlatform`, `rendererVersions`, `readControls`, `readState`,
-      `streamInfo`, `describeCapabilities`, `buildPresetFromState` and the settings
-      migration all read through those helpers
-- [x] **Redundant assertions removed** where the public API is already typed:
-      `streamInfo`, `readState`, the `Object.assign` in `migrateSettings`, and
-      `workspace.activeEditor`, which is `MarkdownFileInfo` now and needs neither a
-      cast nor an `instanceof` dance to be sure of `file`
-- [x] The boolean migration keys are derived from the interface
-      (`BooleanSettingKey`), so `(merged as any)[key]` is replaced by a typed write
-- [x] `vault.process` is public API and is now called directly: the defensive
-      `typeof` branch that needed `(app.vault as any)` is gone
+- [x] **`src/capture/ptz.ts`** — pure PTZ math: a step is a share of the range the
+      device reports (`1..4` and `100..400` zoom conventions both work), clamping
+      never overshoots, axis inversion, and five preset slots that skip empty ones
+      when cycling
+- [x] **`src/capture/encoder.ts`** — the wheel/dial layer: plain wheel is zoom,
+      Shift is pan, Alt is tilt, Ctrl/Meta are left to the browser; steps are
+      summed per axis so a spin of a hundred events becomes one camera round trip,
+      which is what keeps a UVC driver from stalling
+- [x] **`src/capture/ptz-actions.ts`** — `buildStepPatch` plus `PtzQueue`, the
+      coalescing queue shared by the panel wheel and the palette commands
+- [x] **`src/ui/ptz-panel.ts`** — arrow pad, **Reset PTZ**, zoom slider and five
+      preset chips, each rendered only when the device reports that axis
+- [x] **`src/capture/burst.ts`** — session counter and flash constants, so the
+      shutter feedback is a CSS class and not an inline style
+- [x] **Eleven palette commands** for a Ulanzi D200 key or a Logitech Craft Crown:
+      `Zoom In/Out (Step)`, `Pan Left/Right (Step)`, `Tilt Up/Down (Step)`,
+      `Reset PTZ`, `Next/Previous Preset`, `Apply Preset 1..5`
+- [x] **Wheel over the preview**: wheel is zoom, `Shift` is pan, `Alt` is tilt,
+      `passive: false` so the note behind the panel never scrolls
+- [x] **Readout sync**: a hotkey press moves the sliders in the open panel
+      (`applyExternalPtzPatch`), so what the camera did is what the panel shows
+- [x] **Burst mode**: every frame goes straight into the note, with a `cc-flash`
+      animation and a counter in the panel footer
 
-### Obsidian and ESLint rules
+### Start-up reliability
 
-- [x] `setDynamicTooltip()` removed from the quality slider: deprecated, and the
-      value is displayed next to the slider anyway
-- [x] The quick tag delete handler is synchronous and starts the async work with
-      `void`, so no Promise is handed to `addEventListener`
-- [x] `catch (e)` became `catch {` wherever the binding was unused
-- [x] `naming.ts`: control characters are dropped by a code-point check instead of
-      a `\u0000-\u001f` class, the emoji variation selector moved out of the
-      character class, and the unnecessary `\[` escape is gone
-- [x] `CameraPreset` import dropped from `CameraView` where it was unused
-- [x] `document.createElement` has no remaining occurrences in `src/`
+- [x] **`src/capture/stream-fallback.ts`** — the retry ladder `full → device →
+      bare`, and a failure classified as `permission`, `constraints`, `device`,
+      `missing` or `timeout`
+- [x] **Cold-start deadline raised to 10 s**: a monitor-mounted office camera can
+      take eight seconds to wake its sensor, and the old 5 s cut reported "device
+      busy" for hardware that was neither busy nor broken
+- [x] **`waitForVideoReady`**: a stream that opened is not a stream that renders,
+      so the first frame is awaited before a capture can happen
+- [x] **The real error name reaches the user**: `NotAllowedError` (a Windows or
+      macOS privacy switch), `NotReadableError` (another app holds the device),
+      `OverconstrainedError` (the driver refused the resolution) and `Timeout` each
+      get their own hint instead of one generic "not responding"
 
-### Build
+### Storage
 
-- [x] `builtin-modules` devDependency removed; `esbuild.config.mjs` imports
-      `builtinModules` from `node:module`
-- [x] Version 0.7.8 in `manifest.json`, `package.json` and `versions.json`, floor
-      stays at 1.9.0
-- [x] `getSettingDefinitions()` is deliberately **not** used: it needs Obsidian
-      1.13.0 and the declared floor is 1.9.0
+- [x] **`src/storage/storage-provider.ts`** — the interface with two
+      implementations: `VaultStorageProvider` (default) and
+      `WebDavStorageProvider` over `requestUrl`, with MKCOL per ancestor folder and
+      a UTF-8-safe Basic header. `src/storage-provider.ts` is a re-export, so the
+      capture pipeline did not change
+- [x] **`src/storage/webdav.ts`** — pure URL, auth and status helpers, tested
+      without a server
+- [x] **`src/storage/webdav-test.ts`** — one `PROPFIND` behind the connection
+      button in the settings
+- [x] **Settings**: PTZ step sizes (percent of range, clamped 1–50), axis
+      inversion, wheel toggle, five preset slots, burst mode, and the storage
+      choice with WebDAV URL, login, password and folder
 
-### Gate
+### Build and review hygiene
 
-`test/submission.test.ts` now also fails on `: any` / `as any` / `<any>` /
-`any[]`, on `.setDynamicTooltip(`, on an `async` listener handed to
-`addEventListener`, and on the `builtin-modules` import or devDependency. Each of
-those was a finding in a real report, so each one is a test now.
+- [x] **CI split by branch**: typecheck, tests and build run on `main`, on `dev`
+      and on pull requests; release, tag and attestation carry
+      `if: github.ref == 'refs/heads/main' && github.event_name == 'push'`; the
+      `dev` bundle is downloadable as `camera-link-dev-build`; the report push is
+      skipped on pull requests, where the token is read-only
+- [x] **The gate grew with the release**: a prerelease suffix is allowed in the
+      manifest and rejected in `versions.json`, and both workflow guards are tests,
+      so a future edit cannot quietly re-enable releases from `dev`
+- [x] **New tests**: `ptz`, `ptz-actions`, `encoder`, `burst`, `webdav`,
+      `stream-fallback` — around ninety cases, all pure and camera-free
+- [x] **Dictionary merged back**: the temporary `i18n-ptz.ts` is gone, every string
+      lives in `i18n.ts` again
+- [x] **README**: sections for PTZ and presets, external encoders, burst and
+      WebDAV, including the two honest caveats below
+
+### Known limitations, documented in the README
+
+- **WebDAV cannot list.** `exists()` and `listFiles()` are synchronous in the
+  provider interface and a WebDAV directory read is not, so with WebDAV selected
+  the collision check cannot fire and *Fill gallery from folder files* sees only
+  the vault. `canList` exposes this so the UI says so instead of pretending.
+- **Credentials live in `data.json` in plain text**, because that is where
+  Obsidian stores plugin settings. Acceptable for a NAS on the LAN, unacceptable
+  for a server on the open internet.
+
+## 0.7.9 — the last three warnings
+
+- [x] `settings.ts`: the stored value is narrowed through `Object.assign`, no assertion
+- [x] `target.ts`: `getMode()` is called through the view, so no method loses its `this`
+- [x] `CameraView`: the zoom readout uses `createSpan`, the strip image is built whole by `createEl`
+
+## 0.7.8 — zero errors, warnings cleaned
+
+- [x] `any` gone from `src/`: `CameraState`, a local `ImageCapture` declaration, and `asRecord` / `numberIn` / `stringIn` guards
+- [x] `setDynamicTooltip()` removed, the tag delete handler made synchronous
+- [x] `catch {` where the binding was unused; `naming.ts` control characters by code point
+- [x] `builtin-modules` dropped in favour of `node:module`
 
 ## 0.7.7 — the API floor
 
-- [x] `getLanguage()` is newer than 1.8.0, so `minAppVersion` moved to 1.9.0, the first stable that certainly ships it
-- [x] The `versions.json` entry says 1.9.0; older releases keep their own floors, so a 1.8.0 user is offered 0.7.6 by the catalog
-- [x] `obsidian` in `devDependencies` moved to `^1.9.0`
-- [x] The gate pins the floor and lists every version-sensitive API
+- [x] `getLanguage()` is newer than 1.8.0, so `minAppVersion` moved to 1.9.0
+- [x] `versions.json` says 1.9.0 for 0.7.7; older releases keep their own floors
 
 ## 0.7.6 — the last of the reviewer's findings
 
-- [x] `src/diagnostics.ts` contains no `navigator` at all: the camera-facing calls moved behind `src/capture/media.ts`, and the operating system comes from `Platform`
-- [x] Settings headings go through `Setting.setHeading()`, checked on code lines by the gate
-- [x] `obsidianmd/no-static-styles-assignment` fixed everywhere: `setCssStyles()` for the runtime rectangle and the two bars, `styles.css` for everything static
-- [x] The gate grew tests for direct style assignment, raw heading markup and `setAttr("style", …)`
+- [x] No `navigator` in the diagnostics report: the constraint list moved to `capture/media.ts`
+- [x] Settings headings through `Setting.setHeading()`
+- [x] `no-static-styles-assignment`: `setCssStyles()` for runtime geometry, `styles.css` for everything static
 
 ## 0.7.5 — the reviewer's first pass
 
-- [x] **Platform instead of `navigator`** for the operating system; Electron and Chromium versions from `process.versions`
-- [x] **`minAppVersion` raised to 1.8.0** in `manifest.json` and `versions.json`
-- [x] **Settings headings through `Setting.setHeading()`**
-- [x] **Interface language** from `getLanguage()`, not from `localStorage`
-- [x] **Deletion** through `app.fileManager.trashFile()`
-- [x] **Timers** are `window.setTimeout` everywhere
-- [x] **Elements** through `createEl`/`createDiv`, including canvases and the diagnostics video
-- [x] **Build provenance**: `id-token`/`attestations` permissions and `actions/attest-build-provenance@v2` over the three release assets
+- [x] Platform instead of `navigator`, `minAppVersion` 1.8.0, headings through `setHeading()`
+- [x] Language from `getLanguage()`, deletion through `fileManager.trashFile()`
+- [x] Timers through `window.setTimeout`, elements through `createEl`
+- [x] Build provenance attestation over the three release assets
 
 ## 0.7.4 — the id the catalog accepts
 
-- [x] Plugin id is `camera-link`: only lowercase letters and hyphens, no digits, no reserved word. Display name and repository name unchanged
-- [x] README manual install points at `.obsidian/plugins/camera-link/`, with the id history as a table
-- [x] A submission gate in `test/submission.test.ts` enforces what the releases learnt by rejection
+- [x] Plugin id is `camera-link`: lowercase letters and hyphens only
+- [x] README manual install points at `.obsidian/plugins/camera-link/`
+- [x] A submission gate enforces what the releases learnt by rejection
 
-## 0.7.3 — community catalog submission prep
+## 0.7.3 — submission prep
 
-- [x] Plugin id renamed away from the reserved word
-- [x] Manifest description checked against the catalog rules
-- [x] Command ids audited: none repeats the plugin id
-- [x] `app.plugins` dropped in favour of `Plugin.manifest`
-- [x] The hardcoded `0.4.0` in the diagnostics header removed
-- [x] Startup audited: no camera access, no network, no timers while the panel is closed
-- [x] LICENSE (MIT) present, README manual install updated
+- [x] Id renamed away from the reserved word, description checked, command ids audited
+- [x] `app.plugins` dropped, startup audited, LICENSE present
 
 ## 0.7.2 — delete modes, batch selection and folder framing
 
-- [x] Deletion asks **how**, not only whether: "remove from note only" or "remove from note and disk"
-- [x] Multi-select in the gallery: a select toggle, per-photo checkboxes and a compact action bar
-- [x] Batch removal in `src/gallery-remove.ts`, with the separator cleanup applied once per write
-- [x] Optional preset pack for boxes and cartridges, off by default
-- [x] Automatic framing preset by note folder, most specific folder wins
+- [x] Deletion asks **how**: note only, or note and disk
+- [x] Multi-select with a compact action bar
+- [x] Optional preset pack for boxes and cartridges
+- [x] Automatic framing preset by note folder
 
 ## 0.7.1 — gallery polish and capture quality
 
-- [x] The gallery callout lost its title bar, background, border and padding
-- [x] A hover `×` on every gallery photo, with a confirmation dialog
-- [x] Eight framing aspects, with separator cleanup after a removal
-- [x] Global JPEG/WebP quality slider, 70–100%, default 95%
-- [x] **Reset to defaults** button in the camera controls
+- [x] Gallery callout chrome removed, hover `×`, eight aspects
+- [x] Global quality slider, **Reset to defaults** button
 
 ## 0.7.0 — framing and recovery
 
-- [x] Framing presets **crop** the capture instead of padding it
-- [x] The canvas takes the size of the cropped region
-- [x] Framing preset selector in the capture panel, with a live frame overlay
-- [x] `Fill gallery from folder files` command
-- [x] The insertion debug note is a setting, off by default
+- [x] Framing presets crop instead of padding
+- [x] Preset selector and live frame overlay in the panel
+- [x] `Fill gallery from folder files`, insertion debug note as a setting
 
-## 0.6.4 — the note file is the only proof
+## 0.6.x — insertion that survives the side panel
 
-- [x] Insertion verified by reading the note **file**, never the editor buffer
-- [x] An editor change is given 1.2 s to reach the file, then the file is written directly
-- [x] A leaf in reading view is written as a file
-
-## 0.6.3 — insertion diagnostics
-
-- [x] Every capture that tries to reach a note records its decisions
-- [x] Only the latest attempt is kept, so one photo reproduces the failure
-
-## 0.6.2 — insertion rewrite
-
-- [x] Insertion expressed as a text transform, so line numbers are computed at write time
-- [x] Minimal diff applied to the editor, keeping the cursor and the undo history
-- [x] `src/text-diff.ts` extracted as a pure module with round-trip tests
-
-## 0.6.1 — separator and verification patch
-
-- [x] Insertion result verified; a no-op plan is no longer reported as success
-- [x] Gallery photos separated by a bare `>` so Obsidian renders distinct paragraphs
-
-## 0.6.0 — reliability and camera power
-
-- [x] Camera on/off button in the panel header
-- [x] Autostart on panel open, autostart and auto-stop for a folder list
-- [x] Quick zoom `−` / `+` over the preview
-- [x] Ribbon icon registered before anything that can fail
+- [x] Insertion as a text transform with a minimal diff, verified against the file
+- [x] Diagnostics report written incrementally
+- [x] Separator handling for the gallery callout
 
 ## 0.5.0 — inline actions and gallery
 
-- [x] Rule-of-thirds grid and centre cross
-- [x] `camera-actions` block with **Quick Capture** and **Camera Setup**
-- [x] Auto-insert, configurable gallery heading, two column grid
+- [x] Grid and centre cross, `camera-actions` block, auto-insert
 
 ## 0.4.0 — interface release
 
-- [x] Preview pinned at the top, lower region scrolls on its own
-- [x] Diagnostics skipping virtual cameras by default
+- [x] Preview pinned at the top, diagnostics skipping virtual cameras
 
 ## 0.3.5 — observability release
 
-- [x] Incremental diagnostics report with a `started:` stamp and a last-step marker
+- [x] Incremental diagnostics report with a last-step marker
 
 ## 0.9.0 — local processing server on Ubuntu (next)
 
@@ -196,11 +203,10 @@ runs on the home NAS or a small Ubuntu box on the same LAN.
 ## 1.0.0 — capture ergonomics and the catalog listing
 
 - [ ] Live histogram and clipping warning in the preview
-- [ ] Optional overlay: custom aspect frame, safe-area markers
 - [ ] Reprocess existing raws with the current framing preset
 - [ ] Contact sheet for one note
 - [ ] Remember the last used framing preset per folder without a rule
 - [ ] Framing preset editor in the interface instead of defaults in code
 - [ ] Strict TypeScript across the codebase
 - [ ] Catalog listing kept in sync with every release: tag, manifest and `versions.json` identical
-- [ ] The submission gate in `test/submission.test.ts` stays green, so an id, a description, a rejected API or an `any` cannot drift again
+- [ ] The submission gate stays green, so an id, a description, a rejected API or an `any` cannot drift again

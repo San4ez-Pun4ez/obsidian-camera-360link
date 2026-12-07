@@ -22,6 +22,11 @@ import { join } from "node:path";
  * The one deliberate exception is the `navigator` check on the diagnostics
  * report, which uses the raw file text: the reviewer reads that file by name, so
  * not even a comment there may mention the object.
+ *
+ * Development versions carry a prerelease suffix (`0.8.0-dev`). The catalog only
+ * ever sees release versions, so the suffix is allowed in the manifest and the
+ * package but **never** in `versions.json`: that table maps released versions to
+ * app versions, and a `-dev` entry there would leak an unreleased build to users.
  */
 
 const ROOT = process.cwd();
@@ -39,6 +44,9 @@ const REQUIRED_MIN_APP = "1.9.0";
 
 /** APIs whose app version matters, so a regression is caught by name */
 const VERSION_SENSITIVE_APIS = ["getLanguage", "setHeading", "setCssStyles", "trashFile"];
+
+/** `1.2.3` or `1.2.3-dev`, nothing else */
+const VERSION_RE = /^\d+\.\d+\.\d+(-[a-z0-9]+(\.[a-z0-9]+)*)?$/;
 
 function readJson(path: string): any {
 	return JSON.parse(readFileSync(join(ROOT, path), "utf8"));
@@ -80,7 +88,7 @@ function offendersIn(patterns: RegExp[]): string[] {
 
 /** "1.9.0" -> 1009000, so versions can be compared without a dependency */
 function versionValue(version: string): number {
-	const [major, minor, patch] = String(version).split(".").map((part) => Number(part) || 0);
+	const [major, minor, patch] = String(version).split("-")[0].split(".").map((part) => Number(part) || 0);
 	return major * 1000000 + minor * 1000 + patch;
 }
 
@@ -118,9 +126,30 @@ test("the name keeps its display form", () => {
 	assert.ok(manifest.author && manifest.authorUrl, "author and authorUrl are required");
 });
 
-test("manifest, package and versions agree", () => {
-	assert.equal(pkg.version, manifest.version);
+test("the version is semver with an optional prerelease suffix", () => {
+	assert.match(manifest.version, VERSION_RE, "manifest version: " + manifest.version);
+	assert.match(pkg.version, VERSION_RE, "package version: " + pkg.version);
+	assert.equal(pkg.version, manifest.version, "manifest.json and package.json disagree");
+});
+
+test("a release version is listed in versions.json with its app floor", () => {
+	const prerelease = manifest.version.includes("-");
+	if (prerelease) {
+		// an unreleased build must not appear in the table the catalog reads
+		assert.equal(
+			versions[manifest.version],
+			undefined,
+			"a prerelease must not be listed in versions.json: " + manifest.version,
+		);
+		return;
+	}
 	assert.equal(versions[manifest.version], manifest.minAppVersion);
+});
+
+test("versions.json holds released versions only", () => {
+	for (const version of Object.keys(versions)) {
+		assert.match(version, /^\d+\.\d+\.\d+$/, "versions.json must list release versions, not " + version);
+	}
 });
 
 test("minAppVersion is high enough for the APIs in use", () => {
@@ -311,6 +340,39 @@ test("the bundler does not depend on the builtin-modules package", () => {
 		Object.keys(pkg.devDependencies ?? {}).includes("builtin-modules"),
 		false,
 		"builtin-modules is no longer needed as a devDependency",
+	);
+});
+
+test("no release or tag is created outside a push to main", () => {
+	// the catalog review runs on main, and a dev build must never publish anything
+	const workflow = readFileSync(join(ROOT, ".github/workflows/build.yml"), "utf8");
+	const guard = "github.ref == 'refs/heads/main' && github.event_name == 'push'";
+
+	for (const action of ["softprops/action-gh-release", "actions/attest-build-provenance"]) {
+		const at = workflow.indexOf(action);
+		assert.ok(at > 0, action + " is missing from the workflow");
+		// the `if:` of a step sits a few lines above its `uses:`
+		const before = workflow.slice(Math.max(0, at - 400), at);
+		const lastIf = before.lastIndexOf("if:");
+		assert.ok(lastIf >= 0, action + " has no if: guard");
+		const condition = before.slice(lastIf);
+		assert.ok(
+			condition.includes(guard),
+			action + " must be guarded by `" + guard + "`, found: " + condition.split("\n")[0],
+		);
+	}
+});
+
+test("the dev build is uploaded as its own artifact", () => {
+	const workflow = readFileSync(join(ROOT, ".github/workflows/build.yml"), "utf8");
+	assert.ok(workflow.includes("camera-link-dev-build"), "the dev artifact name is missing");
+	assert.ok(
+		/name:\s*camera-link-dev-build/.test(workflow),
+		"the dev artifact needs the name camera-link-dev-build",
+	);
+	assert.ok(
+		workflow.includes("refs/heads/dev"),
+		"the dev artifact has to be guarded by a refs/heads/dev condition",
 	);
 });
 
