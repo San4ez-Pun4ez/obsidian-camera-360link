@@ -38,6 +38,11 @@ export class Camera360LinkSettingTab extends PluginSettingTab {
 		new Setting(containerEl).setName(name).setHeading();
 	}
 
+	/** a row that labels a group and carries no control of its own */
+	private groupLabel(containerEl: HTMLElement, name: string, desc: string): void {
+		new Setting(containerEl).setName(name).setDesc(desc);
+	}
+
 	display(): void {
 		const { containerEl } = this;
 		containerEl.empty();
@@ -527,16 +532,7 @@ export class Camera360LinkSettingTab extends PluginSettingTab {
 					}),
 			);
 
-		new Setting(containerEl)
-			.setName(this.t("settings.ptzInvert"))
-			.setDesc(this.t("settings.ptzInvertDesc"))
-			.addToggle((toggle) =>
-				toggle.setValue(this.plugin.settings.ptzInvertZoom).onChange(async (value) => {
-					this.plugin.settings.ptzInvertZoom = value;
-					await this.plugin.saveSettings();
-				}),
-			)
-			.then((setting) => setting.nameEl.createSpan({ text: "" }));
+		this.groupLabel(containerEl, this.t("settings.ptzInvert"), this.t("settings.ptzInvertDesc"));
 
 		new Setting(containerEl)
 			.setName(this.t("settings.ptzInvertZoom"))
@@ -632,7 +628,8 @@ export class Camera360LinkSettingTab extends PluginSettingTab {
 				dropdown.addOption("vault", this.t("settings.storageVault"));
 				dropdown.addOption("webdav", this.t("settings.storageWebdavOption"));
 				dropdown.setValue(this.plugin.settings.storageProvider).onChange(async (value) => {
-					this.plugin.settings.storageProvider = (value === "webdav" ? "webdav" : "vault") as StorageChoice;
+					const choice: StorageChoice = value === "webdav" ? "webdav" : "vault";
+					this.plugin.settings.storageProvider = choice;
 					await this.plugin.saveSettings();
 					this.display();
 				});
@@ -726,9 +723,7 @@ export class Camera360LinkSettingTab extends PluginSettingTab {
 			return;
 		}
 
-		const detail = result.status
-			? "HTTP " + result.status
-			: result.error ?? "unknown error";
+		const detail = result.status ? "HTTP " + result.status : result.error ?? "unknown error";
 		new Notice(this.t("settings.webdavFail", { detail }));
 	}
 
