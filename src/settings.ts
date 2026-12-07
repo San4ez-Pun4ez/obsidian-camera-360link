@@ -68,7 +68,11 @@ export interface CollectionCameraSettings {
 	/**
 	 * One encoder click, as a share of the range the device reports. Percent
 	 * rather than raw UVC units, because the same camera reports zoom as `1..4` or
-	 * as `100..400` depending on the driver.
+	 * as `100..400` depending on the driver, and pan over a range of a million on
+	 * the Insta360 Link.
+	 *
+	 * Fractional on purpose: 1 % of that pan range is a visible jump, so the
+	 * settings work in tenths of a percent.
 	 */
 	ptzZoomStep: number;
 	ptzPanStep: number;
@@ -139,9 +143,16 @@ export const DEFAULT_SETTINGS: CollectionCameraSettings = {
 	boxPresets: false,
 	presetFolderRules: [],
 
-	ptzZoomStep: 10,
-	ptzPanStep: 10,
-	ptzTiltStep: 10,
+	/*
+	 * 0.8.0 shipped 10 % for all three axes, which on the Insta360 Link moved the
+	 * gimbal by whole degrees per encoder click: its pan range is ±522000, so 10 %
+	 * is more than fifty thousand units. The defaults are now a half percent for
+	 * pan and tilt, which gives roughly a thousand units per click, and two percent
+	 * for zoom, where the range is small and a half percent would be invisible.
+	 */
+	ptzZoomStep: 2,
+	ptzPanStep: 0.5,
+	ptzTiltStep: 0.5,
 	ptzInvertZoom: false,
 	ptzInvertPan: false,
 	ptzInvertTilt: false,
@@ -161,9 +172,22 @@ export const DEFAULT_SETTINGS: CollectionCameraSettings = {
 export const MIN_IMAGE_QUALITY = 70;
 export const MAX_IMAGE_QUALITY = 100;
 
-/** bounds of one PTZ step, as a share of the reported range */
-export const MIN_PTZ_STEP = 1;
-export const MAX_PTZ_STEP = 50;
+/**
+ * Bounds of one PTZ step, as a share of the reported range.
+ *
+ * The lower bound is a tenth of a percent, not one percent: the Insta360 Link
+ * reports pan as ±522000, where 1 % is a jump a user cannot fine-tune past. The
+ * upper bound is 25 %, because above that a single click throws the gimbal across
+ * a quarter of its travel and the wheel becomes unusable.
+ */
+export const MIN_PTZ_STEP = 0.1;
+export const MAX_PTZ_STEP = 25;
+
+/** the slider moves in tenths of a percent: `setLimits` needs a step, not a count */
+export const PTZ_STEP_FRACTION = 0.1;
+
+/** the value 0.8.0 shipped as the default, treated as "never chosen" on upgrade */
+const LEGACY_PTZ_STEP_DEFAULT = 10;
 
 const GALLERY_DEFAULT: Record<Lang, string> = {
 	en: "## Gallery",
@@ -173,6 +197,11 @@ const GALLERY_DEFAULT: Record<Lang, string> = {
 /**
  * Resolves the gallery heading. The stored value may be the "auto" sentinel, in
  * which case the heading follows the interface language.
+ *
+ * The heading is used only when a note has **no** gallery callout yet: an existing
+ * `> [!cc-gallery]` anywhere in the document wins, whatever heading it sits under.
+ * That is what stops a template with its own callout from gaining a second gallery
+ * at the bottom of the file.
  */
 export function resolveGalleryHeading(settings: CollectionCameraSettings, lang: Lang): string {
 	const raw = (settings.galleryHeading ?? "").trim();
@@ -258,11 +287,34 @@ export function clampImageQuality(value: unknown): number {
 	return Math.round(Math.min(MAX_IMAGE_QUALITY, Math.max(MIN_IMAGE_QUALITY, parsed)));
 }
 
-/** clamps one PTZ step into the supported band */
+/**
+ * Clamps one PTZ step into the supported band, keeping one decimal.
+ *
+ * One decimal is the whole point of the change: `Math.round` to a whole percent
+ * made the finest possible step 1 %, which on an Insta360 Link is a jump of more
+ * than five thousand units. `Math.round(x * 10) / 10` keeps `0.1`, `0.2` and `0.5`
+ * intact and still returns a value the slider can express.
+ */
 export function clampPtzStep(value: unknown): number {
 	const parsed = typeof value === "number" ? value : Number(value);
 	if (!Number.isFinite(parsed)) return DEFAULT_SETTINGS.ptzZoomStep;
-	return Math.round(Math.min(MAX_PTZ_STEP, Math.max(MIN_PTZ_STEP, parsed)));
+	const clamped = Math.min(MAX_PTZ_STEP, Math.max(MIN_PTZ_STEP, parsed));
+	return Math.round(clamped * 10) / 10;
+}
+
+/**
+ * One stored step, repaired for the finer scale.
+ *
+ * A stored `10` is exactly what 0.8.0 wrote as the default for all three axes, so
+ * it is treated as "the old default was never touched" and replaced by the new
+ * default for that axis. Any other value is a deliberate choice and is only
+ * clamped — including values a user typed between the old and the new bounds.
+ */
+function repairPtzStep(value: unknown, fallback: number): number {
+	const parsed = typeof value === "number" ? value : Number(value);
+	if (!Number.isFinite(parsed)) return fallback;
+	if (parsed === LEGACY_PTZ_STEP_DEFAULT) return fallback;
+	return clampPtzStep(parsed);
 }
 
 /** true when the stored value is one of the two destinations */
@@ -311,10 +363,12 @@ export function migrateSettings(stored: unknown): CollectionCameraSettings {
 	merged.imageQuality = clampImageQuality(merged.imageQuality);
 	merged.presetFolderRules = sanitizePresetRules(merged.presetFolderRules);
 
-	// 0.8.0: PTZ steps, five destination slots and the storage choice
-	merged.ptzZoomStep = clampPtzStep(merged.ptzZoomStep);
-	merged.ptzPanStep = clampPtzStep(merged.ptzPanStep);
-	merged.ptzTiltStep = clampPtzStep(merged.ptzTiltStep);
+	// 0.8.0: PTZ steps, five destination slots and the storage choice.
+	// 0.8.1 moves the steps to tenths of a percent, so a stored old default is
+	// replaced by the finer one for that axis.
+	merged.ptzZoomStep = repairPtzStep(merged.ptzZoomStep, DEFAULT_SETTINGS.ptzZoomStep);
+	merged.ptzPanStep = repairPtzStep(merged.ptzPanStep, DEFAULT_SETTINGS.ptzPanStep);
+	merged.ptzTiltStep = repairPtzStep(merged.ptzTiltStep, DEFAULT_SETTINGS.ptzTiltStep);
 	merged.ptzPresets = sanitizePtzPresets(merged.ptzPresets);
 	if (!isStorageChoice(merged.storageProvider)) merged.storageProvider = DEFAULT_SETTINGS.storageProvider;
 
