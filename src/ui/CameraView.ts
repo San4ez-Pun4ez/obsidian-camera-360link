@@ -38,7 +38,7 @@ import { insertIntoGallery } from "../gallery-insert";
 import { resolveGalleryHeading } from "../settings";
 import { ControlsHandle, renderControlsPanel } from "./controls-panel";
 import { PtzHandle, renderPtzPanel } from "./ptz-panel";
-import { renderTemplateButton } from "./panel-actions";
+import { renderStripRemoveButton, renderTemplateButton } from "./panel-actions";
 
 export const VIEW_TYPE_CAMERA = "camera-360link-view";
 
@@ -1182,14 +1182,18 @@ export class CameraView extends ItemView {
 				attr: { src: shot.url, alt: shot.finalPath },
 			});
 			cell.createDiv({ cls: "cc-cell-meta", text: shot.tag || this.t("panel.noTag") });
-			const remove = cell.createEl("button", {
-				text: "×",
-				cls: "cc-cell-remove",
-				attr: { "aria-label": this.t("panel.remove"), title: this.t("panel.remove") },
-			});
-			remove.addEventListener("click", () => {
-				this.session.remove(shot.id);
-				this.renderStrip();
+			/*
+			 * The same Lucide trash the gallery uses. 0.8.4 and earlier put a text `×`
+			 * here, so one action looked like two different controls depending on
+			 * whether the photo was still in the strip or already in the note.
+			 */
+			renderStripRemoveButton(cell, {
+				setIcon,
+				t: (key) => this.t(key),
+				onRemove: () => {
+					this.session.remove(shot.id);
+					this.renderStrip();
+				},
 			});
 		}
 	}
