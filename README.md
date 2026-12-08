@@ -33,6 +33,7 @@ in one action.
 - **Pinned preview** with an optional rule-of-thirds grid and centre cross
 - **Quick zoom** `−` / `+` over the preview, without opening the full controls
 - **Inline buttons inside a note**: `camera-actions` block with *Quick Capture* and *Camera Setup*
+- **Ready-made note template**: one block to copy, or a file to drop into the template folder
 - **Auto-insert**: photos can go straight into a gallery section instead of the side panel
 - **Fill gallery from folder files**: re-attaches an existing shoot without re-taking it
 - **Reliable insertion**: verified against the note file, works even when the focus is in the side panel
@@ -380,6 +381,35 @@ empty.
 | 📷 Quick Capture | takes a photo right away and writes it into the gallery section of the current note |
 | 🎛️ Camera Setup | opens the side panel to adjust gimbal, zoom and focus |
 
+## Ready-made note template
+
+A whole note can be laid out in advance: the heading, the button block and an empty
+gallery section, so the very first frame already has somewhere to go.
+
+````markdown
+# Note title
+
+```camera-actions
+```
+
+## 📸 Photos
+
+> [!cc-gallery]
+````
+
+Copy the block with the copy button right here, on the plugin page inside Obsidian or
+on GitHub, and paste it into an empty note. To keep it as an Obsidian template
+instead, download the file and drop it into the template folder of the vault:
+
+- [templates/camera-note-template.md](templates/camera-note-template.md) — the file in this repository
+- [raw download](https://raw.githubusercontent.com/San4ez-Pun4ez/obsidian-camera-360link/main/templates/camera-note-template.md) — save it as it is
+
+How it works:
+
+1. the `camera-actions` block draws the capture panel right inside the note: **Quick Capture** and **Camera Setup**
+2. the **first** `> [!cc-gallery]` found wins, under any heading, and every new photo is written into it
+3. with no such block anywhere in the file, the plugin creates the gallery section at the end of the note by itself
+
 ## Camera power and autostart
 
 The header has three buttons: **Turn camera off / on**, **Refresh** and **Grid**.
@@ -579,6 +609,7 @@ MIT
 - **Закреплённое превью** с сеткой третей и перекрестием
 - **Быстрый зум** `−` / `+` поверх превью, без раскрытия полного блока управления
 - **Кнопки прямо в заметке**: блок `camera-actions` с «Быстрым снимком» и «Настройкой камеры»
+- **Готовый шаблон заметки**: один блок для копирования или файл в папку шаблонов
 - **Авто-вставка**: снимки могут уходить сразу в раздел галереи
 - **Дозаполнение галереи по папке**: уже снятая серия подтягивается без пересъёмки
 - **Надёжная вставка**: результат проверяется по файлу заметки, работает даже когда фокус в боковой панели
@@ -923,6 +954,35 @@ Callout нужен потому, что его содержимое всё ещ�
 |---|---|
 | 📷 Быстрый снимок | сразу делает кадр и записывает его в раздел галереи текущей заметки |
 | 🎛️ Настройка камеры | открывает правую панель для настройки подвеса, зума и фокуса |
+
+## Готовый шаблон заметки
+
+Всю заметку можно разметить заранее: заголовок, блок кнопок и пустой раздел галереи,
+чтобы первому же кадру было куда попасть.
+
+````markdown
+# Название заметки
+
+```camera-actions
+```
+
+## 📸 Фотографии
+
+> [!cc-gallery]
+````
+
+Скопируй блок кнопкой копирования прямо здесь, на странице плагина в Obsidian или на
+GitHub, и вставь в пустую заметку. Если удобнее держать это шаблоном Obsidian, скачай
+файл и положи его в папку шаблонов волта:
+
+- [templates/camera-note-template.md](templates/camera-note-template.md) — файл в этом репозитории
+- [скачать raw](https://raw.githubusercontent.com/San4ez-Pun4ez/obsidian-camera-360link/main/templates/camera-note-template.md) — сохранить как есть
+
+Как это работает:
+
+1. блок `camera-actions` рисует панель съёмки прямо в заметке: **Быстрый снимок** и **Настройка камеры**
+2. побеждает **первый** найденный `> [!cc-gallery]` — под любым заголовком, и все новые снимки пишутся в него
+3. если такого блока в файле нет, плагин сам создаст раздел галереи в конце заметки
 
 ## Питание камеры и автозапуск
 
