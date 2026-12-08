@@ -96,7 +96,9 @@ export interface AttemptLog {
 	outcome: string;
 	/** the failure name, or what the attempt produced */
 	detail: string;
-	/** how long this attempt was given and used, in milliseconds */
+	/** the browser's own message for a failure, empty otherwise */
+	message: string;
+	/** how long this attempt took, in milliseconds */
 	afterMs: number;
 	/** the constraint set as it was sent, with the device id shortened */
 	constraints: string;
@@ -241,13 +243,14 @@ export function describeConstraints(constraints: MediaStreamConstraints): string
 	if (!video) return "video: none";
 
 	const parts: string[] = [];
-	const device = asRecord(video.deviceId);
-	const exact = stringIn(device, "exact");
-	parts.push(exact ? "deviceId:" + shortenDeviceId(exact) : "device: any");
+	const exact = stringIn(asRecord(video.deviceId), "exact");
+	parts.push(exact ? "deviceId:" + shortenDeviceId(exact) : "device: wildcard");
 
 	const width = numberIn(asRecord(video.width), "ideal");
 	const height = numberIn(asRecord(video.height), "ideal");
 	if (width && height) parts.push(width + "×" + height + " ideal");
+	else if (width) parts.push("width " + width + " ideal");
+	else if (height) parts.push("height " + height + " ideal");
 
 	const fps = numberIn(asRecord(video.frameRate), "ideal");
 	if (fps) parts.push(fps + " fps");
@@ -361,6 +364,7 @@ export async function openWithFallback(
 				id: attempt.id,
 				outcome: "ok",
 				detail: "stream opened",
+				message: "",
 				afterMs: outcome.afterMs,
 				constraints,
 			});
@@ -373,7 +377,8 @@ export async function openWithFallback(
 			log.push({
 				id: attempt.id,
 				outcome: "timeout",
-				detail: "no answer in " + outcome.afterMs + " ms (budget " + budget + " ms)",
+				detail: "Timeout",
+				message: lastFailure.message + " (budget " + budget + " ms)",
 				afterMs: outcome.afterMs,
 				constraints,
 			});
@@ -384,7 +389,8 @@ export async function openWithFallback(
 		log.push({
 			id: attempt.id,
 			outcome: "error",
-			detail: outcome.failure.name + (outcome.failure.message ? ": " + outcome.failure.message : ""),
+			detail: outcome.failure.name,
+			message: outcome.failure.message,
 			afterMs: outcome.afterMs,
 			constraints,
 		});
