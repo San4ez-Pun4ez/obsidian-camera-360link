@@ -1,6 +1,7 @@
 import { asRecord } from "./media";
 import {
 	AttemptLog,
+	AttemptProgress,
 	CameraFailure,
 	FIRST_ATTEMPT_TIMEOUT_MS,
 	FALLBACK_ATTEMPT_TIMEOUT_MS,
@@ -9,8 +10,8 @@ import {
 	stopTracksQuietly,
 } from "./stream-fallback";
 
-export type { AttemptLog, CameraFailure, OpenStreamOptions } from "./stream-fallback";
-export { FIRST_ATTEMPT_TIMEOUT_MS, FALLBACK_ATTEMPT_TIMEOUT_MS } from "./stream-fallback";
+export type { AttemptLog, AttemptProgress, CameraFailure, OpenStreamOptions } from "./stream-fallback";
+export { attemptStartData, FIRST_ATTEMPT_TIMEOUT_MS, FALLBACK_ATTEMPT_TIMEOUT_MS } from "./stream-fallback";
 
 /**
  * How long a cold camera is given to answer, on the first attempt.
@@ -97,6 +98,11 @@ export function stopStream(stream: MediaStream | null | undefined): void {
  * more now that the deadlines are longer — a camera that answers at second
  * sixteen must not hold the driver while the retry is already running.
  *
+ * `onAttempt` is called as each rung of the ladder starts. The panel uses it to
+ * print "Connecting… (attempt 2)" and the debug buffer to record `attempt_start`:
+ * fifteen seconds of an unchanging status line look exactly like a frozen plugin,
+ * and a retry that is already under way has to be visible.
+ *
  * The returned outcome carries the failure verbatim (`OverconstrainedError`,
  * `NotAllowedError`, `Timeout`, …), the list of attempts for the notice and the
  * full per-attempt log with timings and constraint sets for the bug report.
@@ -104,8 +110,9 @@ export function stopStream(stream: MediaStream | null | undefined): void {
 export async function openStreamWithTimeout(
 	options: OpenStreamOptions,
 	timeoutMs: number = OPEN_TIMEOUT_MS,
+	onAttempt?: (progress: AttemptProgress) => void,
 ): Promise<OpenOutcome> {
-	const result = await openWithFallback(options, getUserMediaWith, timeoutMs, stopStream);
+	const result = await openWithFallback(options, getUserMediaWith, timeoutMs, stopStream, onAttempt);
 	const attempts = result.attempts.map((attempt) => attempt.id + ":" + attempt.outcome);
 	const log = result.attempts;
 
