@@ -25,6 +25,16 @@ import { asRecord, numberIn, stringIn } from "./media";
  * takes longer than ten seconds on battery. The first attempt therefore gets
  * fifteen seconds, which is the only attempt that pays the cold start, and each
  * fallback gets ten, because by then the device has already been woken once.
+ *
+ * ## Why the ladder reports what it is doing (0.8.7)
+ *
+ * Fifteen seconds of a status line that only says "Connecting…" is
+ * indistinguishable from a frozen panel. `openWithFallback` therefore tells its
+ * caller when each attempt starts, with the attempt number, the constraint family
+ * and an already shortened device id, so the panel can print "Connecting…
+ * (attempt 2)" and the debug buffer can record `attempt_start`. The visual and the
+ * log come from the same event, so they can never disagree about which attempt
+ * failed.
  */
 
 /**
@@ -104,10 +114,50 @@ export interface AttemptLog {
 	constraints: string;
 }
 
+/** the three rungs of the ladder, most specific first */
+export type StreamAttemptId = "full" | "device" | "bare";
+
 /** one set of constraints to try */
 export interface StreamAttempt {
-	id: "full" | "device" | "bare";
+	id: StreamAttemptId;
 	constraints: MediaStreamConstraints;
+}
+
+/**
+ * What a caller is told when an attempt starts.
+ *
+ * Deliberately small and already safe to print: the device id arrives shortened to
+ * eight characters, so neither the status line nor the debug event has to run it
+ * through `shortenDeviceId` again — and neither can accidentally get the full one.
+ */
+export interface AttemptProgress {
+	/** 1-based number of this attempt inside one open; the first one is 1 */
+	index: number;
+	/** how many attempts the ladder holds; a permission failure stops earlier */
+	total: number;
+	/** `full`, `device` or `bare` */
+	mode: StreamAttemptId;
+	/** the device id, eight characters and an ellipsis, or `none` */
+	device: string;
+	/** the deadline this attempt was given, in milliseconds */
+	budgetMs: number;
+}
+
+/**
+ * The payload of one `attempt_start` debug event.
+ *
+ * Separate from the interface because the buffer only accepts flat values: number,
+ * mode and a masked device id answer "which attempt failed and what did it ask
+ * for" without a nested object that the report formatter would have to flatten.
+ */
+export function attemptStartData(progress: AttemptProgress): Record<string, string | number> {
+	return {
+		attempt: progress.index,
+		of: progress.total,
+		mode: progress.mode,
+		device: progress.device,
+		budget: Math.round(progress.budgetMs),
+	};
 }
 
 export type FallbackResult =
@@ -340,15 +390,21 @@ async function runAttempt(
  * The first attempt gets `timeoutMs` — the cold start, the expensive wait that a
  * laptop camera needs — and every fallback gets `attemptBudget`, a fixed ten
  * seconds when the base is the shipped fifteen. See the module comment for why.
+ *
+ * `onAttempt`, when given, is called before each attempt is sent, so the caller can
+ * put the attempt number on screen and into the debug buffer. It is wrapped: a
+ * progress callback that throws must not break a ladder the user is waiting on.
  */
 export async function openWithFallback(
 	options: OpenStreamOptions,
 	open: (constraints: MediaStreamConstraints) => Promise<MediaStream>,
 	timeoutMs: number,
 	onLateStream?: (stream: MediaStream) => void,
+	onAttempt?: (progress: AttemptProgress) => void,
 ): Promise<FallbackResult> {
 	const attempts = buildStreamAttempts(options);
 	const release = onLateStream ?? stopTracksQuietly;
+	const device = shortenDeviceId(options.deviceId ?? "");
 	const log: AttemptLog[] = [];
 	let lastFailure: CameraFailure = { name: "Error", message: "no attempt was made" };
 	let waitedMs = 0;
@@ -357,6 +413,21 @@ export async function openWithFallback(
 		const attempt = attempts[i];
 		const constraints = describeConstraints(attempt.constraints);
 		const budget = attemptBudget(i, timeoutMs);
+
+		if (onAttempt) {
+			try {
+				onAttempt({
+					index: i + 1,
+					total: attempts.length,
+					mode: attempt.id,
+					device,
+					budgetMs: budget,
+				});
+			} catch {
+				/* progress reporting is cosmetic, the attempt matters more */
+			}
+		}
+
 		const outcome = await runAttempt(attempt, open, budget, release);
 
 		if (outcome.kind === "ok") {
