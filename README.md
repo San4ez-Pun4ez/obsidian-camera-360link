@@ -33,7 +33,7 @@ in one action.
 - **Pinned preview** with an optional rule-of-thirds grid and centre cross
 - **Quick zoom** `−` / `+` over the preview, without opening the full controls
 - **Inline buttons inside a note**: `camera-actions` block with *Quick Capture* and *Camera Setup*
-- **Ready-made note template**: one block to copy, or a file to drop into the template folder
+- **Ready-made note template**: one block to copy, a file to drop into the template folder, or a **Template** button in the panel
 - **Auto-insert**: photos can go straight into a gallery section instead of the side panel
 - **Fill gallery from folder files**: re-attaches an existing shoot without re-taking it
 - **Reliable insertion**: verified against the note file, works even when the focus is in the side panel
@@ -108,6 +108,7 @@ npm run dev       # watch build
 | Take a photo | **opens the panel if needed**, starts the camera, then captures |
 | Insert session photos into note | writes the session gallery into the note |
 | Fill gallery from folder files | adds the note's photos already on disk, in `№N` order |
+| Insert note template (buttons and gallery) | writes the `camera-actions` block and an empty gallery section into the active note |
 | Turn the camera on or off | toggles the video stream without touching the panel |
 | Run camera diagnostics (report to note) | writes a technical report to the vault |
 | Zoom In (Step) / Zoom Out (Step) | one zoom step, for a dial or a key |
@@ -410,6 +411,20 @@ How it works:
 2. the **first** `> [!cc-gallery]` found wins, under any heading, and every new photo is written into it
 3. with no such block anywhere in the file, the plugin creates the gallery section at the end of the note by itself
 
+### The same layout from the capture panel
+
+There is no need to leave the shoot for it: **Template** sits in the panel action row,
+next to *Take photo* and *Insert into note*, and writes the `camera-actions` block and
+an empty gallery section into the note you are working in, at the cursor. The note is
+found through the same fallback chain the photo insertion uses, so a click that moved
+focus into the panel still lands in the right note.
+
+The same action is a command, **Insert note template (buttons and gallery)**, so it can
+be bound to a hotkey or reached from the command palette. In reading view, where there
+is no cursor, the markup is appended to the end of the file instead. Blank lines are
+normalised on the way: nothing is doubled where a gap already exists, and a note
+without a trailing newline still ends with one.
+
 ## Camera power and autostart
 
 The header has three buttons: **Turn camera off / on**, **Refresh** and **Grid**.
@@ -609,7 +624,7 @@ MIT
 - **Закреплённое превью** с сеткой третей и перекрестием
 - **Быстрый зум** `−` / `+` поверх превью, без раскрытия полного блока управления
 - **Кнопки прямо в заметке**: блок `camera-actions` с «Быстрым снимком» и «Настройкой камеры»
-- **Готовый шаблон заметки**: один блок для копирования или файл в папку шаблонов
+- **Готовый шаблон заметки**: один блок для копирования, файл в папку шаблонов или кнопка **«Шаблон»** в панели
 - **Авто-вставка**: снимки могут уходить сразу в раздел галереи
 - **Дозаполнение галереи по папке**: уже снятая серия подтягивается без пересъёмки
 - **Надёжная вставка**: результат проверяется по файлу заметки, работает даже когда фокус в боковой панели
@@ -684,6 +699,7 @@ npm run dev       # сборка на лету
 | Сделать снимок | **открывает панель**, запускает камеру и снимает |
 | Вставить снимки сессии в заметку | записывает галерею сессии в заметку |
 | Дозаполнить галерею по файлам папки | добавляет уже снятые фото заметки по порядку `№N` |
+| Вставить шаблон заметки (кнопки и галерея) | пишет в активную заметку блок `camera-actions` и пустой раздел галереи |
 | Включить или выключить камеру | переключает видеопоток, не трогая панель |
 | Диагностика камеры (отчёт в заметку) | пишет технический отчёт в волт |
 | Зум ближе (шаг) / Зум дальше (шаг) | один шаг зума, для крутилки или клавиши |
@@ -983,6 +999,20 @@ GitHub, и вставь в пустую заметку. Если удобнее 
 1. блок `camera-actions` рисует панель съёмки прямо в заметке: **Быстрый снимок** и **Настройка камеры**
 2. побеждает **первый** найденный `> [!cc-gallery]` — под любым заголовком, и все новые снимки пишутся в него
 3. если такого блока в файле нет, плагин сам создаст раздел галереи в конце заметки
+
+### Та же разметка из панели съёмки
+
+Уходить из съёмки ради разметки не нужно: кнопка **«Шаблон»** стоит в ряду действий
+панели, рядом со «Снять» и «Вставить в заметку», и пишет блок `camera-actions` и пустой
+раздел галереи в текущую заметку, в позицию курсора. Заметка находится по той же
+цепочке откатов, что и при вставке фото, поэтому клик, увёдший фокус в панель, всё
+равно попадает в нужный файл.
+
+Это же действие есть в палитре команд — **«Вставить шаблон заметки (кнопки и галерея)»**,
+поэтому его можно повесить на горячую клавишу. В режиме чтения, где курсора нет,
+разметка дописывается в конец файла. Пустые строки при этом нормализуются: там, где
+разрыв уже есть, второй не появляется, а заметка без завершающего перевода строки его
+получает.
 
 ## Питание камеры и автозапуск
 
