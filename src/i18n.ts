@@ -15,8 +15,8 @@
  * catalog review untouched while the feature branch was in progress. One table is
  * easier to audit than two, and the release is not built from `dev`.
  *
- * 0.8.4 added the four strings of the insert-template button and command, in the
- * same table for the same reason.
+ * 0.8.4 added the four strings of the insert-template button and command, and
+ * 0.8.5 the notice that reports a note which already has the whole layout.
  */
 
 export type Lang = "en" | "ru";
@@ -214,6 +214,7 @@ const EN: Dict = {
 	"notice.removeFailed": "Could not remove the photo from the note: {path}",
 	"notice.trashFailed": "The note was updated, but the file could not be moved to the trash: {error}",
 	"notice.templateInserted": "Template inserted: the camera-actions block and an empty gallery section",
+	"notice.templateExists": "The camera block and the gallery are already in this note",
 
 	"settings.storage": "Storage",
 	"settings.photosFolder": "Captures folder",
@@ -542,6 +543,7 @@ const RU: Dict = {
 	"notice.removeFailed": "Не удалось убрать снимок из заметки: {path}",
 	"notice.trashFailed": "Заметка обновлена, но файл не удалось переместить в корзину: {error}",
 	"notice.templateInserted": "Шаблон вставлен: блок camera-actions и пустой раздел галереи",
+	"notice.templateExists": "Блок камеры и галерея уже есть в этой заметке",
 
 	"settings.storage": "Хранение",
 	"settings.photosFolder": "Корневая папка для фото",
