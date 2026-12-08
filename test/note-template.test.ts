@@ -28,9 +28,8 @@ import { translate } from "../src/i18n";
  * 2. the panel button is built in `panel-actions.ts`, which imports nothing from the
  *    app, so it renders in JSDOM the same way the gallery renderer does.
  *
- * The last four tests are guards against the two files that cannot be rendered here:
- * they read `CameraView.ts` and `main.ts` and fail if the button or the command is
- * ever dropped from them.
+ * The last tests are guards on the two files that cannot be rendered here: they read
+ * `CameraView.ts` and `main.ts` and fail if the button or the command is ever dropped.
  */
 
 const ROOT = process.cwd();
@@ -47,7 +46,7 @@ function markup(): string {
 test("the markup is the action block, a heading and an empty gallery callout", () => {
 	const lines = markup().split("\n");
 
-	assert.equal(lines[0], "```" + ACTIONS_BLOCK);
+	assert.equal(lines[0], "```" + ACTIONS_BLOCK + "```", "the block is a fenced code block on one line");
 	assert.equal(lines[1], "");
 	assert.equal(lines[2], EN_HEADING);
 	assert.equal(lines[3], "");
