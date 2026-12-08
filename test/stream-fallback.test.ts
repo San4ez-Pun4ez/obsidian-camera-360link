@@ -1,14 +1,21 @@
 import { test } from "node:test";
 import { strict as assert } from "node:assert";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import {
+	attemptBudget,
+	attemptStartData,
+	AttemptProgress,
 	buildStreamAttempts,
 	classifyCameraFailure,
 	describeAttempts,
 	describeCameraError,
 	openWithFallback,
 	shouldRetryWithFallback,
+	shortenDeviceId,
 	timeoutFailure,
 } from "../src/capture/stream-fallback";
+import { attemptStatusKey, translate } from "../src/i18n";
 
 const OPTIONS = { deviceId: "cam-1", width: 3840, height: 2160 };
 
@@ -237,4 +244,163 @@ test("a late answer after the deadline is stopped, not left holding the camera",
 	// give the microtask queue a turn so the late handler runs
 	await new Promise((resolve) => setTimeout(resolve, 10));
 	assert.ok(stopped > 0, "the abandoned request must release the device");
+});
+
+// ------------------------------------------------------------ attempt counter (0.8.7)
+
+test("every rung of the ladder announces itself, counting from one", async () => {
+	const seen: AttemptProgress[] = [];
+	const result = await openWithFallback(
+		OPTIONS,
+		async () => {
+			throw domError("NotReadableError", "Could not start video source");
+		},
+		1000,
+		undefined,
+		(progress) => seen.push(progress),
+	);
+
+	assert.equal(result.status, "error");
+	assert.deepEqual(
+		seen.map((progress) => progress.index),
+		[1, 2, 3],
+		"the first attempt is number one, not zero",
+	);
+	assert.deepEqual(
+		seen.map((progress) => progress.mode),
+		["full", "device", "bare"],
+	);
+	assert.deepEqual(
+		seen.map((progress) => progress.total),
+		[3, 3, 3],
+	);
+	assert.deepEqual(
+		seen.map((progress) => progress.budgetMs),
+		[attemptBudget(0, 1000), attemptBudget(1, 1000), attemptBudget(2, 1000)],
+	);
+});
+
+test("the attempt is announced before the request goes out", async () => {
+	let calls = 0;
+	const order: string[] = [];
+
+	await openWithFallback(
+		OPTIONS,
+		async () => {
+			calls += 1;
+			order.push("open " + calls);
+			throw domError("NotReadableError", "held");
+		},
+		500,
+		undefined,
+		(progress) => order.push("attempt " + progress.index + " after " + calls),
+	);
+
+	assert.deepEqual(order, [
+		"attempt 1 after 0",
+		"open 1",
+		"attempt 2 after 1",
+		"open 2",
+		"attempt 3 after 2",
+		"open 3",
+	]);
+});
+
+test("a healthy camera announces exactly one attempt", async () => {
+	const seen: AttemptProgress[] = [];
+	const result = await openWithFallback(OPTIONS, async () => fakeStream(), 500, undefined, (progress) =>
+		seen.push(progress),
+	);
+
+	assert.equal(result.status, "ok");
+	assert.equal(seen.length, 1);
+	assert.equal(seen[0].index, 1);
+});
+
+test("the announcement never carries a full device id", async () => {
+	const seen: AttemptProgress[] = [];
+	await openWithFallback(
+		{ deviceId: "0123456789abcdef0123456789abcdef", width: 1920, height: 1080 },
+		async () => fakeStream(),
+		500,
+		undefined,
+		(progress) => seen.push(progress),
+	);
+
+	assert.equal(seen.length, 1);
+	assert.equal(seen[0].device, "01234567…");
+	assert.equal(seen[0].device, shortenDeviceId("0123456789abcdef0123456789abcdef"));
+	assert.equal(seen[0].device.includes("0123456789abcdef"), false);
+});
+
+test("without a device id the announcement says so instead of an empty string", async () => {
+	const seen: AttemptProgress[] = [];
+	await openWithFallback({ width: 1280, height: 720 }, async () => fakeStream(), 500, undefined, (progress) =>
+		seen.push(progress),
+	);
+	assert.equal(seen[0].device, "none");
+});
+
+test("the debug event of an attempt start is flat and masked", () => {
+	const data = attemptStartData({
+		index: 2,
+		total: 3,
+		mode: "device",
+		device: "01234567…",
+		budgetMs: 10000.4,
+	});
+
+	assert.deepEqual(data, {
+		attempt: 2,
+		of: 3,
+		mode: "device",
+		device: "01234567…",
+		budget: 10000,
+	});
+	for (const value of Object.values(data)) {
+		assert.equal(typeof value === "string" || typeof value === "number", true, "flat values only");
+	}
+	assert.equal(JSON.stringify(data).includes("0123456789abcdef"), false);
+});
+
+test("a progress callback that throws does not break the ladder", async () => {
+	const result = await openWithFallback(OPTIONS, async () => fakeStream(), 500, undefined, () => {
+		throw new Error("the panel is gone");
+	});
+
+	assert.equal(result.status, "ok", "reporting is cosmetic, the camera still has to open");
+});
+
+test("the first attempt needs no counter, later ones do", () => {
+	assert.equal(attemptStatusKey(1), "panel.connecting");
+	assert.equal(attemptStatusKey(0), "panel.connecting");
+	assert.equal(attemptStatusKey(2), "panel.connectingAttempt");
+	assert.equal(attemptStatusKey(3), "panel.connectingAttempt");
+	assert.equal(attemptStatusKey(Number.NaN), "panel.connecting");
+});
+
+test("the status line reads correctly in both locales", () => {
+	assert.equal(translate("en", attemptStatusKey(1), { n: 1 }), "Connecting…");
+	assert.equal(translate("en", attemptStatusKey(2), { n: 2 }), "Connecting… (attempt 2)");
+	assert.equal(translate("en", attemptStatusKey(3), { n: 3 }), "Connecting… (attempt 3)");
+	assert.equal(translate("ru", attemptStatusKey(1), { n: 1 }), "Подключение…");
+	assert.equal(translate("ru", attemptStatusKey(2), { n: 2 }), "Подключение… (попытка 2)");
+	assert.equal(translate("ru", attemptStatusKey(3), { n: 3 }), "Подключение… (попытка 3)");
+});
+
+test("both dictionaries define the attempt key with its placeholder", () => {
+	// the catalog review reads the source, so the pair is checked where it lives:
+	// a key added to one locale only would silently fall back to English
+	const source = readFileSync(join(process.cwd(), "src/i18n.ts"), "utf8");
+	const occurrences = source.match(/"panel\.connectingAttempt":/g) ?? [];
+
+	assert.equal(occurrences.length, 2, "the key has to exist exactly once per locale");
+	assert.ok(
+		source.includes('"panel.connectingAttempt": "Connecting… (attempt {n})"'),
+		"the English string changed or lost its placeholder",
+	);
+	assert.ok(
+		source.includes('"panel.connectingAttempt": "Подключение… (попытка {n})"'),
+		"the Russian string changed or lost its placeholder",
+	);
 });
