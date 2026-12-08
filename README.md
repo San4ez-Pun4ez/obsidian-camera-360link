@@ -49,6 +49,7 @@ in one action.
 - **Ribbon icon at startup**, no need to run a command first
 - **Interface in English and Russian**
 - **Never freezes**: every camera access has a deadline, a busy device is skipped
+- **Bug reports on demand**: technical camera logs can be sent to the plugin tracker, off by default
 
 ## Installation
 
@@ -425,6 +426,10 @@ is no cursor, the markup is appended to the end of the file instead. Blank lines
 normalised on the way: nothing is doubled where a gap already exists, and a note
 without a trailing newline still ends with one.
 
+Pressing it twice is harmless: only the half a note is missing is written. A note that
+already has the block and the gallery is reported as such instead of gaining a second
+`> [!cc-gallery]`, which would never receive a photo — only the first callout is used.
+
 ## Camera power and autostart
 
 The header has three buttons: **Turn camera off / on**, **Refresh** and **Grid**.
@@ -551,6 +556,7 @@ text and labels.
 | Blur warning threshold | 12 | 0 disables the check |
 | Probe virtual cameras during diagnostics | off | saves ~30 s |
 | Write the insertion debug note | off | temporary diagnostics in the vault root |
+| Send a bug report automatically when the camera fails | **off** | opt-in, see below |
 | Server URL | empty | optional local processing server |
 
 ## Camera notes
@@ -585,6 +591,50 @@ hangs still shows where it stopped.
 tries to reach a note rewrites `Camera 360Link Insert Debug.md` in the vault root with
 the chosen note, the plan, the text the note received, and the length of both the
 editor buffer and the file. Turn it back off after the investigation.
+
+## Diagnostics and bug reports
+
+**Nothing is collected or sent by default.** The plugin keeps a technical event log in
+memory for the running session only — it is never written into the vault — and it
+leaves the machine only when you turn the switch on.
+
+The switch is **Settings → Diagnostics and bug reports → Send a bug report
+automatically when the camera fails**, and it is off on a fresh install. Once it is on,
+two buttons appear next to it:
+
+| Control | What it does |
+|---|---|
+| **Send report** | posts the current buffer to the plugin's issue tracker and shows the created issue. Use it right after a failure, before restarting Obsidian |
+| **Copy to clipboard** | puts the same markdown on the clipboard, so it can be pasted into a message by hand |
+
+With the switch on, a camera that fails to open reports itself in the background, and
+the panel confirms it with a short notice. The same failure is reported at most once
+per five minutes: a camera that fails on every panel open would otherwise file an
+issue per click.
+
+### What a report contains
+
+- plugin version and `apiVersion` of the running Obsidian
+- the operating system, from `Platform` (`Windows`, `macOS`, `Linux`, mobile or desktop)
+- the camera list: `label`, whether the device is virtual, and the first eight
+  characters of the `deviceId`
+- the constraint set of every start attempt, with the device id shortened
+- how long each attempt of the ladder (`full`, `device`, `bare`) took, and its outcome
+- the `DOMException` name and message, in the browser's own words
+- PTZ queue results and storage write errors
+
+### What it never contains
+
+**No note titles, no note contents, no file paths, no setting values.** A photo path,
+a folder name or anything you typed remains in the vault; the buffer only holds what
+the camera and the plugin did. The exact list above is part of the report template, so
+the claim is visible in the issue itself.
+
+`getUserMedia` on a laptop is given **fifteen seconds** on the first attempt and ten on
+each fallback: a cold built-in camera next to a USB camera shares one UVC stack and can
+need longer than the ten seconds of earlier versions, which is why a live test used to
+end in `Timeout — no answer from getUserMedia after 7002 ms` while the hardware was
+still waking up.
 
 ## Licence
 
@@ -640,6 +690,7 @@ MIT
 - **Иконка на ленте при запуске**, не нужно сначала вызывать команду
 - **Интерфейс на английском и русском**
 - **Не зависает**: у каждого обращения к камере есть таймаут, занятое устройство пропускается
+- **Баг-репорты по запросу**: технические логи камеры можно отправить в трекер плагина, по умолчанию выключено
 
 ## Установка
 
@@ -1014,6 +1065,11 @@ GitHub, и вставь в пустую заметку. Если удобнее 
 разрыв уже есть, второй не появляется, а заметка без завершающего перевода строки его
 получает.
 
+Нажатие дважды безвредно: пишется только та половина, которой в заметке нет. Если блок
+и галерея уже на месте, плагин так и сообщает вместо того, чтобы добавить второй
+`> [!cc-gallery]`, в который всё равно не попадёт ни один снимок — используется только
+первый callout.
+
 ## Питание камеры и автозапуск
 
 В шапке три кнопки: **Выключить/включить камеру**, **Обновить** и **Сетка**.
@@ -1139,6 +1195,7 @@ Camera Captures/
 | Порог предупреждения о смазе | 12 | 0 — отключить проверку |
 | Опрашивать виртуальные камеры при диагностике | выкл | экономит ~30 с |
 | Писать отладочную заметку о вставке | выкл | временная диагностика в корне волта |
+| Автоматически отправлять баг-репорт при ошибке камеры | **выкл** | опционально, см. ниже |
 | Адрес сервера | пусто | опциональный локальный сервер обработки |
 
 ## Замечания по камерам
@@ -1174,6 +1231,49 @@ Camera Captures/
 включить, каждая съёмка, которая пытается записать фото в заметку, перезаписывает в
 корне волта файл `Camera 360Link Insert Debug.md`. После разбора настройку стоит
 выключить обратно.
+
+## Диагностика и баг-репорты
+
+**По умолчанию не собирается и не отправляется ничего.** Плагин держит технический
+журнал событий в памяти на время сессии — он никогда не пишется в волт — и покидает
+машину только тогда, когда ты сам включишь переключатель.
+
+Переключатель — **Настройки → Диагностика и баг-репорты → Автоматически отправлять
+баг-репорт при ошибке камеры**, на свежей установке он выключен. Когда он включён, рядом
+появляются две кнопки:
+
+| Кнопка | Что делает |
+|---|---|
+| **Отправить отчёт** | отправляет текущий буфер в трекер плагина и показывает созданную Issue. Жми сразу после ошибки, до перезапуска Obsidian |
+| **Скопировать в буфер** | кладёт тот же markdown в буфер обмена, чтобы вставить его в сообщение вручную |
+
+С включённым переключателем камера, которая не смогла открыться, отправляет отчёт сама,
+а панель подтверждает это коротким уведомлением. Одна и та же ошибка отправляется не
+чаще раза в пять минут: иначе камера, падающая при каждом открытии панели, заводила бы
+по одной Issue на клик.
+
+### Что попадает в отчёт
+
+- версия плагина и `apiVersion` запущенного Obsidian
+- операционная система из `Platform` (`Windows`, `macOS`, `Linux`, мобильная или десктоп)
+- список камер: `label`, признак виртуального устройства и первые восемь символов `deviceId`
+- набор constraints каждой попытки запуска, с укороченным id устройства
+- сколько длилась каждая попытка (`full`, `device`, `bare`) и чем она закончилась
+- имя и сообщение `DOMException` словами браузера
+- результаты очереди PTZ и ошибки записи в хранилище
+
+### Чего в отчёте нет
+
+**Ни заголовков заметок, ни их содержимого, ни путей к файлам, ни значений настроек.**
+Путь к фото, имя папки или любой набранный текст остаются в волте: в буфере только то,
+что делали камера и плагин. Точный список выше — часть шаблона отчёта, поэтому это
+утверждение видно прямо в Issue.
+
+Первый запуск `getUserMedia` на ноутбуке получает **пятнадцать секунд**, каждая
+fallback-попытка — десять: холодная встроенная камера рядом с USB-камерой делит один
+UVC-стек и может просыпаться дольше десяти секунд из прежних версий. Именно поэтому
+живой тест заканчивался строкой `Timeout — no answer from getUserMedia after 7002 ms`,
+пока железо ещё не проснулось.
 
 ## Лицензия
 
