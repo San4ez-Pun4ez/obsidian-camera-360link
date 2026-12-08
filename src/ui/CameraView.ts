@@ -1,4 +1,4 @@
-import { ItemView, Notice, TFile, WorkspaceLeaf } from "obsidian";
+import { ItemView, Notice, TFile, WorkspaceLeaf, setIcon } from "obsidian";
 import type Camera360LinkPlugin from "../main";
 import { CameraDevice, Shot } from "../types";
 import { findDeviceByLabel, listCameras, warmUpPermissions } from "../capture/devices";
@@ -38,6 +38,7 @@ import { insertIntoGallery } from "../gallery-insert";
 import { resolveGalleryHeading } from "../settings";
 import { ControlsHandle, renderControlsPanel } from "./controls-panel";
 import { PtzHandle, renderPtzPanel } from "./ptz-panel";
+import { renderTemplateButton } from "./panel-actions";
 
 export const VIEW_TYPE_CAMERA = "camera-360link-view";
 
@@ -234,6 +235,19 @@ export class CameraView extends ItemView {
 			attr: { title: this.t("panel.fillGalleryTooltip") },
 		});
 		fillBtn.addEventListener("click", () => void this.plugin.fillGalleryNow());
+
+		/*
+		 * The template button belongs with the other capture actions: a note without
+		 * the markup is one click away from being shootable, and the same action is
+		 * registered as a command for a hotkey. The button itself is built in
+		 * `panel-actions.ts`, which imports nothing from Obsidian and is therefore
+		 * covered by the JSDOM tests.
+		 */
+		renderTemplateButton(actions, {
+			setIcon,
+			t: (key) => this.t(key),
+			onInsert: () => void this.plugin.insertTemplateNow(),
+		});
 
 		const clearBtn = actions.createEl("button", { text: this.t("panel.clear") });
 		clearBtn.addEventListener("click", () => {
