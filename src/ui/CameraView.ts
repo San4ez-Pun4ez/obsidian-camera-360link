@@ -3,6 +3,8 @@ import type Camera360LinkPlugin from "../main";
 import { CameraDevice, Shot } from "../types";
 import { findDeviceByLabel, listCameras, warmUpPermissions } from "../capture/devices";
 import {
+	attemptStartData,
+	AttemptProgress,
 	describeCapabilities,
 	describeFailure,
 	OPEN_TIMEOUT_MS,
@@ -37,6 +39,7 @@ import { getStorageProvider } from "../storage-provider";
 import { insertShots } from "../insert";
 import { insertIntoGallery } from "../gallery-insert";
 import { resolveGalleryHeading } from "../settings";
+import { attemptStatusKey } from "../i18n";
 import { ControlsHandle, renderControlsPanel } from "./controls-panel";
 import { PtzHandle, renderPtzPanel } from "./ptz-panel";
 import { renderStripRemoveButton, renderTemplateButton } from "./panel-actions";
@@ -454,6 +457,26 @@ export class CameraView extends ItemView {
 	}
 
 	// ---------------------------------------------------------------- start-up failure
+
+	/**
+	 * The status line while the connection ladder works.
+	 *
+	 * The first attempt keeps the plain "Connecting…": there is nothing to count
+	 * yet, and a number on every healthy start is noise. From the second attempt on
+	 * the number is the only thing that separates "the plugin is retrying" from "the
+	 * plugin froze" — the first attempt alone may legitimately take fifteen seconds
+	 * and each fallback ten more, and until 0.8.7 all of it looked identical.
+	 *
+	 * The same event goes into the debug buffer as `attempt_start`, so a report says
+	 * which attempt started with which constraint family and how much time it was
+	 * given. It is recorded only with `debugMode` on: the switch that makes a report
+	 * possible is also the switch that decides whether the timeline is collected.
+	 */
+	private onAttemptProgress(progress: AttemptProgress): void {
+		this.setStatus(this.t(attemptStatusKey(progress.index), { n: progress.index }));
+		if (!this.plugin.settings.debugMode) return;
+		this.plugin.log.record("camera", "attempt_start", attemptStartData(progress));
+	}
 
 	/**
 	 * A hint that names the actual cause instead of blaming a busy device.
@@ -892,7 +915,15 @@ export class CameraView extends ItemView {
 			width: this.plugin.settings.requestWidth,
 			height: this.plugin.settings.requestHeight,
 		};
-		const opened = await openStreamWithTimeout({ deviceId, ...request }, OPEN_TIMEOUT_MS);
+		/*
+		 * The attempt callback is what turns fifteen seconds of an unchanging status
+		 * line into "Connecting… (attempt 2)", and what puts `attempt_start` into the
+		 * debug buffer. It is passed in rather than read back from the result,
+		 * because the interesting moment is before an attempt, not after it.
+		 */
+		const opened = await openStreamWithTimeout({ deviceId, ...request }, OPEN_TIMEOUT_MS, (progress) =>
+			this.onAttemptProgress(progress),
+		);
 
 		/*
 		 * Both branches carry the browser's own failure and the attempts that led to
