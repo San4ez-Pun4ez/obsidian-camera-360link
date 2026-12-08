@@ -17,7 +17,9 @@
  *
  * 0.8.4 added the four strings of the insert-template button and command, 0.8.5
  * the notice that reports a note which already has the whole layout, and 0.8.6 the
- * diagnostics and bug-report section together with its four notices.
+ * diagnostics and bug-report section together with its four notices. 0.8.7 added
+ * the attempt counter that the status line shows while the connection ladder is
+ * retrying.
  */
 
 export type Lang = "en" | "ru";
@@ -57,6 +59,7 @@ const EN: Dict = {
 	"panel.noCameras": "No cameras found",
 	"panel.noPhysicalCameras": "No physical cameras found. Enable virtual cameras in the settings if you need them",
 	"panel.connecting": "Connecting…",
+	"panel.connectingAttempt": "Connecting… (attempt {n})",
 	"panel.deviceListError": "Could not list cameras: {error}",
 	"panel.cameraError": "Camera error: {error}",
 	"panel.shoot": "Take photo",
@@ -402,6 +405,7 @@ const RU: Dict = {
 	"panel.noCameras": "Камеры не найдены",
 	"panel.noPhysicalCameras": "Физические камеры не найдены. Включи виртуальные камеры в настройках, если они нужны",
 	"panel.connecting": "Подключение…",
+	"panel.connectingAttempt": "Подключение… (попытка {n})",
 	"panel.deviceListError": "Не удалось получить список камер: {error}",
 	"panel.cameraError": "Ошибка камеры: {error}",
 	"panel.shoot": "Снять",
@@ -739,4 +743,18 @@ export function translate(lang: Lang, key: string, vars?: Record<string, string 
 		}
 	}
 	return text;
+}
+
+/**
+ * Which status string a connection attempt shows.
+ *
+ * The first attempt keeps the plain "Connecting…": there is nothing to count yet,
+ * and "(attempt 1)" on every healthy start would be noise. From the second attempt
+ * on, the number is the only thing that tells someone watching a fifteen second
+ * deadline that the plugin is retrying rather than frozen. The key lives here, next
+ * to the strings, so the panel never has to hardcode a translation key.
+ */
+export function attemptStatusKey(attempt: number): string {
+	const value = Number.isFinite(attempt) ? Math.trunc(attempt) : 1;
+	return value > 1 ? "panel.connectingAttempt" : "panel.connecting";
 }
