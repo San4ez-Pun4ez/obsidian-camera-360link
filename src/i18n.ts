@@ -14,6 +14,9 @@
  * lived in a temporary `i18n-ptz.ts` only to keep the files of the release under
  * catalog review untouched while the feature branch was in progress. One table is
  * easier to audit than two, and the release is not built from `dev`.
+ *
+ * 0.8.4 added the four strings of the insert-template button and command, in the
+ * same table for the same reason.
  */
 
 export type Lang = "en" | "ru";
@@ -30,6 +33,7 @@ const EN: Dict = {
 	"cmd.toggleCamera": "Turn the camera on or off",
 	"cmd.diagnostics": "Run camera diagnostics (report to note)",
 	"cmd.fillGallery": "Fill gallery from folder files",
+	"cmd.insertTemplate": "Insert note template (buttons and gallery)",
 
 	"cmd.zoomInStep": "Zoom In (Step)",
 	"cmd.zoomOutStep": "Zoom Out (Step)",
@@ -91,6 +95,8 @@ const EN: Dict = {
 
 	"panel.fillGallery": "Fill gallery",
 	"panel.fillGalleryTooltip": "Add photos from the captures folder that are not in this note yet",
+	"panel.insertTemplate": "Template",
+	"panel.insertTemplateTooltip": "Insert the camera-actions block and an empty gallery section into this note",
 
 	"panel.controls": "Camera controls",
 	"panel.controlsHint": "Values are applied to the live stream immediately",
@@ -207,6 +213,7 @@ const EN: Dict = {
 	"notice.photoFileMissing": "The photo file was not found: {path}",
 	"notice.removeFailed": "Could not remove the photo from the note: {path}",
 	"notice.trashFailed": "The note was updated, but the file could not be moved to the trash: {error}",
+	"notice.templateInserted": "Template inserted: the camera-actions block and an empty gallery section",
 
 	"settings.storage": "Storage",
 	"settings.photosFolder": "Captures folder",
@@ -354,6 +361,7 @@ const RU: Dict = {
 	"cmd.toggleCamera": "Включить или выключить камеру",
 	"cmd.diagnostics": "Диагностика камеры (отчёт в заметку)",
 	"cmd.fillGallery": "Дозаполнить галерею по файлам папки",
+	"cmd.insertTemplate": "Вставить шаблон заметки (кнопки и галерея)",
 
 	"cmd.zoomInStep": "Зум ближе (шаг)",
 	"cmd.zoomOutStep": "Зум дальше (шаг)",
@@ -415,6 +423,8 @@ const RU: Dict = {
 
 	"panel.fillGallery": "Дозаполнить галерею",
 	"panel.fillGalleryTooltip": "Добавить в заметку снимки из папки, которых в ней ещё нет",
+	"panel.insertTemplate": "Шаблон",
+	"panel.insertTemplateTooltip": "Вставить в эту заметку блок camera-actions и пустой раздел галереи",
 
 	"panel.controls": "Управление камерой",
 	"panel.controlsHint": "Значения применяются к живому потоку сразу",
@@ -531,6 +541,7 @@ const RU: Dict = {
 	"notice.photoFileMissing": "Файл снимка не найден: {path}",
 	"notice.removeFailed": "Не удалось убрать снимок из заметки: {path}",
 	"notice.trashFailed": "Заметка обновлена, но файл не удалось переместить в корзину: {error}",
+	"notice.templateInserted": "Шаблон вставлен: блок camera-actions и пустой раздел галереи",
 
 	"settings.storage": "Хранение",
 	"settings.photosFolder": "Корневая папка для фото",
