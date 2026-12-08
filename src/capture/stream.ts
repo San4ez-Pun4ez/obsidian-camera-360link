@@ -1,26 +1,52 @@
 import { asRecord } from "./media";
-import { CameraFailure, OpenStreamOptions, openWithFallback } from "./stream-fallback";
+import {
+	AttemptLog,
+	CameraFailure,
+	FIRST_ATTEMPT_TIMEOUT_MS,
+	FALLBACK_ATTEMPT_TIMEOUT_MS,
+	OpenStreamOptions,
+	openWithFallback,
+	stopTracksQuietly,
+} from "./stream-fallback";
 
-export type { CameraFailure, OpenStreamOptions } from "./stream-fallback";
+export type { AttemptLog, CameraFailure, OpenStreamOptions } from "./stream-fallback";
+export { FIRST_ATTEMPT_TIMEOUT_MS, FALLBACK_ATTEMPT_TIMEOUT_MS } from "./stream-fallback";
 
 /**
- * How long a cold camera is given to answer.
+ * How long a cold camera is given to answer, on the first attempt.
  *
- * Ten seconds, not five. A monitor-mounted office camera and an older USB model
- * power their sensor up on demand and can take eight seconds before
- * `getUserMedia` settles; the previous 5 s deadline cut that off and reported
- * "device busy" for a camera that was neither busy nor broken. The first attempt
- * gets this full budget, retries get less (see `openWithFallback`).
+ * Fifteen seconds, not ten and certainly not five. A monitor-mounted office camera
+ * and an older USB model power their sensor up on demand; a laptop with a built-in
+ * camera and a USB camera on the same UVC stack has to switch modes as well. The
+ * live test of 0.8.5 died with
+ * `Timeout — no answer from getUserMedia after 7002 ms`, which was the plugin
+ * giving up long before the hardware had finished waking. The first attempt pays
+ * that cold start, retries get a shorter budget (see `openWithFallback`).
  */
-export const OPEN_TIMEOUT_MS = 10000;
+export const OPEN_TIMEOUT_MS = FIRST_ATTEMPT_TIMEOUT_MS;
+
+/**
+ * The worst case of a full ladder: the cold first attempt plus two fallbacks.
+ *
+ * Callers that wait for the panel to become ready have to budget for this, not for
+ * a single attempt, otherwise they declare the camera busy while the plugin is
+ * still working through the ladder.
+ */
+export const TOTAL_OPEN_BUDGET_MS = FIRST_ATTEMPT_TIMEOUT_MS + 2 * FALLBACK_ATTEMPT_TIMEOUT_MS;
 
 /** how long the video element is given to deliver its first frame */
 export const READY_TIMEOUT_MS = 8000;
 
 export type OpenOutcome =
-	| { status: "ok"; stream: MediaStream; attempts: string[] }
-	| { status: "busy"; afterMs: number; failure: CameraFailure; attempts: string[] }
-	| { status: "error"; error: string; failure: CameraFailure; attempts: string[] };
+	| { status: "ok"; stream: MediaStream; attempts: string[]; log: AttemptLog[] }
+	| {
+			status: "busy";
+			afterMs: number;
+			failure: CameraFailure;
+			attempts: string[];
+			log: AttemptLog[];
+	  }
+	| { status: "error"; error: string; failure: CameraFailure; attempts: string[]; log: AttemptLog[] };
 
 /**
  * The one place the camera is actually requested.
@@ -54,14 +80,7 @@ export async function openStream(options: OpenStreamOptions): Promise<MediaStrea
 }
 
 export function stopStream(stream: MediaStream | null | undefined): void {
-	if (!stream) return;
-	for (const track of stream.getTracks()) {
-		try {
-			track.stop();
-		} catch {
-			/* already stopped */
-		}
-	}
+	stopTracksQuietly(stream);
 }
 
 /**
@@ -74,12 +93,13 @@ export function stopStream(stream: MediaStream | null | undefined): void {
  * refusal is about the request rather than about the device being taken.
  *
  * The pending request is not abandoned on timeout: if the device answers later,
- * the stream is stopped immediately so the camera is not left locked.
+ * the stream is stopped immediately so the camera is not left locked. That matters
+ * more now that the deadlines are longer — a camera that answers at second
+ * sixteen must not hold the driver while the retry is already running.
  *
  * The returned outcome carries the failure verbatim (`OverconstrainedError`,
- * `NotAllowedError`, `Timeout`, …) and the list of attempts, so the notice and the
- * diagnostics report can say which of the four usual causes it was instead of
- * blaming a busy device every time.
+ * `NotAllowedError`, `Timeout`, …), the list of attempts for the notice and the
+ * full per-attempt log with timings and constraint sets for the bug report.
  */
 export async function openStreamWithTimeout(
 	options: OpenStreamOptions,
@@ -87,8 +107,9 @@ export async function openStreamWithTimeout(
 ): Promise<OpenOutcome> {
 	const result = await openWithFallback(options, getUserMediaWith, timeoutMs, stopStream);
 	const attempts = result.attempts.map((attempt) => attempt.id + ":" + attempt.outcome);
+	const log = result.attempts;
 
-	if (result.status === "ok") return { status: "ok", stream: result.stream, attempts };
+	if (result.status === "ok") return { status: "ok", stream: result.stream, attempts, log };
 
 	if (result.status === "busy") {
 		return {
@@ -96,6 +117,7 @@ export async function openStreamWithTimeout(
 			afterMs: result.afterMs,
 			failure: result.failure,
 			attempts,
+			log,
 		};
 	}
 
@@ -104,6 +126,7 @@ export async function openStreamWithTimeout(
 		error: describeFailure(result.failure),
 		failure: result.failure,
 		attempts,
+		log,
 	};
 }
 
