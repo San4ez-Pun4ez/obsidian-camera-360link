@@ -1,12 +1,12 @@
-import { asRecord, stringIn } from "./media";
+import { asRecord, numberIn, stringIn } from "./media";
 
 /**
  * Camera start-up policy: pure, no `navigator`, no `window`.
  *
  * The whole point of this module is that "the camera does not answer" is almost
  * never the same problem twice, and a single generic message hides which one it
- * is. A plain office webcam on a cold USB port needs seven seconds to wake up and
- * would be declared busy by a five second deadline; a stale `deviceId` after a
+ * is. A plain office webcam on a cold USB port needs several seconds to wake up
+ * and would be declared busy by a short deadline; a stale `deviceId` after a
  * replug makes `getUserMedia` throw `OverconstrainedError`; a privacy setting in
  * Windows throws `NotAllowedError`; and another application holding the device
  * throws `NotReadableError` immediately.
@@ -14,7 +14,56 @@ import { asRecord, stringIn } from "./media";
  * All four look identical in a UI that prints "camera is not responding", so this
  * module turns a thrown value into a named failure and decides whether a cheaper
  * set of constraints is worth trying.
+ *
+ * ## Why the deadline is fifteen seconds now
+ *
+ * 0.8.5 shipped a ten second first attempt and a seven second one before that, and
+ * a live test on a laptop still failed with
+ * `Timeout — no answer from getUserMedia after 7002 ms`. A built-in laptop camera
+ * next to an Insta360 Link has to share the UVC stack: switching a camera out of a
+ * vendor mode, waking a cold sensor and renegotiating the link width routinely
+ * takes longer than ten seconds on battery. The first attempt therefore gets
+ * fifteen seconds, which is the only attempt that pays the cold start, and each
+ * fallback gets ten, because by then the device has already been woken once.
  */
+
+/**
+ * How long the very first attempt is given.
+ *
+ * Fifteen seconds: a cold laptop camera plus a USB camera on the same controller
+ * needs it, and the cost of waiting is a slower start, while the cost of giving up
+ * early is a session that never begins.
+ */
+export const FIRST_ATTEMPT_TIMEOUT_MS = 15000;
+
+/**
+ * How long each fallback attempt is given.
+ *
+ * Ten seconds. The device has answered once by now, so it is awake; the remaining
+ * wait is the driver renegotiating a cheaper constraint set.
+ */
+export const FALLBACK_ATTEMPT_TIMEOUT_MS = 10000;
+
+/**
+ * The fallback budget as a share of the first one, so a caller that passes its own
+ * base deadline (the tests pass a few milliseconds) keeps the same proportions
+ * instead of waiting ten real seconds per retry.
+ */
+export const FALLBACK_BUDGET_SHARE = FALLBACK_ATTEMPT_TIMEOUT_MS / FIRST_ATTEMPT_TIMEOUT_MS;
+
+/**
+ * The deadline for one attempt.
+ *
+ * Index 0 is the cold start and gets the whole base budget; later attempts get the
+ * fixed fallback budget, scaled down when the caller passes a smaller base. The
+ * result is never below 1 ms, so a ladder can never spin without waiting at all.
+ */
+export function attemptBudget(index: number, baseMs: number): number {
+	const base = Number.isFinite(baseMs) && baseMs > 0 ? baseMs : FIRST_ATTEMPT_TIMEOUT_MS;
+	if (index <= 0) return Math.round(base);
+	const scaled = Math.round(base * FALLBACK_BUDGET_SHARE);
+	return Math.max(1, Math.min(FALLBACK_ATTEMPT_TIMEOUT_MS, scaled));
+}
 
 /** what `openStream` would have asked for */
 export interface OpenStreamOptions {
@@ -47,6 +96,10 @@ export interface AttemptLog {
 	outcome: string;
 	/** the failure name, or what the attempt produced */
 	detail: string;
+	/** how long this attempt was given and used, in milliseconds */
+	afterMs: number;
+	/** the constraint set as it was sent, with the device id shortened */
+	constraints: string;
 }
 
 /** one set of constraints to try */
@@ -62,8 +115,8 @@ export type FallbackResult =
 
 /** what one attempt produced */
 type AttemptResult =
-	| { kind: "ok"; stream: MediaStream }
-	| { kind: "failure"; failure: CameraFailure }
+	| { kind: "ok"; stream: MediaStream; afterMs: number }
+	| { kind: "failure"; failure: CameraFailure; afterMs: number }
 	| { kind: "timeout"; afterMs: number };
 
 /**
@@ -166,39 +219,113 @@ export function buildStreamAttempts(options: OpenStreamOptions): StreamAttempt[]
 	return attempts;
 }
 
+/** the device id as it may appear in a bug report: eight characters and an ellipsis */
+export function shortenDeviceId(deviceId: string): string {
+	const value = (deviceId ?? "").trim();
+	if (!value) return "none";
+	if (value.length <= 8) return value + "…";
+	return value.slice(0, 8) + "…";
+}
+
+/**
+ * A constraint set in one readable line for the log.
+ *
+ * The `deviceId` is shortened on the way out: it is a per-session hash of the
+ * hardware, not a secret, but a full one is 64 characters of noise in every line
+ * and says nothing more than the eight characters do. Nothing here reads a note,
+ * a path or a label — a bug report must not carry the user's content.
+ */
+export function describeConstraints(constraints: MediaStreamConstraints): string {
+	if (constraints.video === true) return "video: true (any camera)";
+	const video = asRecord(constraints.video);
+	if (!video) return "video: none";
+
+	const parts: string[] = [];
+	const device = asRecord(video.deviceId);
+	const exact = stringIn(device, "exact");
+	parts.push(exact ? "deviceId:" + shortenDeviceId(exact) : "device: any");
+
+	const width = numberIn(asRecord(video.width), "ideal");
+	const height = numberIn(asRecord(video.height), "ideal");
+	if (width && height) parts.push(width + "×" + height + " ideal");
+
+	const fps = numberIn(asRecord(video.frameRate), "ideal");
+	if (fps) parts.push(fps + " fps");
+
+	return "video: " + parts.join(", ");
+}
+
+/**
+ * Stops every track of a stream, quietly.
+ *
+ * A stream that arrives after its attempt was abandoned must be released at once:
+ * a UVC driver that still holds a device refuses the next attempt, which is how a
+ * slow camera turns into a "camera busy" report. `stop()` is idempotent, and a
+ * failure to stop one track must not skip the others.
+ */
+export function stopTracksQuietly(stream: MediaStream | null | undefined): void {
+	if (!stream) return;
+	let tracks: MediaStreamTrack[] = [];
+	try {
+		tracks = stream.getTracks();
+	} catch {
+		return;
+	}
+	for (const track of tracks) {
+		try {
+			track.stop();
+		} catch {
+			/* already stopped */
+		}
+	}
+}
+
 /**
  * Runs one attempt against the deadline.
  *
- * `getUserMedia` cannot be cancelled, so a late answer is handed to
- * `onLateStream` and stopped there: otherwise a camera that took eleven seconds
- * would stay locked and invisible after the retry already succeeded elsewhere.
+ * `getUserMedia` cannot be cancelled, so a late answer is handed to `onLateStream`
+ * and stopped there: otherwise a camera that took sixteen seconds would stay
+ * locked and invisible after the retry already succeeded elsewhere.
  */
 async function runAttempt(
 	attempt: StreamAttempt,
 	open: (constraints: MediaStreamConstraints) => Promise<MediaStream>,
 	timeoutMs: number,
-	onLateStream?: (stream: MediaStream) => void,
+	onLateStream: (stream: MediaStream) => void,
 ): Promise<AttemptResult> {
 	const started = performance.now();
+	const elapsed = (): number => Math.round(performance.now() - started);
 
-	const settled = open(attempt.constraints)
-		.then((stream): AttemptResult => ({ kind: "ok", stream }))
-		.catch((error: unknown): AttemptResult => ({ kind: "failure", failure: describeCameraError(error) }));
+	const settled = open(attempt.constraints).then(
+		(stream): AttemptResult => ({ kind: "ok", stream, afterMs: elapsed() }),
+		(error: unknown): AttemptResult => ({ kind: "failure", failure: describeCameraError(error), afterMs: elapsed() }),
+	);
 
 	let timer: number | undefined;
 	const deadline = new Promise<AttemptResult>((resolve) => {
 		timer = globalThis.setTimeout(() => {
-			resolve({ kind: "timeout", afterMs: Math.round(performance.now() - started) });
+			resolve({ kind: "timeout", afterMs: elapsed() });
 		}, timeoutMs) as unknown as number;
 	});
 
 	const outcome = await Promise.race([settled, deadline]);
 	if (timer !== undefined) globalThis.clearTimeout(timer);
 
-	if (outcome.kind === "timeout" && onLateStream) {
-		void settled.then((late) => {
-			if (late.kind === "ok") onLateStream(late.stream);
-		});
+	/*
+	 * The handler is attached on every timed-out attempt, not only when the caller
+	 * wants to know: a stream that lands later owns the device until it is stopped,
+	 * and an unhandled rejection from the abandoned promise would surface in the
+	 * console as a plugin error.
+	 */
+	if (outcome.kind === "timeout") {
+		void settled.then(
+			(late) => {
+				if (late.kind === "ok") onLateStream(late.stream);
+			},
+			() => {
+				/* the browser refused after the deadline: nothing to release */
+			},
+		);
 	}
 
 	return outcome;
@@ -207,11 +334,9 @@ async function runAttempt(
 /**
  * The retry ladder in action.
  *
- * The first attempt gets the full deadline, because that is the cold start: a
- * monitor-mounted office camera powers its sensor up and can take eight seconds
- * before it answers, and cutting it off at five was exactly the bug that made a
- * perfectly working camera look occupied. Later attempts are quicker, since the
- * device has already been woken once by the first call.
+ * The first attempt gets `timeoutMs` — the cold start, the expensive wait that a
+ * laptop camera needs — and every fallback gets `attemptBudget`, a fixed ten
+ * seconds when the base is the shipped fifteen. See the module comment for why.
  */
 export async function openWithFallback(
 	options: OpenStreamOptions,
@@ -220,29 +345,49 @@ export async function openWithFallback(
 	onLateStream?: (stream: MediaStream) => void,
 ): Promise<FallbackResult> {
 	const attempts = buildStreamAttempts(options);
+	const release = onLateStream ?? stopTracksQuietly;
 	const log: AttemptLog[] = [];
 	let lastFailure: CameraFailure = { name: "Error", message: "no attempt was made" };
 	let waitedMs = 0;
 
 	for (let i = 0; i < attempts.length; i += 1) {
 		const attempt = attempts[i];
-		const budget = i === 0 ? timeoutMs : Math.round(timeoutMs * 0.7);
-		const outcome = await runAttempt(attempt, open, budget, onLateStream);
+		const constraints = describeConstraints(attempt.constraints);
+		const budget = attemptBudget(i, timeoutMs);
+		const outcome = await runAttempt(attempt, open, budget, release);
 
 		if (outcome.kind === "ok") {
-			log.push({ id: attempt.id, outcome: "ok", detail: "stream opened" });
+			log.push({
+				id: attempt.id,
+				outcome: "ok",
+				detail: "stream opened",
+				afterMs: outcome.afterMs,
+				constraints,
+			});
 			return { status: "ok", stream: outcome.stream, attempts: log };
 		}
 
 		if (outcome.kind === "timeout") {
 			lastFailure = timeoutFailure(outcome.afterMs);
 			waitedMs = outcome.afterMs;
-			log.push({ id: attempt.id, outcome: "timeout", detail: "no answer in " + outcome.afterMs + " ms" });
+			log.push({
+				id: attempt.id,
+				outcome: "timeout",
+				detail: "no answer in " + outcome.afterMs + " ms (budget " + budget + " ms)",
+				afterMs: outcome.afterMs,
+				constraints,
+			});
 			continue;
 		}
 
 		lastFailure = outcome.failure;
-		log.push({ id: attempt.id, outcome: "error", detail: outcome.failure.name });
+		log.push({
+			id: attempt.id,
+			outcome: "error",
+			detail: outcome.failure.name + (outcome.failure.message ? ": " + outcome.failure.message : ""),
+			afterMs: outcome.afterMs,
+			constraints,
+		});
 		if (!shouldRetryWithFallback(outcome.failure.name)) break;
 	}
 
