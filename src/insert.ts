@@ -1,15 +1,17 @@
 import { App, Notice, TFile } from "obsidian";
 import { Shot } from "./types";
-import { CollectionCameraSettings } from "./settings";
+import { CollectionCameraSettings, resolveGalleryHeading } from "./settings";
 import { Lang, translate } from "./i18n";
 import {
 	applyPlan,
+	buildEmbed,
 	buildGalleryBlock,
 	findAnchorTag,
 	findSection,
 	planInsertAfterLine,
 	planInsertion,
 } from "./insert-plan";
+import { applyGalleryPlan, planGalleryInsertion, sessionInsertTarget } from "./gallery-plan";
 import { findMarkdownView, resolveInsertTarget } from "./target";
 
 export { buildEmbed, buildGalleryBlock, findSection, normalizeHeading, planInsertion } from "./insert-plan";
@@ -23,6 +25,21 @@ export { buildEmbed, buildGalleryBlock, findSection, normalizeHeading, planInser
  * The plan is computed inside the transform, against the content as it is at
  * write time, and the result is verified. Paths already present in the note are
  * skipped, so a repeated insert cannot produce duplicate embeds.
+ *
+ * ## An existing gallery wins over the caret
+ *
+ * Since 0.8.1 the automatic insertion sends every photo into the first
+ * `> [!cc-gallery]` found anywhere in the note. The manual *Insert into note* kept
+ * ignoring that and dropped a plain block of embeds at the caret, so pressing it on
+ * a note that already had a gallery left the photos outside the grid — and pressing
+ * it on a template note produced a second gallery that never received a photo,
+ * because only the first callout is used.
+ *
+ * The decision lives in `sessionInsertTarget`: with a callout present the photos go
+ * into it, whatever the insertion mode; the caret is honoured only in a note that
+ * has no gallery yet, where it is the only instruction the plugin has. Reading view
+ * needs no special case — there is no caret to honour, and the callout branch writes
+ * the file directly.
  */
 export async function insertShots(
 	app: App,
@@ -52,10 +69,11 @@ export async function insertShots(
 		return { ok: false, inserted: 0 };
 	}
 
+	const heading = resolveGalleryHeading(settings, lang);
 	const block = buildGalleryBlock(fresh, settings);
 
 	// cursor mode needs the caret, so it is handled on the view directly
-	if (settings.insertionMode === "cursor") {
+	if (settings.insertionMode === "cursor" && sessionInsertTarget(source.split("\n")) === "cursor") {
 		const view = findMarkdownView(app, preferredFile);
 		if (view && target.kind === "editor" && view.file?.path === target.file.path) {
 			const before = view.editor.getValue();
@@ -81,6 +99,21 @@ export async function insertShots(
 	const changed = await target.applyTransform((current) => {
 		const lines = current.split("\n");
 
+		// the content may have changed since the read above, so freshness is re-checked
+		const stillFresh = fresh.filter((shot) => !current.includes(shot.finalPath));
+		if (!stillFresh.length) return null;
+
+		if (sessionInsertTarget(lines) === "callout") {
+			// into the callout that is already there, never a second gallery
+			const decision = planGalleryInsertion(
+				lines,
+				heading,
+				stillFresh.map((shot) => buildEmbed(shot.finalPath, settings)),
+			);
+			if (!decision.plan.text) return null;
+			return applyGalleryPlan(lines, decision.plan).join("\n");
+		}
+
 		if (settings.insertionMode === "anchor") {
 			const anchorLine = findAnchorTag(lines, settings.anchorTag);
 			if (anchorLine >= 0) {
@@ -93,9 +126,7 @@ export async function insertShots(
 			anchorMissing = true;
 		}
 
-		// append at the end, still skipping anything already written
-		const stillFresh = fresh.filter((shot) => !current.includes(shot.finalPath));
-		if (!stillFresh.length) return null;
+		// append at the end
 		const tail = Math.max(0, lines.length - 1);
 		const text = "\n\n" + buildGalleryBlock(stillFresh, settings) + "\n";
 		return applyPlan(lines, { line: tail, ch: (lines[tail] ?? "").length, text }).join("\n");
