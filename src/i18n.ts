@@ -15,8 +15,9 @@
  * catalog review untouched while the feature branch was in progress. One table is
  * easier to audit than two, and the release is not built from `dev`.
  *
- * 0.8.4 added the four strings of the insert-template button and command, and
- * 0.8.5 the notice that reports a note which already has the whole layout.
+ * 0.8.4 added the four strings of the insert-template button and command, 0.8.5
+ * the notice that reports a note which already has the whole layout, and 0.8.6 the
+ * diagnostics and bug-report section together with its four notices.
  */
 
 export type Lang = "en" | "ru";
@@ -215,6 +216,11 @@ const EN: Dict = {
 	"notice.trashFailed": "The note was updated, but the file could not be moved to the trash: {error}",
 	"notice.templateInserted": "Template inserted: the camera-actions block and an empty gallery section",
 	"notice.templateExists": "The camera block and the gallery are already in this note",
+	"notice.reportSent": "Bug report sent: {ref}",
+	"notice.reportSentNoRef": "Bug report sent",
+	"notice.reportFailed": "Could not send the bug report: {error}",
+	"notice.reportCopied": "Report copied to the clipboard",
+	"notice.reportCopyFailed": "Could not copy the report to the clipboard",
 
 	"settings.storage": "Storage",
 	"settings.photosFolder": "Captures folder",
@@ -347,6 +353,17 @@ const EN: Dict = {
 	"settings.diagVirtualDesc": "Also measure OBS, NVIDIA Broadcast, Animaze and similar drivers. Off by default: each of them adds several seconds and they rarely matter for capture.",
 	"settings.insertDebug": "Write the insertion debug note",
 	"settings.insertDebugDesc": "Writes “Camera 360Link Insert Debug.md” into the vault root on every capture that tries to reach a note, with the chosen note, the plan and the text the note received. Off by default: turn it on only while insertion misbehaves, then turn it back off.",
+
+	"settings.debug": "Diagnostics and bug reports",
+	"settings.debugMode": "Send a bug report automatically when the camera fails",
+	"settings.debugModeDesc": "Off by default. When on, a camera that fails to start is reported to the plugin's issue tracker with technical detail: plugin and Obsidian version, operating system, the camera list, the constraints that were sent and how long every attempt took. When off, nothing leaves this machine.",
+	"settings.debugPrivacy": "Only technical camera and plugin events are sent: version numbers, camera names, constraint sets, timings and error names. Note titles, note contents, file paths and setting values are never included. The buffer lives in memory for the session and is never written to the vault.",
+	"settings.debugSend": "Send the current report now",
+	"settings.debugSendDesc": "Posts everything in the in-memory log and shows the created issue. Use it right after a camera failure, before restarting Obsidian — the buffer is not kept across a restart.",
+	"settings.debugSendButton": "Send report",
+	"settings.debugCopy": "Copy the report",
+	"settings.debugCopyDesc": "Puts the same markdown into the clipboard, so it can also be pasted into a message or an issue by hand.",
+	"settings.debugCopyButton": "Copy to clipboard",
 
 	"settings.processing": "Local processing server",
 	"settings.server": "Server URL",
@@ -544,6 +561,11 @@ const RU: Dict = {
 	"notice.trashFailed": "Заметка обновлена, но файл не удалось переместить в корзину: {error}",
 	"notice.templateInserted": "Шаблон вставлен: блок camera-actions и пустой раздел галереи",
 	"notice.templateExists": "Блок камеры и галерея уже есть в этой заметке",
+	"notice.reportSent": "Баг-репорт отправлен: {ref}",
+	"notice.reportSentNoRef": "Баг-репорт отправлен",
+	"notice.reportFailed": "Не удалось отправить баг-репорт: {error}",
+	"notice.reportCopied": "Отчёт скопирован в буфер обмена",
+	"notice.reportCopyFailed": "Не удалось скопировать отчёт в буфер обмена",
 
 	"settings.storage": "Хранение",
 	"settings.photosFolder": "Корневая папка для фото",
@@ -676,6 +698,17 @@ const RU: Dict = {
 	"settings.diagVirtualDesc": "Дополнительно проверять OBS, NVIDIA Broadcast, Animaze и подобные драйверы. По умолчанию выключено: каждый добавляет несколько секунд, а для съёмки они обычно не нужны.",
 	"settings.insertDebug": "Писать отладочную заметку о вставке",
 	"settings.insertDebugDesc": "Создавать в корне волта заметку «Camera 360Link Insert Debug.md» при каждой съёмке, которая пытается записать фото в заметку: выбранная заметка, план, полученный текст. По умолчанию выключено — включай только на время разбора, потом выключай обратно.",
+
+	"settings.debug": "Диагностика и баг-репорты",
+	"settings.debugMode": "Автоматически отправлять баг-репорт при ошибке камеры",
+	"settings.debugModeDesc": "По умолчанию выключено. Когда включено, неудачный запуск камеры уходит в трекер плагина вместе с техническими деталями: версия плагина и Obsidian, операционная система, список камер, отправленные constraints и время каждой попытки. Пока выключено, с этой машины ничего не уходит.",
+	"settings.debugPrivacy": "Отправляются только технические события камеры и плагина: номера версий, названия камер, наборы constraints, тайминги и имена ошибок. Заголовки заметок, их содержимое, пути к файлам и значения настроек не попадают в отчёт никогда. Буфер живёт в памяти на время сессии и в волт не пишется.",
+	"settings.debugSend": "Отправить текущий отчёт сейчас",
+	"settings.debugSendDesc": "Отправляет всё, что накопилось в памяти, и показывает созданную Issue. Жми сразу после ошибки камеры, до перезапуска Obsidian — буфер не переживает перезапуск.",
+	"settings.debugSendButton": "Отправить отчёт",
+	"settings.debugCopy": "Скопировать отчёт",
+	"settings.debugCopyDesc": "Кладёт тот же markdown в буфер обмена, чтобы его можно было вставить в сообщение или в Issue вручную.",
+	"settings.debugCopyButton": "Скопировать в буфер",
 
 	"settings.processing": "Локальный сервер обработки",
 	"settings.server": "Адрес сервера",
