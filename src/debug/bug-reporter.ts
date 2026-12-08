@@ -145,7 +145,7 @@ export interface BugReporterDeps {
 /** the shortest safe form of a device id: enough to tell two cameras apart */
 function maskDeviceId(deviceId: string): string {
 	const value = (deviceId ?? "").trim();
-	return value ? value.slice(0, 8) + "…" : "none";
+	return value ? value.slice(0, 8) + "…" : "unnamed";
 }
 
 /**
@@ -280,7 +280,8 @@ export class BugReporter {
 
 		for (const attempt of attempts) {
 			this.record("camera", "attempt " + attempt.id + ": " + attempt.outcome, {
-				detail: attempt.detail.slice(0, 160),
+				detail: attempt.detail.slice(0, 120),
+				message: attempt.message.slice(0, 200),
 				tookMs: attempt.afterMs,
 				constraints: attempt.constraints.slice(0, 120),
 			});
