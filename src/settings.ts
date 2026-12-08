@@ -63,6 +63,20 @@ export interface CollectionCameraSettings {
 	/** folder → framing preset, applied automatically when a note is opened */
 	presetFolderRules: PresetFolderRule[];
 
+	// ------------------------------------------------------------ debug (0.8.6)
+
+	/**
+	 * Sends a technical bug report to the plugin's issue tracker when the camera
+	 * fails to open.
+	 *
+	 * **Off by default**, and it stays off until the user turns it on: the catalog
+	 * rules for Obsidian require that nothing leaves the machine without an explicit
+	 * opt-in. When it is on, the report carries version numbers, the camera list,
+	 * the constraint sets and the per-attempt timings — never a note title, a note
+	 * body, a file path or a setting value.
+	 */
+	debugMode: boolean;
+
 	// ------------------------------------------------------------ PTZ (0.8.0)
 
 	/**
@@ -142,6 +156,13 @@ export const DEFAULT_SETTINGS: CollectionCameraSettings = {
 	imageQuality: 95,
 	boxPresets: false,
 	presetFolderRules: [],
+
+	/*
+	 * Off, and it must stay off until the user asks for it. Anything that sends data
+	 * away is opt-in in the Obsidian catalog, and a telemetry switch that ships on is
+	 * the fastest way to lose the listing.
+	 */
+	debugMode: false,
 
 	/*
 	 * 0.8.0 shipped 10 % for all three axes, which on the Insta360 Link moved the
@@ -246,6 +267,7 @@ const BOOLEAN_DEFAULTS: BooleanSettingKey[] = [
 	"autoStopOnLeave",
 	"groupByParentFolder",
 	"writeInsertDebug",
+	"debugMode",
 	"boxPresets",
 	"ptzInvertZoom",
 	"ptzInvertPan",
