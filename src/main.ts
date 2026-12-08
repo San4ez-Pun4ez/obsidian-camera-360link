@@ -21,7 +21,7 @@ import { getPreset, listPresets } from "./pipeline/preset";
 import { applyControls } from "./capture/controls";
 import { PtzQueue } from "./capture/ptz-actions";
 import { MAX_PTZ_PRESETS, nextPresetIndex, PtzAxis, presetToPtzPatch, StepDirection } from "./capture/ptz";
-import { ACTIONS_BLOCK, buildTemplateMarkup } from "./note-template";
+import { ACTIONS_BLOCK } from "./note-template";
 import { insertNoteTemplate } from "./template-insert";
 
 /**
@@ -466,14 +466,22 @@ export default class Camera360LinkPlugin extends Plugin {
 	 * chain the photo insertion uses: pressing this very button in the side panel
 	 * moves focus into the panel, and `getActiveViewOfType(MarkdownView)` answers
 	 * `null` on almost every real click.
+	 *
+	 * Only the half a note is missing is written: a note that already has both is
+	 * reported as a duplicate instead of gaining a second gallery that would never
+	 * receive a photo, because only the first callout is used.
 	 */
 	async insertTemplateNow(): Promise<void> {
 		const file = this.app.workspace.getActiveFile() ?? this.lastMarkdownFile;
-		const markup = buildTemplateMarkup(resolveGalleryHeading(this.settings, this.lang));
-		const result = await insertNoteTemplate(this.app, markup, file);
+		const heading = resolveGalleryHeading(this.settings, this.lang);
+		const result = await insertNoteTemplate(this.app, heading, file);
 
 		if (result.status === "no-note") {
 			new Notice(this.t("notice.noActiveNote"));
+			return;
+		}
+		if (result.status === "duplicate") {
+			new Notice(this.t("notice.templateExists"));
 			return;
 		}
 		if (result.status === "failed") {
