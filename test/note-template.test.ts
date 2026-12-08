@@ -10,7 +10,9 @@ import {
 	GALLERY_CALLOUT,
 	appendTemplate,
 	buildTemplateMarkup,
+	missingTemplateParts,
 	templateAtCursor,
+	templateParts,
 } from "../src/note-template";
 import {
 	TEMPLATE_BUTTON_CLASS,
@@ -23,13 +25,14 @@ import { translate } from "../src/i18n";
 /**
  * The insert-template feature has two halves, and both are checkable without Obsidian:
  *
- * 1. the markup and the padding around a cursor are pure text work, so the exact
- *    string a note receives can be asserted character by character;
+ * 1. the markup, the duplicate detection and the padding around a cursor are pure
+ *    text work, so the exact string a note receives can be asserted character by
+ *    character;
  * 2. the panel button is built in `panel-actions.ts`, which imports nothing from the
  *    app, so it renders in JSDOM the same way the gallery renderer does.
  *
- * The last tests are guards on the two files that cannot be rendered here: they read
- * `CameraView.ts` and `main.ts` and fail if the button or the command is ever dropped.
+ * The last tests are guards on the files that cannot be rendered here: they read
+ * `CameraView.ts` and `main.ts` and fail if the button or the command is dropped.
  */
 
 const ROOT = process.cwd();
@@ -41,17 +44,30 @@ function markup(): string {
 	return buildTemplateMarkup(EN_HEADING);
 }
 
+/** a note laid out by an earlier press of the button */
+function fullLayout(): string {
+	return "# Заголовок\n\n" + markup() + "\n";
+}
+
 // ---------------------------------------------------------------- the markup
 
 test("the markup is the action block, a heading and an empty gallery callout", () => {
 	const lines = markup().split("\n");
 
-	assert.equal(lines[0], "```" + ACTIONS_BLOCK + "```", "the block is a fenced code block on one line");
-	assert.equal(lines[1], "");
-	assert.equal(lines[2], EN_HEADING);
-	assert.equal(lines[3], "");
-	assert.equal(lines[4], GALLERY_CALLOUT);
-	assert.equal(lines.length, 5, "nothing else belongs in the template");
+	assert.equal(lines[0], "```" + ACTIONS_BLOCK, "the opening fence carries the block id");
+	assert.equal(lines[1], "```", "the closing fence has a line of its own");
+	assert.equal(lines[2], "");
+	assert.equal(lines[3], EN_HEADING);
+	assert.equal(lines[4], "");
+	assert.equal(lines[5], GALLERY_CALLOUT);
+	assert.equal(lines.length, 6, "nothing else belongs in the template");
+});
+
+test("the fence is closed on its own line, never inline", () => {
+	// 0.8.4 emitted ```camera-actions``` on one line, which CommonMark reads as an
+	// unclosed fence: everything below it became code, callout and photos included
+	assert.equal(markup().includes("```" + ACTIONS_BLOCK + "```"), false);
+	assert.equal(markup().includes("```" + ACTIONS_BLOCK + "\n```"), true);
 });
 
 test("the callout is empty, so the first photo has somewhere to land", () => {
@@ -75,6 +91,77 @@ test("the markup carries no note title", () => {
 	// it is inserted into a note that already exists, where a top-level heading in
 	// the middle of the body would be noise
 	assert.equal(/^#\s/.test(markup()), false);
+});
+
+// ---------------------------------------------------------------- duplicate detection
+
+test("a note that already has both halves is recognised as complete", () => {
+	const present = templateParts(fullLayout());
+	assert.deepEqual(present, { actions: true, gallery: true });
+	assert.deepEqual(missingTemplateParts(fullLayout()), { actions: false, gallery: false });
+});
+
+test("an empty note is missing both halves", () => {
+	assert.deepEqual(templateParts(""), { actions: false, gallery: false });
+	assert.deepEqual(missingTemplateParts("# Заметка\n\nпросто текст"), { actions: true, gallery: true });
+});
+
+test("a note with only the gallery is missing only the button block", () => {
+	const note = "## 📸 Фотографии\n\n> [!cc-gallery]\n";
+	assert.deepEqual(missingTemplateParts(note), { actions: true, gallery: false });
+});
+
+test("a note with only the button block is missing only the gallery", () => {
+	const note = "```" + ACTIONS_BLOCK + "\n```\n";
+	assert.deepEqual(missingTemplateParts(note), { actions: false, gallery: true });
+});
+
+test("the detection is not fooled by prose, a foreign callout or a longer fence", () => {
+	assert.deepEqual(missingTemplateParts("Рассказ про ```camera-actions``` в тексте"), {
+		actions: true,
+		gallery: true,
+	});
+	assert.deepEqual(missingTemplateParts("> [!note] обычная заметка"), { actions: true, gallery: true });
+	assert.deepEqual(missingTemplateParts("````camera-actions\n````\n"), {
+		actions: false,
+		gallery: true,
+	});
+});
+
+test("a registry keeps the template inside it, however it is indented", () => {
+	assert.deepEqual(missingTemplateParts("## G\n\n   > [!cc-gallery]"), { actions: true, gallery: false });
+	assert.deepEqual(missingTemplateParts("## G\n\n> [!Cc-Gallery]"), { actions: true, gallery: false });
+});
+
+test("only the missing half is written", () => {
+	const galleryOnly = buildTemplateMarkup(EN_HEADING, { actions: false, gallery: true });
+	assert.equal(galleryOnly.startsWith(EN_HEADING), true, "no second button block");
+	assert.equal(galleryOnly.includes(ACTIONS_BLOCK), false);
+	assert.ok(galleryOnly.endsWith(GALLERY_CALLOUT));
+
+	const actionsOnly = buildTemplateMarkup(EN_HEADING, { actions: true, gallery: false });
+	assert.equal(actionsOnly.includes(GALLERY_CALLOUT), false, "no second gallery");
+	assert.equal(actionsOnly, "```" + ACTIONS_BLOCK + "\n```");
+});
+
+test("pressing the button twice does not produce a second gallery", () => {
+	// simulated the way the plugin does it: read, detect, write what is missing
+	const first = templateAtCursor("# Заметка", "# Заметка".length, markup());
+	const note = "# Заметка" + first;
+	const missing = missingTemplateParts(note);
+
+	assert.deepEqual(missing, { actions: false, gallery: false });
+	assert.equal(note.split(GALLERY_CALLOUT).length - 1, 1, "exactly one callout");
+	assert.equal(note.split("```" + ACTIONS_BLOCK).length - 1, 1, "exactly one button block");
+});
+
+test("a note with a gallery gains only the buttons, so the photos keep one home", () => {
+	const note = "## 📸 Фотографии\n\n> [!cc-gallery]\n";
+	const markupOnly = buildTemplateMarkup(EN_HEADING, missingTemplateParts(note));
+	const result = appendTemplate(note, markupOnly);
+
+	assert.equal(result.split(GALLERY_CALLOUT).length - 1, 1, "one callout only");
+	assert.equal(result.includes("```" + ACTIONS_BLOCK), true, "the button block was added");
 });
 
 // ---------------------------------------------------------------- cursor padding
@@ -342,6 +429,7 @@ test("the same action is registered as a command for a hotkey", () => {
 	assert.ok(source.includes('id: "insert-template"'), "the command id is missing");
 	assert.ok(source.includes("insertNoteTemplate("), "the command does not reach the insertion");
 	assert.ok(source.includes("notice.noActiveNote"), "a missing note has to be reported");
+	assert.ok(source.includes("notice.templateExists"), "a duplicate has to be reported, not written");
 });
 
 test("the insertion writes through the editor or through the note file", () => {
@@ -349,6 +437,7 @@ test("the insertion writes through the editor or through the note file", () => {
 
 	assert.ok(source.includes("replaceSelection("), "a live editor inserts at the cursor");
 	assert.ok(source.includes("vault.process("), "reading view writes the file instead");
+	assert.ok(source.includes("missingTemplateParts("), "the note is read before anything is written");
 });
 
 test("the downloadable template carries the same block and callout", () => {
@@ -356,10 +445,17 @@ test("the downloadable template carries the same block and callout", () => {
 
 	assert.ok(file.includes("```" + ACTIONS_BLOCK), "the template file has no action block");
 	assert.ok(file.includes(GALLERY_CALLOUT), "the template file has no gallery callout");
+	assert.equal(file.includes("```" + ACTIONS_BLOCK + "```"), false, "the fence is closed on its own line");
 });
 
-test("both interfaces name the button, the command and the notice", () => {
-	const keys = ["panel.insertTemplate", "panel.insertTemplateTooltip", "cmd.insertTemplate", "notice.templateInserted"];
+test("both interfaces name the button, the command and the notices", () => {
+	const keys = [
+		"panel.insertTemplate",
+		"panel.insertTemplateTooltip",
+		"cmd.insertTemplate",
+		"notice.templateInserted",
+		"notice.templateExists",
+	];
 
 	for (const lang of ["en", "ru"] as const) {
 		for (const key of keys) {
