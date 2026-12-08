@@ -45,6 +45,10 @@ import { applyPlan, findSection, headingLevel, InsertPlan, normalizeHeading } fr
  * therefore starts with a document-wide scan for `> [!cc-gallery]`: **an existing
  * callout wins, wherever it is and whatever heading it sits under**, empty or not.
  * A new section is created only when the document has no such callout at all.
+ *
+ * 0.8.5 applies the same rule to the manual *Insert into note*, which used to drop
+ * a second gallery at the cursor even though the note had one. See
+ * `sessionInsertTarget`.
  */
 
 export const CALLOUT_TYPE = "cc-gallery";
@@ -97,6 +101,21 @@ export function findGalleryCallout(lines: string[], section: Section): CalloutBl
  */
 export function findGalleryCalloutInDocument(lines: string[]): CalloutBlock | null {
 	return scanForCallout(lines, 0, lines.length);
+}
+
+/**
+ * Where a manual *Insert into note* of the session has to go.
+ *
+ * `callout` means the note already has `> [!cc-gallery]`, so the photos belong in
+ * it — the same precedence the automatic insertion has had since 0.8.1. `cursor`
+ * means the note has no gallery at all, and the caret is the only instruction the
+ * plugin has, so it is honoured.
+ *
+ * Reading view needs no special case: with no editor there is no caret to honour,
+ * and the callout branch writes the file directly.
+ */
+export function sessionInsertTarget(lines: string[]): "callout" | "cursor" {
+	return findGalleryCalloutInDocument(lines) ? "callout" : "cursor";
 }
 
 /** the `> ` prefix every callout body line needs */
