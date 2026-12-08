@@ -1,7 +1,7 @@
 {
 	"id": "camera-link",
 	"name": "Camera 360Link",
-	"version": "0.8.5",
+	"version": "0.8.6",
 	"minAppVersion": "1.9.0",
 	"description": "Capture photos from a webcam and insert them into your notes. Built for overhead and desk setups with cameras such as the Insta360 Link.",
 	"author": "San4ez-Pun4ez",
