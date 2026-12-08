@@ -21,9 +21,15 @@ import { getPreset, listPresets } from "./pipeline/preset";
 import { applyControls } from "./capture/controls";
 import { PtzQueue } from "./capture/ptz-actions";
 import { MAX_PTZ_PRESETS, nextPresetIndex, PtzAxis, presetToPtzPatch, StepDirection } from "./capture/ptz";
+import { ACTIONS_BLOCK, buildTemplateMarkup } from "./note-template";
+import { insertNoteTemplate } from "./template-insert";
 
-/** markdown block that renders the two inline buttons inside a note or template */
-export const ACTIONS_BLOCK = "camera-actions";
+/**
+ * The block id is declared in `note-template.ts`, next to the markup that carries
+ * it, and re-exported here because everything that talks about the inline buttons
+ * already reaches for it through the plugin entry point.
+ */
+export { ACTIONS_BLOCK };
 
 export default class Camera360LinkPlugin extends Plugin {
 	settings: CollectionCameraSettings = { ...DEFAULT_SETTINGS };
@@ -105,6 +111,17 @@ export default class Camera360LinkPlugin extends Plugin {
 			id: "fill-gallery",
 			name: this.t("cmd.fillGallery"),
 			callback: () => void this.fillGalleryNow(),
+		});
+
+		/*
+		 * The same action as the template button in the panel, reachable from a
+		 * hotkey. A note used for a whole shelf of objects is laid out once, and a
+		 * hotkey is faster than reaching for the panel.
+		 */
+		this.addCommand({
+			id: "insert-template",
+			name: this.t("cmd.insertTemplate"),
+			callback: () => void this.insertTemplateNow(),
 		});
 
 		this.addCommand({
@@ -438,6 +455,32 @@ export default class Camera360LinkPlugin extends Plugin {
 			return;
 		}
 		await view.insertAll();
+	}
+
+	/**
+	 * Lays out the note the user is working in: the `camera-actions` block and an
+	 * empty gallery callout, in one action, so a note can be shot into without
+	 * typing markdown first.
+	 *
+	 * The note is resolved inside `insertNoteTemplate`, through the same fallback
+	 * chain the photo insertion uses: pressing this very button in the side panel
+	 * moves focus into the panel, and `getActiveViewOfType(MarkdownView)` answers
+	 * `null` on almost every real click.
+	 */
+	async insertTemplateNow(): Promise<void> {
+		const file = this.app.workspace.getActiveFile() ?? this.lastMarkdownFile;
+		const markup = buildTemplateMarkup(resolveGalleryHeading(this.settings, this.lang));
+		const result = await insertNoteTemplate(this.app, markup, file);
+
+		if (result.status === "no-note") {
+			new Notice(this.t("notice.noActiveNote"));
+			return;
+		}
+		if (result.status === "failed") {
+			new Notice(this.t("notice.insertFailed", { error: result.error ?? "" }));
+			return;
+		}
+		new Notice(this.t("notice.templateInserted"));
 	}
 
 	/**
