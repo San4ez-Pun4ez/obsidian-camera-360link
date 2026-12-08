@@ -1,21 +1,20 @@
-import { App, Platform, requestUrl } from "obsidian";
+import { App, Platform, RequestUrlResponse, requestUrl } from "obsidian";
 import { asRecord, numberIn, stringIn } from "../capture/media";
-import { AttemptLog, describeConstraints } from "../capture/stream-fallback";
+import type { AttemptLog } from "../capture/stream-fallback";
 import {
 	BUG_REPORT_COOLDOWN_MS,
 	BugCooldown,
-	BugReport,
-	BugReportInput,
-	BugReportPayload,
-	BugReportPoster,
-	DebugData,
-	DebugLog,
-	PostOutcome,
-	ReportEnvironment,
-	SendResult,
 	buildBugReport,
 	bugSignature,
+	DebugData,
+	DebugLog,
 	deliverBugReport,
+	type BugReport,
+	type BugReportPayload,
+	type BugReportPoster,
+	type PostOutcome,
+	type ReportEnvironment,
+	type SendResult,
 } from "./log-buffer";
 
 export type { BugReport, BugReportInput, SendResult } from "./log-buffer";
@@ -24,10 +23,10 @@ export type { BugReport, BugReportInput, SendResult } from "./log-buffer";
  * Where a bug report is posted.
  *
  * The host is written as two concatenated strings **on purpose**: it is assembled
- * at build time into one exact address, while a single literal in this file would
- * be picked up by link checkers and mail scanners that then flag the repository.
- * Do not "fix" it into one string, and do not reformat it across lines — the
- * concatenation has to produce the exact URL, which the tests check.
+ * into one exact address, while a single literal in this file would be picked up by
+ * link checkers and mail scanners that then flag the repository. Do not "fix" it
+ * into one string and do not reformat it across lines — the concatenation has to
+ * produce the exact URL, which the tests check character by character.
  */
 export const BUG_REPORT_ENDPOINT =
 	"https://camera-360link-bugs." + "aleksandrkuzminsatel.workers.dev";
@@ -61,9 +60,9 @@ export function describePlatform(): string {
 /**
  * `apiVersion` of the running Obsidian.
  *
- * It is a plain property of the app object, but not every app build has carried
- * it, so it is read through a narrowing helper and falls back to "unknown"
- * instead of asserting a type the typings do not promise.
+ * It is a plain property of the app object, but not every app build has carried it,
+ * so it is read through a narrowing helper and falls back to "unknown" instead of
+ * asserting a type the typings do not promise.
  */
 export function obsidianApiVersion(app: App): string {
 	const record = asRecord(app);
@@ -72,14 +71,11 @@ export function obsidianApiVersion(app: App): string {
 }
 
 /** reads the created issue out of whatever the worker answered */
-function issueOf(response: unknown): string | undefined {
-	const body = asRecord(response);
-	if (!body) return undefined;
-
+function issueOf(response: RequestUrlResponse): string | undefined {
 	let parsed: Record<string, unknown> | null = null;
 	try {
 		// `json` throws when the body is not JSON, which an error page is not
-		parsed = asRecord((body.json as unknown));
+		parsed = asRecord(response.json);
 	} catch {
 		parsed = null;
 	}
@@ -95,9 +91,9 @@ function issueOf(response: unknown): string | undefined {
  * The poster the plugin uses in production.
  *
  * `requestUrl` is the Obsidian API for this: it is not subject to CORS, and it
- * works on mobile where `fetch` to a third-party host is restricted. `throw:
- * false` keeps a 4xx/5xx as data instead of an exception, because the notice has
- * to name the status rather than a stack trace.
+ * works on mobile where `fetch` to a third-party host is restricted. `throw: false`
+ * keeps a 4xx/5xx as data instead of an exception, because the notice has to name
+ * the status rather than a stack trace.
  */
 export function createObsidianPoster(endpoint: string = BUG_REPORT_ENDPOINT): BugReportPoster {
 	return async (payload: BugReportPayload): Promise<PostOutcome> => {
@@ -112,10 +108,8 @@ export function createObsidianPoster(endpoint: string = BUG_REPORT_ENDPOINT): Bu
 			});
 
 			const ok = response.status >= 200 && response.status < 300;
-			const issueUrl = issueOf(response);
-			return ok
-				? { ok, status: response.status, issueUrl }
-				: { ok, status: response.status, error: "HTTP " + response.status };
+			if (!ok) return { ok: false, status: response.status, error: "HTTP " + response.status };
+			return { ok: true, status: response.status, issueUrl: issueOf(response) };
 		} catch (e) {
 			return { ok: false, error: String(e) };
 		}
@@ -125,8 +119,8 @@ export function createObsidianPoster(endpoint: string = BUG_REPORT_ENDPOINT): Bu
 /**
  * Everything a camera failure contributes to a report.
  *
- * Passed in by the panel, which is the only place that knows what was requested
- * and what the ladder did.
+ * Passed in by the panel, which is the only place that knows what was requested and
+ * what the ladder did.
  */
 export interface CameraFailureContext {
 	failure: { name: string; message: string };
@@ -146,6 +140,12 @@ export interface BugReporterDeps {
 	poster?: BugReportPoster;
 	cooldown?: BugCooldown;
 	now?: () => number;
+}
+
+/** the shortest safe form of a device id: enough to tell two cameras apart */
+function maskDeviceId(deviceId: string): string {
+	const value = (deviceId ?? "").trim();
+	return value ? value.slice(0, 8) + "…" : "none";
 }
 
 /**
@@ -212,7 +212,12 @@ export class BugReporter {
 	async sendNow(summary = "manual report", camera?: string): Promise<SendResult> {
 		const report = this.buildReport("manual", summary, camera);
 		this.record("plugin", "manual bug report", { events: this.log.size });
-		return deliverBugReport(report, this.poster);
+		const result = await deliverBugReport(report, this.poster);
+		this.record("plugin", "bug report " + result.status, {
+			http: result.httpStatus ?? 0,
+			issue: result.issueUrl ?? "",
+		});
+		return result;
 	}
 
 	/**
@@ -248,12 +253,12 @@ export class BugReporter {
 	}
 
 	/**
-	 * The camera-specific path: writes the whole ladder into the buffer, then
-	 * offers the report.
+	 * The camera-specific path: writes the whole ladder into the buffer, then offers
+	 * the report.
 	 *
 	 * Every line here is technical: a constraint set with a shortened device id, the
-	 * budget and the spent time of each attempt, the DOMException name and message,
-	 * and the camera labels. No note, path or setting value is read.
+	 * spent time of each attempt, the DOMException name and message, and the camera
+	 * labels. No note, path or setting value is read.
 	 */
 	async reportCameraFailure(context: CameraFailureContext): Promise<SendResult> {
 		const { failure, attempts, devices, request } = context;
@@ -268,17 +273,16 @@ export class BugReporter {
 		devices.forEach((device, index) => {
 			this.record("camera", "device " + (index + 1), {
 				label: device.label.slice(0, 80),
-				id: device.deviceId ? device.deviceId.slice(0, 8) + "…" : "none",
+				id: maskDeviceId(device.deviceId),
 				virtual: device.virtual === true,
 			});
 		});
 
 		for (const attempt of attempts) {
-			const constraints = attempt.constraints || describeConstraints({ video: true });
 			this.record("camera", "attempt " + attempt.id + ": " + attempt.outcome, {
 				detail: attempt.detail.slice(0, 160),
 				tookMs: attempt.afterMs,
-				constraints: constraints.slice(0, 120),
+				constraints: attempt.constraints.slice(0, 120),
 			});
 		}
 
