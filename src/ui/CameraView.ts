@@ -10,6 +10,7 @@ import {
 	READY_TIMEOUT_MS,
 	stopStream,
 	streamInfo,
+	TOTAL_OPEN_BUDGET_MS,
 	waitForVideoReady,
 } from "../capture/stream";
 import { CameraFailure, CameraFailureKind, classifyCameraFailure } from "../capture/stream-fallback";
@@ -121,7 +122,15 @@ export class CameraView extends ItemView {
 		return this.plugin.t(key, vars);
 	}
 
-	async waitForReady(timeoutMs = OPEN_TIMEOUT_MS + 10000): Promise<boolean> {
+	/**
+	 * Waits for the connection attempt to finish.
+	 *
+	 * The default budget covers the **whole ladder**, not one attempt: since 0.8.6
+	 * the first attempt alone may take fifteen seconds and each fallback ten, so a
+	 * caller that waited for a single deadline would declare the camera busy while
+	 * the plugin was still working through the retries.
+	 */
+	async waitForReady(timeoutMs = TOTAL_OPEN_BUDGET_MS + 5000): Promise<boolean> {
 		if (!this.readyPromise) return true;
 		const ready = this.readyPromise.then(() => true);
 		const timeout = new Promise<boolean>((resolve) => window.setTimeout(() => resolve(false), timeoutMs));
@@ -586,7 +595,10 @@ export class CameraView extends ItemView {
 			getStream: () => this.stream,
 			getSettings: () => this.plugin.settings,
 			onApplied: (patch) => this.applyExternalPtzPatch(patch),
-			onError: (error) => new Notice(this.t("notice.controlsFailed", { error })),
+			onError: (error) => {
+				this.plugin.log.record("ptz", "wheel step failed", { error: error.slice(0, 160) });
+				new Notice(this.t("notice.controlsFailed", { error }));
+			},
 		});
 	}
 
@@ -812,10 +824,21 @@ export class CameraView extends ItemView {
 		try {
 			this.devices = await listCameras(this.plugin.settings.showVirtualCameras);
 		} catch (e) {
+			this.plugin.log.record("camera", "enumeration failed", { error: String(e).slice(0, 160) });
 			this.setStatus(this.t("panel.deviceListError", { error: String(e) }));
 			this.markReady();
 			return;
 		}
+
+		/*
+		 * The camera list goes into the buffer, not into anything that leaves the
+		 * machine on its own: a report without "which cameras did the app even see"
+		 * cannot answer the first question of every camera issue.
+		 */
+		this.plugin.log.record("camera", "devices listed", {
+			count: this.devices.length,
+			labels: this.devices.map((device) => device.label).join(" | ").slice(0, 200),
+		});
 
 		if (!this.deviceSelect) {
 			this.markReady();
@@ -865,14 +888,11 @@ export class CameraView extends ItemView {
 		this.running = false;
 		this.setStatus(this.t("panel.connecting"));
 
-		const opened = await openStreamWithTimeout(
-			{
-				deviceId,
-				width: this.plugin.settings.requestWidth,
-				height: this.plugin.settings.requestHeight,
-			},
-			OPEN_TIMEOUT_MS,
-		);
+		const request = {
+			width: this.plugin.settings.requestWidth,
+			height: this.plugin.settings.requestHeight,
+		};
+		const opened = await openStreamWithTimeout({ deviceId, ...request }, OPEN_TIMEOUT_MS);
 
 		/*
 		 * Both branches carry the browser's own failure and the attempts that led to
@@ -886,6 +906,23 @@ export class CameraView extends ItemView {
 			new Notice(this.failureNotice(opened.failure, opened.attempts, afterMs), 12000);
 			this.renderControls();
 			this.updatePowerButton();
+			this.plugin.log.record("camera", "open failed", {
+				name: opened.failure.name,
+				attempts: opened.attempts.join(", ").slice(0, 160),
+			});
+
+			/*
+			 * The report is offered here because this is the only place that knows the
+			 * request, the ladder and the camera list. It is sent only when the user
+			 * turned the debug switch on; the cooldown inside the reporter keeps a
+			 * camera that fails on every open from filing an issue per click.
+			 */
+			void this.plugin.reportCameraFailure({
+				failure: opened.failure,
+				attempts: opened.log,
+				devices: this.devices,
+				request,
+			});
 			return;
 		}
 
@@ -918,6 +955,12 @@ export class CameraView extends ItemView {
 		const capText = caps.length ? " | UVC: " + caps.join(", ") : "";
 		const retryText = opened.attempts.length > 1 ? " | " + opened.attempts.join(", ") : "";
 		this.setStatus(info.width + "×" + info.height + capText + " | " + label + retryText);
+		this.plugin.log.record("camera", "stream opened", {
+			width: info.width,
+			height: info.height,
+			attempts: opened.attempts.join(", ").slice(0, 120),
+			caps: capText.slice(0, 120),
+		});
 		this.updatePowerButton();
 		this.renderTarget();
 		this.renderPtz();
@@ -931,6 +974,7 @@ export class CameraView extends ItemView {
 		this.applyTimer = window.setTimeout(() => {
 			this.applyTimer = null;
 			applyControls(this.stream, patch).catch((error: unknown) => {
+				this.plugin.log.record("camera", "control apply failed", { error: String(error).slice(0, 160) });
 				new Notice(this.t("notice.controlsFailed", { error: String(error) }));
 			});
 		}, 60);
@@ -1145,6 +1189,7 @@ export class CameraView extends ItemView {
 			this.renderTarget();
 		} catch (e) {
 			console.error("[camera-360link] capture failed", e);
+			this.plugin.log.record("storage", "capture failed", { error: String(e).slice(0, 200) });
 			new Notice(this.t("notice.captureFailed", { error: String(e) }));
 		} finally {
 			this.busy = false;
