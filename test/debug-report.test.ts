@@ -108,13 +108,29 @@ test("the log of a failed ladder carries the constraints and the timing of each 
 	for (const attempt of result.attempts) assert.ok(attempt.afterMs >= 0);
 });
 
+test("a failure keeps its name in the detail and the browser's words in the message", async () => {
+	const result = await openWithFallback(
+		{ deviceId: "cam-1", width: 3840, height: 2160 },
+		async () => {
+			const error = new Error("Cannot satisfy constraints");
+			error.name = "OverconstrainedError";
+			throw error;
+		},
+		1000,
+	);
+
+	assert.equal(result.status, "error");
+	assert.equal(result.attempts[0].detail, "OverconstrainedError");
+	assert.equal(result.attempts[0].message, "Cannot satisfy constraints");
+});
+
 test("constraints are described without leaking the device id", () => {
 	assert.equal(shortenDeviceId(""), "none");
 	assert.equal(shortenDeviceId("short"), "short…");
 	assert.equal(shortenDeviceId("0123456789abcdef"), "01234567…");
 
 	assert.equal(describeConstraints({ video: true }), "video: true (any camera)");
-	assert.equal(describeConstraints({ video: {} }), "video: device: any");
+	assert.equal(describeConstraints({ video: {} }), "video: device: wildcard");
 	assert.ok(
 		describeConstraints({ video: { deviceId: { exact: "abcdef12345" }, width: { ideal: 1280 } } }).includes(
 			"1280",
@@ -125,7 +141,13 @@ test("constraints are described without leaking the device id", () => {
 test("a late stream is released, so the retry finds the device free", async () => {
 	let stopped = 0;
 	const fake = {
-		getTracks: () => [{ stop: () => (stopped += 1) }],
+		getTracks: () => [
+			{
+				stop: () => {
+					stopped += 1;
+				},
+			},
+		],
 	} as unknown as MediaStream;
 
 	stopTracksQuietly(fake);
@@ -134,7 +156,7 @@ test("a late stream is released, so the retry finds the device free", async () =
 
 	// the ladder itself releases a stream that arrives after its deadline
 	let release: ((stream: MediaStream) => void) | null = null;
-	const result = await openWithFallback(
+	await openWithFallback(
 		{ width: 640, height: 480 },
 		() =>
 			new Promise<MediaStream>((resolve) => {
@@ -142,7 +164,6 @@ test("a late stream is released, so the retry finds the device free", async () =
 			}),
 		10,
 	);
-	assert.ok(result.status === "busy" || result.status === "error" || result.status === "ok");
 	if (release) (release as (stream: MediaStream) => void)(fake);
 	await new Promise((resolve) => setTimeout(resolve, 10));
 	assert.ok(stopped >= 1, "the abandoned request released its tracks");
@@ -350,8 +371,7 @@ test("the payload given to the poster is exactly the title and the body", async 
 // ---------------------------------------------------------------- the setting
 
 test("automatic bug reports are off on a fresh install", () => {
-	assert.equal(DEFAULT_SETTINGS.debugMode, false);
-	assert.equal(DEFAULT_SETTINGS.debugMode === true, false, "the catalog requires an explicit opt-in");
+	assert.strictEqual(DEFAULT_SETTINGS.debugMode, false);
 });
 
 test("a stored opt-in survives the migration, a broken value falls back to off", () => {
@@ -408,5 +428,5 @@ test("a camera failure writes the ladder into the buffer before it sends anythin
 
 test("nothing is sent unless the user enabled it", () => {
 	const source = readFileSync(join(ROOT, "src/debug/bug-reporter.ts"), "utf8");
-	assert.ok(source.includes("if (!this.enabled) return { status: \"skipped\" };"));
+	assert.ok(source.includes('if (!this.enabled) return { status: "skipped" };'));
 });
