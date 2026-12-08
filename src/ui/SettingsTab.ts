@@ -798,6 +798,7 @@ export class Camera360LinkSettingTab extends PluginSettingTab {
 		this.display();
 	}
 
+	/** the diagnostics run, the insertion debug note, and the bug reports */
 	private renderDiagnostics(containerEl: HTMLElement): void {
 		this.heading(containerEl, this.t("settings.diagnostics"));
 
@@ -823,6 +824,57 @@ export class Camera360LinkSettingTab extends PluginSettingTab {
 				toggle.setValue(this.plugin.settings.writeInsertDebug).onChange(async (value) => {
 					this.plugin.settings.writeInsertDebug = value;
 					await this.plugin.saveSettings();
+				}),
+			);
+
+		this.renderBugReports(containerEl);
+	}
+
+	/**
+	 * Bug reports: the switch, and the two buttons behind it.
+	 *
+	 * The switch is off on a fresh install and the catalog rules require it to stay
+	 * that way until the user turns it on: nothing leaves the machine by itself. The
+	 * buttons only appear once it is on, so a user who never wants a report never
+	 * sees a control that would send one.
+	 */
+	private renderBugReports(containerEl: HTMLElement): void {
+		this.heading(containerEl, this.t("settings.debug"));
+
+		new Setting(containerEl)
+			.setName(this.t("settings.debugMode"))
+			.setDesc(this.t("settings.debugModeDesc"))
+			.addToggle((toggle) =>
+				toggle.setValue(this.plugin.settings.debugMode).onChange(async (value) => {
+					this.plugin.settings.debugMode = value;
+					await this.plugin.saveSettings();
+					this.display();
+				}),
+			);
+
+		containerEl.createEl("p", { cls: "setting-item-description", text: this.t("settings.debugPrivacy") });
+
+		if (!this.plugin.settings.debugMode) return;
+
+		new Setting(containerEl)
+			.setName(this.t("settings.debugSend"))
+			.setDesc(this.t("settings.debugSendDesc"))
+			.addButton((button) =>
+				button
+					.setButtonText(this.t("settings.debugSendButton"))
+					.setCta()
+					.onClick(() => {
+						// the command reports the outcome itself, with the issue reference
+						void this.plugin.sendBugReportNow();
+					}),
+			);
+
+		new Setting(containerEl)
+			.setName(this.t("settings.debugCopy"))
+			.setDesc(this.t("settings.debugCopyDesc"))
+			.addButton((button) =>
+				button.setButtonText(this.t("settings.debugCopyButton")).onClick(() => {
+					void this.plugin.copyBugReport();
 				}),
 			);
 	}
