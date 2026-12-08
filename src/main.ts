@@ -23,6 +23,8 @@ import { PtzQueue } from "./capture/ptz-actions";
 import { MAX_PTZ_PRESETS, nextPresetIndex, PtzAxis, presetToPtzPatch, StepDirection } from "./capture/ptz";
 import { ACTIONS_BLOCK } from "./note-template";
 import { insertNoteTemplate } from "./template-insert";
+import { DebugLog } from "./debug/log-buffer";
+import { BugReporter, CameraFailureContext, copyToClipboard, obsidianApiVersion } from "./debug/bug-reporter";
 
 /**
  * The block id is declared in `note-template.ts`, next to the markup that carries
@@ -36,6 +38,18 @@ export default class Camera360LinkPlugin extends Plugin {
 	lang: Lang = "en";
 	/** last note the user worked in, kept so panel buttons can insert into it */
 	lastMarkdownFile: TFile | null = null;
+
+	/**
+	 * The in-memory event buffer behind the bug reports.
+	 *
+	 * Always recording, never persisted: it holds camera enumeration, constraint
+	 * sets, timings and error names, and it is what makes the manual report in the
+	 * settings useful on the first failure. Nothing is *sent* unless the user turned
+	 * `debugMode` on.
+	 */
+	readonly log = new DebugLog();
+
+	private bugReporterInstance: BugReporter | null = null;
 
 	/**
 	 * The queue behind the palette commands an encoder is bound to.
@@ -53,6 +67,7 @@ export default class Camera360LinkPlugin extends Plugin {
 		getSettings: () => this.settings,
 		onApplied: (patch) => this.getView()?.applyExternalPtzPatch(patch),
 		onError: (error) => {
+			this.log.record("ptz", "queue command failed", { error: error.slice(0, 160) });
 			new Notice(this.t("notice.controlsFailed", { error }));
 		},
 	});
@@ -76,6 +91,12 @@ export default class Camera360LinkPlugin extends Plugin {
 		}
 		this.lang = resolveLang(this.settings.language, getLanguage());
 		this.lastMarkdownFile = this.app.workspace.getActiveFile();
+		this.log.record("plugin", "loaded", {
+			version: this.manifest.version,
+			api: obsidianApiVersion(this.app),
+			lang: this.lang,
+			debug: this.settings.debugMode,
+		});
 
 		this.registerView(VIEW_TYPE_CAMERA, (leaf: WorkspaceLeaf) => new CameraView(leaf, this));
 
@@ -178,6 +199,67 @@ export default class Camera360LinkPlugin extends Plugin {
 		this.addSettingTab(new Camera360LinkSettingTab(this.app, this));
 	}
 
+	// ------------------------------------------------------------ bug reports
+
+	/** the reporter, created once so the cooldown and the buffer are shared */
+	private bugReporter(): BugReporter {
+		if (!this.bugReporterInstance) {
+			this.bugReporterInstance = new BugReporter({
+				log: this.log,
+				version: () => this.manifest.version,
+				apiVersion: () => obsidianApiVersion(this.app),
+				enabled: () => this.settings.debugMode,
+			});
+		}
+		return this.bugReporterInstance;
+	}
+
+	/**
+	 * Records a failed camera start and, when the user opted in, sends the report.
+	 *
+	 * The notice is compact on purpose: a failed start is already reported by the
+	 * panel with the browser's own words, so this only says whether the report left
+	 * the machine.
+	 */
+	async reportCameraFailure(context: CameraFailureContext): Promise<void> {
+		const result = await this.bugReporter().reportCameraFailure(context);
+
+		if (result.status === "sent") {
+			new Notice(
+				result.issueUrl
+					? this.t("notice.reportSent", { ref: result.issueUrl })
+					: this.t("notice.reportSentNoRef"),
+				8000,
+			);
+			return;
+		}
+		if (result.status === "failed" && this.settings.debugMode) {
+			new Notice(this.t("notice.reportFailed", { error: result.error ?? "" }), 8000);
+		}
+	}
+
+	/** the settings button: an explicit request, so the cooldown does not apply */
+	async sendBugReportNow(): Promise<void> {
+		const result = await this.bugReporter().sendNow();
+		if (result.status === "sent") {
+			new Notice(
+				result.issueUrl
+					? this.t("notice.reportSent", { ref: result.issueUrl })
+					: this.t("notice.reportSentNoRef"),
+				8000,
+			);
+			return;
+		}
+		new Notice(this.t("notice.reportFailed", { error: result.error ?? "" }), 8000);
+	}
+
+	/** the settings button: the same markdown, without leaving the app */
+	async copyBugReport(): Promise<void> {
+		const report = this.bugReporter().buildReport();
+		const copied = await copyToClipboard(report.title + "\n\n" + report.body);
+		new Notice(this.t(copied ? "notice.reportCopied" : "notice.reportCopyFailed"));
+	}
+
 	/**
 	 * The granular commands an external controller is bound to.
 	 *
@@ -235,6 +317,8 @@ export default class Camera360LinkPlugin extends Plugin {
 	/** one step from a key or a dial click; the queue merges a burst into one request */
 	private stepPtz(axis: PtzAxis, direction: StepDirection): void {
 		const view = this.getView();
+		const running = Boolean(view && view.running);
+		this.log.record("ptz", "step from a command", { axis, direction, running });
 		if (!view || !view.running) {
 			new Notice(this.t("notice.ptzUnavailable"));
 			return;
@@ -275,6 +359,7 @@ export default class Camera360LinkPlugin extends Plugin {
 		try {
 			await applyControls(view.stream, patch);
 		} catch (error) {
+			this.log.record("ptz", "preset apply failed", { error: String(error).slice(0, 160) });
 			new Notice(this.t("notice.controlsFailed", { error: String(error) }));
 			return;
 		}
@@ -532,6 +617,7 @@ export default class Camera360LinkPlugin extends Plugin {
 		try {
 			text = await this.app.vault.read(file);
 		} catch (e) {
+			this.log.record("storage", "note read failed", { error: String(e).slice(0, 160) });
 			new Notice(this.t("notice.insertFailed", { error: String(e) }));
 			return;
 		}
