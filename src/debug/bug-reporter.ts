@@ -7,6 +7,7 @@ import {
 	buildBugReport,
 	bugSignature,
 	DebugData,
+	failureSignature,
 	DebugLog,
 	deliverBugReport,
 	type BugReport,
@@ -223,14 +224,25 @@ export class BugReporter {
 	/**
 	 * Sends a report on its own, if the user enabled it and the same failure has not
 	 * been sent within the cooldown window.
+	 *
+	 * The signature defaults to the summary, but the camera path passes
+	 * `failureSignature(label, errorName)`: two runs of the same camera failing the
+	 * same way are one problem, whatever the timings say. A skip is recorded as
+	 * `report_skipped`, so a report that was never sent is visible in the buffer
+	 * instead of leaving a silent gap in the timeline.
 	 */
-	async autoSend(summary: string, details: string[] = [], camera?: string): Promise<SendResult> {
+	async autoSend(
+		summary: string,
+		details: string[] = [],
+		camera?: string,
+		signatureOverride?: string,
+	): Promise<SendResult> {
 		if (!this.enabled) return { status: "skipped" };
 
-		const signature = bugSignature(summary);
+		const signature = signatureOverride ?? bugSignature(summary);
 		const now = this.clock();
 		if (!this.cooldown.shouldAllow(signature, now)) {
-			this.record("plugin", "bug report suppressed by the cooldown", { signature });
+			this.record("plugin", "report_skipped", { signature, camera: camera ?? "" });
 			return { status: "skipped" };
 		}
 		// remembered before the request: a hang must not be retried in a loop either
@@ -299,7 +311,7 @@ export class BugReporter {
 		if (last) details.push("last attempt: " + last.id + " → " + last.outcome + " after " + last.afterMs + " ms");
 		details.push("failure: " + failure.name + (failure.message ? " — " + failure.message : ""));
 
-		return this.autoSend(summary, details, camera);
+		return this.autoSend(summary, details, camera, failureSignature(camera ?? "", failure.name));
 	}
 }
 
