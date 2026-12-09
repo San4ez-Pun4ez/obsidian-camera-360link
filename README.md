@@ -1,4 +1,6 @@
-[English](#english) | [Русский](#русский)
+[English](#english) | [Русский](#russian) | [繁體中文](#zh-hant)
+
+---
 
 <a id="english"></a>
 
@@ -12,7 +14,41 @@ The plugin keeps a persistent capture panel open, so a series of photos can be t
 without reopening a dialog, reviewed in a thumbnail strip, and inserted into the note
 in one action.
 
-## Features
+<a id="en-toc"></a>
+
+## Table of contents
+
+1. [What it is](#en-what)
+2. [Installation](#en-install)
+   - [With BRAT](#en-install-brat)
+   - [Manually](#en-install-manual)
+   - [Upgrading from an earlier version](#en-install-upgrade)
+   - [From source](#en-install-source)
+3. [Using the panel](#en-usage)
+   - [Taking photos](#en-capture)
+   - [The gallery callout](#en-gallery)
+   - [Framing presets](#en-framing)
+   - [PTZ control](#en-ptz)
+   - [Hotkeys and encoders](#en-hotkeys)
+4. [Where files go](#en-files)
+   - [File name template](#en-files-names)
+   - [Image format and quality](#en-files-format)
+   - [WebDAV storage](#en-files-webdav)
+5. [Settings](#en-settings)
+6. [Camera notes](#en-notes)
+7. [Diagnostics and bug reports](#en-diagnostics)
+   - [The diagnostics report](#en-diag-report)
+   - [The insertion debug note](#en-diag-insert)
+   - [Bug reports](#en-diag-bugs)
+8. [Further reading](#en-more)
+9. [Licence](#en-licence)
+
+<a id="en-what"></a>
+
+## What it is
+
+A capture panel for the right sidebar, a gallery format for the note, and a PTZ
+remote for the camera, in one plugin.
 
 - **Side panel, not a modal**: shoot the whole series, then insert once
 - **Camera power button**: release the device when idle, the panel stays open
@@ -49,7 +85,10 @@ in one action.
 - **Ribbon icon at startup**, no need to run a command first
 - **Interface in English and Russian**
 - **Never freezes**: every camera access has a deadline, a busy device is skipped
+- **A visible retry counter**: the status line says `Connecting… (attempt 2)` instead of freezing on one word
 - **Bug reports on demand**: technical camera logs can be sent to the plugin tracker, off by default
+
+<a id="en-install"></a>
 
 ## Installation
 
@@ -60,6 +99,8 @@ Actions, so nothing has to be installed locally.
 The plugin id is `camera-link`, so Obsidian keeps it in
 `<Vault>/.obsidian/plugins/camera-link/`.
 
+<a id="en-install-brat"></a>
+
 ### With BRAT (recommended, updates automatically)
 
 1. Install **BRAT** from the Obsidian community plugins
@@ -67,12 +108,16 @@ The plugin id is `camera-link`, so Obsidian keeps it in
 3. Enter `San4ez-Pun4ez/obsidian-camera-360link`
 4. Enable **Camera 360Link** in Settings → Community plugins
 
+<a id="en-install-manual"></a>
+
 ### Manually
 
 1. Open [Releases](https://github.com/San4ez-Pun4ez/obsidian-camera-360link/releases)
 2. Download `main.js`, `manifest.json` and `styles.css` from the latest release
 3. Put them in `<Vault>/.obsidian/plugins/camera-link/`
 4. Enable the plugin in Settings → Community plugins
+
+<a id="en-install-upgrade"></a>
 
 ### Upgrading from an earlier version
 
@@ -90,6 +135,8 @@ Settings live in `data.json` inside the plugin folder, so the new id starts empt
 Copy `data.json` once from the folder you used before into
 `.obsidian/plugins/camera-link/`, then disable and remove the old folder.
 
+<a id="en-install-source"></a>
+
 ### From source
 
 ```bash
@@ -101,7 +148,339 @@ npm test          # unit tests, Obsidian not required
 npm run dev       # watch build
 ```
 
-## Commands
+<a id="en-usage"></a>
+
+## Using the panel
+
+<a id="en-capture"></a>
+
+### Taking photos
+
+Open the panel from the ribbon icon, the command palette, or the **📷 Quick Capture**
+button inside a note. The preview stays pinned at the top while the settings below it
+scroll, so the framing is always visible while the gimbal is being nudged.
+
+| Control | What it does |
+|---|---|
+| **Take photo** (or `Space`) | one frame, added to the session strip |
+| **Burst** | every frame goes straight into the note, with a flash and a counter |
+| **Insert into note** | writes the whole session into the gallery section |
+| **Template** | writes the `camera-actions` block and an empty gallery into the note |
+| **Clear session** | empties the strip and resets the burst counter |
+| **Turn camera off / on** | releases the device without closing the panel |
+| **Refresh** | re-enumerates the cameras, asks for permission again |
+| **Grid** | rule-of-thirds grid and centre cross over the preview |
+
+Inside the panel, `Space` takes a photo. Typing in a field or pressing space on a
+button does not trigger a capture.
+
+#### Camera power and autostart
+
+| Setting | Default | Behaviour |
+|---|---|---|
+| Start the camera when the panel opens | on | off means the panel opens in standby |
+| Start automatically for notes from listed folders | off | opening such a note opens the panel and starts the stream |
+| Turn the camera off when leaving those folders | off | switching outside the list releases the camera |
+
+The folder list is a multiline field, one folder per line, for example
+`📦 Моя коллекция`. Subfolders are included automatically, and a sibling with a
+shared prefix (`Projects` versus `ProjectsOld`) does not match.
+
+The plugin does nothing in the background at startup: with the panel closed and the
+folder rules off, loading it only reads the settings and registers the view, the
+commands and the two workspace events. The camera is opened on demand, by the panel
+or by a folder rule you enabled.
+
+#### Camera controls
+
+Built from what the connected track actually reports, so a camera without PTZ shows no
+PTZ sliders or arrows.
+
+| Control | Notes |
+|---|---|
+| Pan, tilt | gimbal position, applied through `applyConstraints` |
+| Zoom | reported in device units; on many cameras this is a sensor crop |
+| Focus mode and distance | Auto / Manual, distance as a percentage of the device range |
+| White balance mode and temperature | Auto / Manual, kelvin within the device range |
+| Brightness, contrast | when exposed |
+
+**Reset to defaults** sits at the bottom of the block, and **Reset PTZ** at the top of
+the PTZ block. Both remove a digital zoom (`100` on percentage devices, `1` on
+multiplier devices), centre pan and tilt, and return focus and white balance to
+automatic — the fastest fix for a session that started soft because of one stray zoom
+click.
+
+Exposure time and ISO are deliberately absent: browsers do not expose them for UVC
+cameras, even on hardware whose vendor software can set them.
+
+Camera presets save pan, tilt, zoom, focus and white balance under a name and restore
+them in one click. They are bound to the camera **label**, because ids change between
+sessions.
+
+#### Insertion that survives the side panel
+
+Clicking a button in the panel moves focus away from the editor, so
+`getActiveViewOfType(MarkdownView)` returns `null`. The target is resolved through a
+short chain of fallbacks, in order:
+
+1. the note that owns the clicked button (`ctx.sourcePath`)
+2. the genuinely active markdown view
+3. `workspace.activeEditor`, which keeps pointing at the last editor even while focus
+   is in a side panel
+4. the open leaf of the note remembered as last active (`file-open` tracking)
+5. a direct write to the file through `vault.process()`, which needs no view at all
+
+The edit goes through `editor.replaceRange` when a live editor exists, so the cursor
+and the undo history survive. The outcome is then verified by **reading the note
+file**, not the editor buffer: a buffer can accept a change that Obsidian never
+saves, which is exactly how a photo once reported "inserted" while the gallery stayed
+empty.
+
+#### Inline buttons in a note
+
+````markdown
+```camera-actions
+```
+````
+
+| Button | Action |
+|---|---|
+| 📷 Quick Capture | takes a photo right away and writes it into the gallery section of the current note |
+| 🎛️ Camera Setup | opens the side panel to adjust gimbal, zoom and focus |
+
+#### Ready-made note template
+
+A whole note can be laid out in advance: the heading, the button block and an empty
+gallery section, so the very first frame already has somewhere to go.
+
+````markdown
+# Note title
+
+```camera-actions
+```
+
+## 📸 Photos
+
+> [!cc-gallery]
+````
+
+Copy the block with the copy button right here, on the plugin page inside Obsidian or
+on GitHub, and paste it into an empty note. To keep it as an Obsidian template
+instead, download the file and drop it into the template folder of the vault:
+
+- [templates/camera-note-template.md](templates/camera-note-template.md) — the file in this repository
+- [raw download](https://raw.githubusercontent.com/San4ez-Pun4ez/obsidian-camera-360link/main/templates/camera-note-template.md) — save it as it is
+
+How it works:
+
+1. the `camera-actions` block draws the capture panel right inside the note: **Quick Capture** and **Camera Setup**
+2. the **first** `> [!cc-gallery]` found wins, under any heading, and every new photo is written into it
+3. with no such block anywhere in the file, the plugin creates the gallery section at the end of the note by itself
+
+The same layout is one click away during a shoot: **Template** sits in the panel action
+row, next to *Take photo* and *Insert into note*, and writes the `camera-actions` block
+and an empty gallery section into the note you are working in, at the cursor. The same
+action is the command **Insert note template (buttons and gallery)**, so it can be bound
+to a hotkey. In reading view, where there is no cursor, the markup is appended to the
+end of the file instead.
+
+Pressing it twice is harmless: only the half a note is missing is written. A note that
+already has the block and the gallery is reported as such instead of gaining a second
+`> [!cc-gallery]`, which would never receive a photo — only the first callout is used.
+
+<a id="en-gallery"></a>
+
+### The gallery callout
+
+With **Auto-insert capture into note** enabled, every photo is written straight into
+the gallery section. The section body is a callout, but the plugin CSS removes its
+chrome completely — no title bar, no background, no border, no padding — so all that
+is left in the note is a two column grid of photographs:
+
+```markdown
+## 📸 Фотография моей копии
+
+> [!cc-gallery]
+> ![[Camera Captures/PlayStation 1/текен 3 №1.jpg|400]]
+>
+> ![[Camera Captures/PlayStation 1/текен 3 №2.jpg|400]]
+```
+
+#### The parameters that matter
+
+| Part | Rule |
+|---|---|
+| `> [!cc-gallery]` | the only supported type; matched case-insensitively, can be empty |
+| Callout title | allowed but never shown — the CSS hides the title bar, so it is not a heading |
+| Heading above it | free text, any level, any emoji; a **callout already present wins** over the configured heading |
+| `>` between photos | required, not cosmetic: Obsidian joins consecutive quoted lines into one paragraph, and a grid places one item per paragraph |
+| `\|400` in the embed | per-photo width, from **Embed width** (0 inserts links with no size) |
+| `![[…]]` vs `![…](…)` | both work; the wikilink keeps the width and the click behaviour |
+| Number of callouts | only the **first** one in the document receives photos |
+
+A callout is used because its body is still parsed as markdown, which keeps
+`![[...]]` embeds working while giving the grid one stable parent. Plain embeds in a
+section cannot be turned into a grid reliably.
+
+#### Removing one photo
+
+Hover a photo and a `×` appears in its corner. Clicking it asks how to delete:
+
+| Choice | The note | The files |
+|---|---|---|
+| **Remove from note only** | the link disappears | stay in `Camera Captures` and `_raw/` |
+| **Remove from note and disk** | the link disappears | moved to the Obsidian trash, photo and raw original |
+
+The safe choice matters: a photo can be wrong for one note while still worth
+keeping, for another note or for re-rendering from the raw original. The separator
+left behind is cleaned up, so no empty gap accumulates.
+
+#### Removing several photos
+
+Hover the gallery and press **Select photos** in its corner:
+
+1. every photo gets a checkbox, and clicking a photo toggles it
+2. a compact bar appears with **Selected: N**, **Delete selected (N)** and
+   **Clear selection**
+3. the dialog offers the same two modes, now applied to the whole batch in a single
+   write to the note
+
+If the batch was a mistake, "remove from note only" leaves the files where they were,
+so a wrong selection costs one undo of the note rather than twenty files.
+
+#### Filling the gallery from the folder
+
+`Fill gallery from folder files` rescues a shoot whose photos never reached the note:
+
+1. it scans `Camera Captures/<note folder>/`
+2. keeps the files whose name contains the note title, so another note's photos are
+   never pulled in
+3. orders them by the `№N` index, numerically (`№2` before `№10`)
+4. inserts the ones the note does not mention yet, in one write
+
+Running it twice is harmless. With WebDAV selected the command reports that the share
+cannot be listed instead of scanning the vault and finding nothing.
+
+<a id="en-framing"></a>
+
+### Framing presets
+
+A preset selects a region of the capture, and the saved file takes the size of that
+region:
+
+| Preset | 3840×2160 capture becomes | Kept |
+|---|---|---|
+| Original | 3840×2160 | the whole frame |
+| 16:9 | 3840×2160 | nothing, the sensor is already 16:9 |
+| 9:16 | 1215×2160 | a vertical strip in the middle |
+| 4:3 | **2880×2160** | full height, 480 px cut from each side |
+| 3:4 | 1620×2160 | full height, a taller crop |
+| 3:2 | 3240×2160 | full height, narrower crop than 4:3 |
+| 2:3 | 1440×2160 | full height, portrait |
+| 1:1 | 2160×2160 | full height, a square in the middle |
+
+Both orientations are listed because the camera is mounted in a fixed position: a
+cartridge lying on the table and a box standing up need different crops.
+
+Nothing is painted behind the photo, so a preset can never produce black or coloured
+bars. `Original` keeps the camera's own frame and resolution, and a capture smaller
+than the preset long side is never upscaled.
+
+The selector sits **directly under the preview** rather than in the settings tab: the
+aspect changes between "shoot the box" and "shoot the disc", and a switch that hides
+its own result breaks the rhythm of a shoot. A dashed frame is drawn over the preview
+so the crop is visible before the shutter.
+
+> The framing presets are *aspects* (eight of them, plus the optional pack). The five
+> **position presets** — pan, tilt and zoom — are a different list and live in the PTZ
+> section below.
+
+#### Optional pack: boxes and cartridges
+
+**Add box and cartridge presets (4th–9th generation)**, off by default, appends the
+exact proportions of real media to the selector. The millimetres in the name are the
+physical size of the object, and the crop aspect is derived from them.
+
+| Preset | Size | Aspect |
+|---|---|---|
+| Jewel Case (PS1/Saturn/DC) | 142×125 mm | 1.136 |
+| DVD Case (PS2/Xbox/Wii) | 135×190 mm | 0.711 |
+| Blu-ray Case (PS3/PS4/PS5/Xbox One) | 135×171 mm | 0.789 |
+| Switch Case | 105×170 mm | 0.618 |
+| Longbox / Mega Drive Box | 125×178 mm | 0.702 |
+| Retro Box (SNES/N64) | 180×126 mm | 1.429 |
+| Handheld Box (GB/GBA/DS/3DS) | 126×126 / 137×124 mm | 1.000 |
+| Optical Disc (CD/DVD/BD) | ⌀ 120 mm | 1.000 |
+| Cartridge N64 | 115×70 mm | 1.643 |
+| Cartridge SNES/SFC | 136×86 mm | 1.581 |
+| Cartridge Mega Drive | 108×68 mm | 1.588 |
+| Cartridge GBA | 60×36 mm | 1.667 |
+| Cartridge GB/GBC | 58×65 mm | 0.892 |
+
+The pack is computed, not stored: turning the toggle off really removes those
+entries, and turning it back on restores them in the same order.
+
+#### Preset by folder
+
+Settings → **Preset by folder** holds a list of `folder → preset` rules. When a note
+opens, the active framing preset switches to the rule of its folder:
+
+- subfolders inherit the rule of their parent
+- the most specific folder wins, so `Collection/PlayStation 1` overrides `Collection`
+- a sibling with a shared prefix does not match: `PlayStation 2` does not catch
+  `PlayStation 2 Beta`
+- a rule pointing at a pack preset only fires while the pack is on
+
+The selector under the preview and the frame overlay are refreshed immediately, and
+a change is announced with a short notice.
+
+<a id="en-ptz"></a>
+
+### PTZ control
+
+The PTZ block sits directly under the preview: an arrow pad, **Reset PTZ**, a zoom
+slider and five preset chips. Each part is rendered only when the connected track
+reports that axis, so a fixed webcam shows no arrow pad at all instead of buttons
+the driver would reject.
+
+#### The step, and why it is fractional
+
+One click is a share of the range the camera reports, set in
+**Settings → PTZ and external controllers**:
+
+| Setting | Default | Bounds |
+|---|---|---|
+| Zoom step | 2 % | 0.1 % … 25 % |
+| Pan and tilt step | 0.5 % | 0.1 % … 25 % |
+
+Percentages rather than raw units, because the same camera family reports zoom as
+`1..4` on one driver and `100..400` on another, and pan as `-522000..522000` on an
+Insta360 Link. A fixed number of units would be a third of a percent on one machine
+and a quarter of the range on the other.
+
+The step is **fractional on purpose**: one percent of that million-unit pan range is a
+jump nobody can fine-tune past, so the sliders move in tenths (`0.1`, `0.2`, `0.5`)
+and the value is clamped to one decimal. The driver's own minimum step always wins, so
+a click can never be rounded down to nothing, and the result is trimmed of its floating
+tail (`0.1 + 0.2` is `0.30000000000000004`, which some UVC drivers reject outright).
+
+Each axis can be inverted, for a dial that turns the opposite way to what you expect.
+
+#### Position presets 1–5
+
+Five slots, renamed in **Settings → Position presets 1–5**; the position itself is
+captured with **Save current position** in the panel. `Next Preset` and
+`Previous Preset` wrap around and skip empty slots, so a single key bound to Next
+always moves the camera and never lands on a slot that would do nothing.
+
+<a id="en-hotkeys"></a>
+
+### Hotkeys and encoders
+
+Obsidian plugins cannot subscribe to a rotation event: a Ulanzi D200 key or a
+Logitech Craft Crown profile can only send a hotkey, and a hotkey runs a command. So
+the whole PTZ surface is exposed as separate commands, one per direction, and you
+bind them in **Settings → Hotkeys**.
 
 | Command | Purpose |
 |---|---|
@@ -118,23 +497,6 @@ npm run dev       # watch build
 | Reset PTZ | centres the gimbal and drops the digital zoom |
 | Next Preset / Previous Preset | walks the five position slots, skipping empty ones |
 | Apply Preset 1 … 5 | jumps to one slot directly |
-
-Inside the panel, `Space` takes a photo. Typing in a field or pressing space on a
-button does not trigger a capture.
-
-## PTZ, external controllers and burst
-
-The PTZ block sits directly under the preview: an arrow pad, **Reset PTZ**, a zoom
-slider and five preset chips. Each part is rendered only when the connected track
-reports that axis, so a fixed webcam shows no arrow pad at all instead of buttons
-the driver would reject.
-
-### External encoders and dials
-
-Obsidian plugins cannot subscribe to a rotation event: a Ulanzi D200 key or a
-Logitech Craft Crown profile can only send a hotkey, and a hotkey runs a command. So
-the whole PTZ surface is exposed as separate commands, one per direction, and you
-bind them in **Settings → Hotkeys**:
 
 | Controller gesture | Command |
 |---|---|
@@ -154,18 +516,10 @@ never the ninety-nine in between. The panel's wheel and the palette commands use
 separate queues: a Crown spin and a Stream Deck key are different devices and must
 not cancel each other.
 
-The step itself is a share of the range the camera reports (**Settings → PTZ and
-external controllers → Zoom step / Pan and tilt step**, 1–50 %). Percentages rather
-than raw units, because the same camera family reports zoom as `1..4` on one driver
-and `100..400` on another; a fixed number of units would be a third of a percent on
-one machine and a quarter of the range on the other. The driver's own minimum step
-always wins, so a click can never be rounded down to nothing.
+Both the sliders and the arrows in the panel follow a hotkey press immediately, so you
+can see where the camera really is.
 
-Each axis can be inverted, which is for a dial that turns the opposite way to what
-you expect. Both the sliders and the arrows in the panel follow a hotkey press
-immediately, so you can see where the camera really is.
-
-### Wheel over the preview
+#### Wheel over the preview
 
 | Gesture | Axis |
 |---|---|
@@ -177,14 +531,7 @@ immediately, so you can see where the camera really is.
 the pointer is over the preview, and the whole gesture can be switched off in the
 settings.
 
-### Position presets 1–5
-
-Five slots, renamed in **Settings → Position presets 1–5**; the position itself is
-captured with **Save current position** in the panel. `Next Preset` and
-`Previous Preset` wrap around and skip empty slots, so a single key bound to Next
-always moves the camera and never lands on a slot that would do nothing.
-
-### Burst mode
+#### Burst mode
 
 The **Burst** toggle in the action row changes what the shutter does: instead of
 collecting photos in the session strip and waiting for *Insert*, every frame is
@@ -197,7 +544,59 @@ camera and one on the shutter.
 Burst is a setting, so it survives a restart. Clearing the session resets the
 counter.
 
-## WebDAV storage
+<a id="en-files"></a>
+
+## Where files go
+
+```
+Camera Captures/
+  My Project/
+    Note title (2026-01-01 10-00-00) №1.jpg
+  _raw/
+    My Project/
+      Note title (2026-01-01 10-00-00) №1.png
+```
+
+With the WebDAV backend the same structure is created under the configured folder on
+the server, with the same per-note subfolder.
+
+<a id="en-files-names"></a>
+
+### File name template
+
+Default: `{note} ({date} {time}) №{index}`
+
+| Placeholder | Value |
+|---|---|
+| `{note}` | the note title, sanitized |
+| `{date}` | `YYYY-MM-DD` |
+| `{time}` | `HH-mm-ss` |
+| `{index}` | next free number for this note in this folder, starting at 1 |
+| `{tag}` | the quick tag selected at capture time, if any |
+
+**Do not use `#` before the index.** It is legal on disk but breaks every wikilink
+embed, because Obsidian reads `![[file#1.jpg]]` as "file, heading 1.jpg". The default
+uses the numero sign `№`. Recognized markers are `№N`, `#N`, `(N)` and a trailing
+`-N`.
+
+<a id="en-files-format"></a>
+
+### Image format and quality
+
+| Format | Behaviour |
+|---|---|
+| JPEG (default) | quality from the slider, roughly 0.70–1.00 |
+| WebP | smaller for the same visual quality |
+| PNG | lossless, ignores the quality slider, largest by far |
+
+**JPEG / WebP compression quality** is one slider for the whole library, 70% to 100%,
+default 95%. It overrides the value stored inside the framing preset. 95% looks
+lossless on photographs; below 85% the weight drops quickly and artefacts appear on
+text and labels.
+
+<a id="en-files-webdav"></a>
+
+### WebDAV storage
 
 By default photos are written into the vault. **Settings → Storage backend** can
 point them at a WebDAV share on the LAN instead, for a NAS or a small home server:
@@ -230,293 +629,7 @@ Uploads go through `requestUrl` from the Obsidian API, which is CORS-free. Every
 ancestor folder is created with `MKCOL` before a `PUT`, because a PUT into a missing
 collection is answered with 409 by every server worth using.
 
-## Framing presets: crop, not pad
-
-A preset selects a region of the capture, and the saved file takes the size of that
-region:
-
-| Preset | 3840×2160 capture becomes | Kept |
-|---|---|---|
-| Original | 3840×2160 | the whole frame |
-| 16:9 | 3840×2160 | nothing, the sensor is already 16:9 |
-| 9:16 | 1215×2160 | a vertical strip in the middle |
-| 4:3 | **2880×2160** | full height, 480 px cut from each side |
-| 3:4 | 1620×2160 | full height, a taller crop |
-| 3:2 | 3240×2160 | full height, narrower crop than 4:3 |
-| 2:3 | 1440×2160 | full height, portrait |
-| 1:1 | 2160×2160 | full height, a square in the middle |
-
-Both orientations are listed because the camera is mounted in a fixed position: a
-cartridge lying on the table and a box standing up need different crops.
-
-Nothing is painted behind the photo, so a preset can never produce black or coloured
-bars. `Original` keeps the camera's own frame and resolution, and a capture smaller
-than the preset long side is never upscaled.
-
-### Optional pack: boxes and cartridges
-
-**Add box and cartridge presets (4th–9th generation)**, off by default, appends the
-exact proportions of real media to the selector. The millimetres in the name are the
-physical size of the object, and the crop aspect is derived from them.
-
-| Preset | Size | Aspect |
-|---|---|---|
-| Jewel Case (PS1/Saturn/DC) | 142×125 мм | 1.136 |
-| DVD Case (PS2/Xbox/Wii) | 135×190 мм | 0.711 |
-| Blu-ray Case (PS3/PS4/PS5/Xbox One) | 135×171 мм | 0.789 |
-| Switch Case | 105×170 мм | 0.618 |
-| Longbox / Mega Drive Box | 125×178 мм | 0.702 |
-| Retro Box (SNES/N64) | 180×126 мм | 1.429 |
-| Handheld Box (GB/GBA/DS/3DS) | 126×126 / 137×124 мм | 1.000 |
-| Optical Disc (CD/DVD/BD) | ⌀ 120 мм | 1.000 |
-| Cartridge N64 | 115×70 мм | 1.643 |
-| Cartridge SNES/SFC | 136×86 мм | 1.581 |
-| Cartridge Mega Drive | 108×68 мм | 1.588 |
-| Cartridge GBA | 60×36 мм | 1.667 |
-| Cartridge GB/GBC | 58×65 мм | 0.892 |
-
-The pack is computed, not stored: turning the toggle off really removes those
-entries, and turning it back on restores them in the same order.
-
-### Preset by folder
-
-Settings → **Preset by folder** holds a list of `folder → preset` rules. When a note
-opens, the active framing preset switches to the rule of its folder:
-
-- subfolders inherit the rule of their parent
-- the most specific folder wins, so `Collection/PlayStation 1` overrides `Collection`
-- a sibling with a shared prefix does not match: `PlayStation 2` does not catch
-  `PlayStation 2 Beta`
-- a rule pointing at a pack preset only fires while the pack is on
-
-The selector under the preview and the frame overlay are refreshed immediately, and
-a change is announced with a short notice.
-
-## Gallery and deleting photos
-
-With **Auto-insert capture into note** enabled, every photo is written straight into
-the gallery section. The section body is a callout, but the plugin CSS removes its
-chrome completely — no title bar, no background, no border, no padding — so all that
-is left in the note is a two column grid of photographs:
-
-```markdown
-## 📸 Фотография моей копии
-
-> [!cc-gallery]
-> ![[Camera Captures/PlayStation 1/текен 3 №1.jpg|400]]
->
-> ![[Camera Captures/PlayStation 1/текен 3 №2.jpg|400]]
-```
-
-A callout is used because its body is still parsed as markdown, which keeps
-`![[...]]` embeds working while giving the grid one stable parent. The bare `>`
-between photos is not cosmetic: Obsidian joins consecutive quoted lines into one
-paragraph, and a grid can place only one item per paragraph.
-
-### Removing one photo
-
-Hover a photo and a `×` appears in its corner. Clicking it asks how to delete:
-
-| Choice | The note | The files |
-|---|---|---|
-| **Remove from note only** | the link disappears | stay in `Camera Captures` and `_raw/` |
-| **Remove from note and disk** | the link disappears | moved to the Obsidian trash, photo and raw original |
-
-The safe choice matters: a photo can be wrong for one note while still worth
-keeping, for another note or for re-rendering from the raw original. The separator
-left behind is cleaned up, so no empty gap accumulates.
-
-### Removing several photos
-
-Hover the gallery and press **Select photos** in its corner:
-
-1. every photo gets a checkbox, and clicking a photo toggles it
-2. a compact bar appears with **Selected: N**, **Delete selected (N)** and
-   **Clear selection**
-3. the dialog offers the same two modes, now applied to the whole batch in a single
-   write to the note
-
-If the batch was a mistake, "remove from note only" leaves the files where they were,
-so a wrong selection costs one undo of the note rather than twenty files.
-
-### Filling the gallery from the folder
-
-`Fill gallery from folder files` rescues a shoot whose photos never reached the note:
-
-1. it scans `Camera Captures/<note folder>/`
-2. keeps the files whose name contains the note title, so another note's photos are
-   never pulled in
-3. orders them by the `№N` index, numerically (`№2` before `№10`)
-4. inserts the ones the note does not mention yet, in one write
-
-Running it twice is harmless. With WebDAV selected the command reports that the share
-cannot be listed instead of scanning the vault and finding nothing.
-
-## Insertion that survives the side panel
-
-Clicking a button in the panel moves focus away from the editor, so
-`getActiveViewOfType(MarkdownView)` returns `null`. The target is resolved through a
-short chain of fallbacks, in order:
-
-1. the note that owns the clicked button (`ctx.sourcePath`)
-2. the genuinely active markdown view
-3. `workspace.activeEditor`, which keeps pointing at the last editor even while focus
-   is in a side panel
-4. the open leaf of the note remembered as last active (`file-open` tracking)
-5. a direct write to the file through `vault.process()`, which needs no view at all
-
-The edit goes through `editor.replaceRange` when a live editor exists, so the cursor
-and the undo history survive. The outcome is then verified by **reading the note
-file**, not the editor buffer: a buffer can accept a change that Obsidian never
-saves, which is exactly how a photo once reported "inserted" while the gallery stayed
-empty.
-
-## Inline buttons in a note
-
-````markdown
-```camera-actions
-```
-````
-
-| Button | Action |
-|---|---|
-| 📷 Quick Capture | takes a photo right away and writes it into the gallery section of the current note |
-| 🎛️ Camera Setup | opens the side panel to adjust gimbal, zoom and focus |
-
-## Ready-made note template
-
-A whole note can be laid out in advance: the heading, the button block and an empty
-gallery section, so the very first frame already has somewhere to go.
-
-````markdown
-# Note title
-
-```camera-actions
-```
-
-## 📸 Photos
-
-> [!cc-gallery]
-````
-
-Copy the block with the copy button right here, on the plugin page inside Obsidian or
-on GitHub, and paste it into an empty note. To keep it as an Obsidian template
-instead, download the file and drop it into the template folder of the vault:
-
-- [templates/camera-note-template.md](templates/camera-note-template.md) — the file in this repository
-- [raw download](https://raw.githubusercontent.com/San4ez-Pun4ez/obsidian-camera-360link/main/templates/camera-note-template.md) — save it as it is
-
-How it works:
-
-1. the `camera-actions` block draws the capture panel right inside the note: **Quick Capture** and **Camera Setup**
-2. the **first** `> [!cc-gallery]` found wins, under any heading, and every new photo is written into it
-3. with no such block anywhere in the file, the plugin creates the gallery section at the end of the note by itself
-
-### The same layout from the capture panel
-
-There is no need to leave the shoot for it: **Template** sits in the panel action row,
-next to *Take photo* and *Insert into note*, and writes the `camera-actions` block and
-an empty gallery section into the note you are working in, at the cursor. The note is
-found through the same fallback chain the photo insertion uses, so a click that moved
-focus into the panel still lands in the right note.
-
-The same action is a command, **Insert note template (buttons and gallery)**, so it can
-be bound to a hotkey or reached from the command palette. In reading view, where there
-is no cursor, the markup is appended to the end of the file instead. Blank lines are
-normalised on the way: nothing is doubled where a gap already exists, and a note
-without a trailing newline still ends with one.
-
-Pressing it twice is harmless: only the half a note is missing is written. A note that
-already has the block and the gallery is reported as such instead of gaining a second
-`> [!cc-gallery]`, which would never receive a photo — only the first callout is used.
-
-## Camera power and autostart
-
-The header has three buttons: **Turn camera off / on**, **Refresh** and **Grid**.
-
-| Setting | Default | Behaviour |
-|---|---|---|
-| Start the camera when the panel opens | on | off means the panel opens in standby |
-| Start automatically for notes from listed folders | off | opening such a note opens the panel and starts the stream |
-| Turn the camera off when leaving those folders | off | switching outside the list releases the camera |
-
-The folder list is a multiline field, one folder per line, for example
-`📦 Моя коллекция`. Subfolders are included automatically, and a sibling with a
-shared prefix (`Projects` versus `ProjectsOld`) does not match.
-
-The plugin does nothing in the background at startup: with the panel closed and the
-folder rules off, loading it only reads the settings and registers the view, the
-commands and the two workspace events. The camera is opened on demand, by the panel
-or by a folder rule you enabled.
-
-## Camera controls
-
-Built from what the connected track actually reports, so a camera without PTZ shows no
-PTZ sliders or arrows.
-
-| Control | Notes |
-|---|---|
-| Pan, tilt | gimbal position, applied through `applyConstraints` |
-| Zoom | reported in device units; on many cameras this is a sensor crop |
-| Focus mode and distance | Auto / Manual, distance as a percentage of the device range |
-| White balance mode and temperature | Auto / Manual, kelvin within the device range |
-| Brightness, contrast | when exposed |
-
-**Reset to defaults** sits at the bottom of the block, and **Reset PTZ** at the top of
-the PTZ block. Both remove a digital zoom (`100` on percentage devices, `1` on
-multiplier devices), centre pan and tilt, and return focus and white balance to
-automatic — the fastest fix for a session that started soft because of one stray zoom
-click.
-
-Exposure time and ISO are deliberately absent: browsers do not expose them for UVC
-cameras, even on hardware whose vendor software can set them.
-
-Presets save pan, tilt, zoom, focus and white balance under a name and restore them in
-one click. They are bound to the camera **label**, because ids change between sessions.
-
-## Where files go
-
-```
-Camera Captures/
-  My Project/
-    Note title (2026-01-01 10-00-00) №1.jpg
-  _raw/
-    My Project/
-      Note title (2026-01-01 10-00-00) №1.png
-```
-
-With the WebDAV backend the same structure is created under the configured folder on
-the server, with the same per-note subfolder.
-
-### File name template
-
-Default: `{note} ({date} {time}) №{index}`
-
-| Placeholder | Value |
-|---|---|
-| `{note}` | the note title, sanitized |
-| `{date}` | `YYYY-MM-DD` |
-| `{time}` | `HH-mm-ss` |
-| `{index}` | next free number for this note in this folder, starting at 1 |
-| `{tag}` | the quick tag selected at capture time, if any |
-
-**Do not use `#` before the index.** It is legal on disk but breaks every wikilink
-embed, because Obsidian reads `![[file#1.jpg]]` as "file, heading 1.jpg". The default
-uses the numero sign `№`. Recognized markers are `№N`, `#N`, `(N)` and a trailing
-`-N`.
-
-### Image format and quality
-
-| Format | Behaviour |
-|---|---|
-| JPEG (default) | quality from the slider, roughly 0.70–1.00 |
-| WebP | smaller for the same visual quality |
-| PNG | lossless, ignores the quality slider, largest by far |
-
-**JPEG / WebP compression quality** is one slider for the whole library, 70% to 100%,
-default 95%. It overrides the value stored inside the framing preset. 95% looks
-lossless on photographs; below 85% the weight drops quickly and artefacts appear on
-text and labels.
+<a id="en-settings"></a>
 
 ## Settings
 
@@ -545,7 +658,8 @@ text and labels.
 | Framing preset | Original | eight aspects, cropped |
 | Add box and cartridge presets | off | thirteen media presets with real proportions |
 | Preset by folder | empty | rules `folder → preset`, applied when a note opens |
-| Zoom step / Pan and tilt step | 10% | one encoder click, as a share of the device range |
+| Zoom step | 2% | one encoder click, as a share of the device range |
+| Pan and tilt step | 0.5% | same, for pan and tilt |
 | Invert zoom / pan / tilt | off | for a dial that turns the other way |
 | Wheel over the preview | on | zoom, `Shift` pan, `Alt` tilt |
 | Position presets 1–5 | empty | names for the five slots |
@@ -558,6 +672,8 @@ text and labels.
 | Write the insertion debug note | off | temporary diagnostics in the vault root |
 | Send a bug report automatically when the camera fails | **off** | opt-in, see below |
 | Server URL | empty | optional local processing server |
+
+<a id="en-notes"></a>
 
 ## Camera notes
 
@@ -572,7 +688,13 @@ text and labels.
 - A PTZ command needs a running camera: with the panel closed, the command says so
   instead of queueing a step that goes nowhere
 
-## Diagnostics
+<a id="en-diagnostics"></a>
+
+## Diagnostics and bug reports
+
+<a id="en-diag-report"></a>
+
+### The diagnostics report
 
 `Run camera diagnostics (report to note)` writes **Camera 360Link Diagnostics.md** to
 the vault. For every probeable camera it records the granted resolution,
@@ -585,14 +707,18 @@ with `started:` lands on disk before the first camera, every camera block is flu
 soon as it is measured, and a trailing marker records the last step, so a run that
 hangs still shows where it stopped.
 
-### Insert debug note
+<a id="en-diag-insert"></a>
+
+### The insertion debug note
 
 **Write the insertion debug note** is off by default. When enabled, every capture that
 tries to reach a note rewrites `Camera 360Link Insert Debug.md` in the vault root with
 the chosen note, the plan, the text the note received, and the length of both the
 editor buffer and the file. Turn it back off after the investigation.
 
-## Diagnostics and bug reports
+<a id="en-diag-bugs"></a>
+
+### Bug reports
 
 **Nothing is collected or sent by default.** The plugin keeps a technical event log in
 memory for the running session only — it is never written into the vault — and it
@@ -612,7 +738,7 @@ the panel confirms it with a short notice. The same failure is reported at most 
 per five minutes: a camera that fails on every panel open would otherwise file an
 issue per click.
 
-### What a report contains
+#### What a report contains
 
 - plugin version and `apiVersion` of the running Obsidian
 - the operating system, from `Platform` (`Windows`, `macOS`, `Linux`, mobile or desktop)
@@ -623,12 +749,14 @@ issue per click.
 - the `DOMException` name and message, in the browser's own words
 - PTZ queue results and storage write errors
 
-### What it never contains
+#### What it never contains
 
 **No note titles, no note contents, no file paths, no setting values.** A photo path,
 a folder name or anything you typed remains in the vault; the buffer only holds what
 the camera and the plugin did. The exact list above is part of the report template, so
 the claim is visible in the issue itself.
+
+#### The retry counter in the status line
 
 `getUserMedia` on a laptop is given **fifteen seconds** on the first attempt and ten on
 each fallback: a cold built-in camera next to a USB camera shares one UVC stack and can
@@ -636,13 +764,30 @@ need longer than the ten seconds of earlier versions, which is why a live test u
 end in `Timeout — no answer from getUserMedia after 7002 ms` while the hardware was
 still waking up.
 
+Since 0.8.7 that wait is visible: the status line reads `Connecting… (attempt 2)` once
+the ladder retries, so a long start is distinguishable from a frozen panel. The first
+attempt keeps the plain `Connecting…`, and with debug reporting on, every attempt also
+records an `attempt_start` event with its number, constraint family and masked device
+id.
+
+<a id="en-more"></a>
+
+## Further reading
+
+- [DESIGN.md](DESIGN.md) — why the gallery is a callout, why insertion verifies the file, why a preset crops instead of padding
+- [ROADMAP.md](ROADMAP.md) — what shipped in every release and what comes next
+- [templates/camera-note-template.md](templates/camera-note-template.md) — the note template as a file
+- [Releases](https://github.com/San4ez-Pun4ez/obsidian-camera-360link/releases) — the built `main.js`, `manifest.json` and `styles.css`
+
+<a id="en-licence"></a>
+
 ## Licence
 
 MIT
 
 ---
 
-<a id="русский"></a>
+<a id="russian"></a>
 
 # Camera 360Link
 
@@ -653,7 +798,41 @@ MIT
 Панель съёмки остаётся открытой, поэтому серию снимков можно сделать без повторного
 открытия окна, просмотреть в ленте превью и вставить в заметку одним действием.
 
-## Возможности
+<a id="ru-toc"></a>
+
+## Содержание
+
+1. [Что это](#ru-what)
+2. [Установка](#ru-install)
+   - [Через BRAT](#ru-install-brat)
+   - [Вручную](#ru-install-manual)
+   - [Обновление с прежних версий](#ru-install-upgrade)
+   - [Из исходников](#ru-install-source)
+3. [Работа с панелью](#ru-usage)
+   - [Съёмка](#ru-capture)
+   - [Галерея-каллout](#ru-gallery)
+   - [Пресеты кадрирования](#ru-framing)
+   - [Управление PTZ](#ru-ptz)
+   - [Горячие клавиши и энкодеры](#ru-hotkeys)
+4. [Куда попадают файлы](#ru-files)
+   - [Шаблон имени файла](#ru-files-names)
+   - [Формат и качество изображения](#ru-files-format)
+   - [WebDAV-хранилище](#ru-files-webdav)
+5. [Настройки](#ru-settings)
+6. [Замечания по камерам](#ru-notes)
+7. [Диагностика и баг-репорты](#ru-diagnostics)
+   - [Отчёт диагностики](#ru-diag-report)
+   - [Отладочная заметка о вставке](#ru-diag-insert)
+   - [Баг-репорты](#ru-diag-bugs)
+8. [Что читать дальше](#ru-more)
+9. [Лицензия](#ru-licence)
+
+<a id="ru-what"></a>
+
+## Что это
+
+Панель съёмки в правом сайдбаре, формат галереи для заметки и пульт PTZ для камеры —
+в одном плагине.
 
 - **Панель в сайдбаре, а не модалка**: снимаешь серию, вставляешь одной кнопкой
 - **Кнопка включения камеры**: камера освобождается в простое, панель остаётся открытой
@@ -667,7 +846,7 @@ MIT
 - **Опциональный пакет пресетов** с точными пропорциями коробок и картриджей (4–9 поколения)
 - **Пресет по папке**: кадр переключается автоматически при открытии заметки из настроенной папки
 - **Переключатель кадра в панели**, прямо под превью, с рамкой поверх картинки
-- **Чистая галерея**: фото в две колонки, без заголовка callout, фона и рамки
+- **Чистая галерея**: фото в две колонки, без заголовка каллoutа, фона и рамки
 - **Удаление с выбором**: убрать только ссылку или ссылку вместе с файлами и оригиналом
 - **Массовое выделение**: отметить несколько снимков и удалить их разом
 - **Правила автозапуска**: запуск вместе с панелью или только для заметок из выбранных папок
@@ -690,7 +869,10 @@ MIT
 - **Иконка на ленте при запуске**, не нужно сначала вызывать команду
 - **Интерфейс на английском и русском**
 - **Не зависает**: у каждого обращения к камере есть таймаут, занятое устройство пропускается
+- **Видимый счётчик попыток**: статус пишет «Подключение… (попытка 2)» вместо одного слова на пятнадцать секунд
 - **Баг-репорты по запросу**: технические логи камеры можно отправить в трекер плагина, по умолчанию выключено
+
+<a id="ru-install"></a>
 
 ## Установка
 
@@ -701,6 +883,8 @@ Actions, поэтому локально ничего устанавливать
 Идентификатор плагина — `camera-link`, поэтому Obsidian хранит его в
 `<Волт>/.obsidian/plugins/camera-link/`.
 
+<a id="ru-install-brat"></a>
+
 ### Через BRAT (рекомендуется, обновляется само)
 
 1. Установи **BRAT** из магазина плагинов Obsidian
@@ -708,12 +892,16 @@ Actions, поэтому локально ничего устанавливать
 3. Введи `San4ez-Pun4ez/obsidian-camera-360link`
 4. Включи **Camera 360Link** в Настройках → Сторонние плагины
 
+<a id="ru-install-manual"></a>
+
 ### Вручную
 
 1. Открой [Releases](https://github.com/San4ez-Pun4ez/obsidian-camera-360link/releases)
 2. Скачай `main.js`, `manifest.json` и `styles.css` из последнего релиза
 3. Положи в `<Волт>/.obsidian/plugins/camera-link/`
 4. Включи плагин в Настройках → Сторонние плагины
+
+<a id="ru-install-upgrade"></a>
 
 ### Обновление с прежних версий
 
@@ -731,6 +919,8 @@ Actions, поэтому локально ничего устанавливать
 чистого листа. Скопируй `data.json` один раз из прежней папки в
 `.obsidian/plugins/camera-link/`, после чего старую папку отключи и удали.
 
+<a id="ru-install-source"></a>
+
 ### Из исходников
 
 ```bash
@@ -742,7 +932,339 @@ npm test          # тесты, Obsidian не нужен
 npm run dev       # сборка на лету
 ```
 
-## Команды
+<a id="ru-usage"></a>
+
+## Работа с панелью
+
+<a id="ru-capture"></a>
+
+### Съёмка
+
+Панель открывается иконкой на ленте, из палитры команд или кнопкой **📷 Быстрый снимок**
+внутри заметки. Превью закреплено сверху, а настройки под ним прокручиваются, поэтому
+кадр видно всё время, пока двигаешь подвес.
+
+| Элемент | Что делает |
+|---|---|
+| **Снять** (или `Space`) | один кадр, добавляется в ленту сессии |
+| **Серия** | каждый кадр сразу уходит в заметку, со вспышкой и счётчиком |
+| **Вставить в заметку** | записывает всю сессию в раздел галереи |
+| **Шаблон** | пишет в заметку блок `camera-actions` и пустую галерею |
+| **Очистить сессию** | очищает ленту и сбрасывает счётчик серии |
+| **Выключить / включить камеру** | освобождает устройство, не закрывая панель |
+| **Обновить** | заново перечисляет камеры и запрашивает доступ |
+| **Сетка** | сетка третей и перекрестие поверх превью |
+
+Внутри панели `Space` делает снимок. Ввод текста в поле или пробел на кнопке снимок
+не запускает.
+
+#### Питание камеры и автозапуск
+
+| Настройка | По умолчанию | Поведение |
+|---|---|---|
+| Запускать камеру при открытии панели | вкл | выкл — панель открывается в режиме ожидания |
+| Запускать автоматически для заметок из указанных папок | выкл | открытие такой заметки открывает панель и запускает поток |
+| Выключать камеру при выходе из этих папок | выкл | переход в заметку вне списка освобождает камеру |
+
+Список папок — многострочное поле, по одной папке на строку, например
+`📦 Моя коллекция`. Вложенные подпапки учитываются автоматически, а соседняя папка с
+общим префиксом (`Projects` и `ProjectsOld`) не совпадёт.
+
+В фоне при старте плагин ничего не делает: если панель закрыта, а правила по папкам
+выключены, загрузка сводится к чтению настроек и регистрации представления, команд и
+двух событий рабочей области. Камера открывается по требованию — панелью или
+включённым вами правилом для папки.
+
+#### Управление камерой
+
+Строится по тому, что реально сообщает подключённый трек, поэтому камера без подвеса
+не покажет ни ползунков PTZ, ни стрелок.
+
+| Параметр | Замечания |
+|---|---|
+| Поворот, наклон | положение подвеса, применяется через `applyConstraints` |
+| Зум | в единицах устройства; на многих камерах это кроп сенсора |
+| Режим и дистанция фокуса | Авто / Вручную, дистанция в процентах диапазона |
+| Режим и температура баланса белого | Авто / Вручную, кельвины в пределах диапазона |
+| Яркость, контраст | если отдаются |
+
+**Сбросить к стандарту** — внизу блока, **«Сбросить PTZ»** — в шапке блока PTZ. Обе
+убирают цифровой зум (`100` на устройствах с процентами, `1` на устройствах с
+множителем), ставят поворот и наклон в центр и возвращают фокус и баланс белого в
+авто — это самое быстрое лечение сессии, которая началась мягко из-за случайного клика
+по зуму.
+
+Выдержки и ISO здесь намеренно нет: браузеры не отдают их для UVC-камер, даже если
+фирменный софт умеет их менять.
+
+Пресеты камеры сохраняют подвес, зум, фокус и баланс белого под именем и возвращают
+одним нажатием. Привязаны к **метке** камеры, потому что id меняется между сессиями.
+
+#### Вставка, которая переживает уход фокуса
+
+Клик по кнопке в панели уводит фокус из редактора, поэтому
+`getActiveViewOfType(MarkdownView)` возвращает `null`. Цель определяется цепочкой
+откатов по порядку:
+
+1. заметка, в которой нажата кнопка (`ctx.sourcePath`)
+2. действительно активное markdown-представление
+3. `workspace.activeEditor`, который продолжает указывать на последний редактор
+4. открытая вкладка заметки, запомненной как последняя активная
+5. прямая запись в файл через `vault.process()`, которой представление не нужно вовсе
+
+Если живой редактор есть, правка идёт через `editor.replaceRange`, поэтому позиция
+курсора и история отмены сохраняются. Дальше результат проверяется **чтением файла
+заметки**, а не буфера редактора: буфер может принять правку, которую Obsidian так и не
+сохранит — именно так снимок однажды отчитался «вставлено», а галерея осталась пустой.
+
+#### Кнопки прямо в заметке
+
+````markdown
+```camera-actions
+```
+````
+
+| Кнопка | Действие |
+|---|---|
+| 📷 Быстрый снимок | сразу делает кадр и записывает его в раздел галереи текущей заметки |
+| 🎛️ Настройка камеры | открывает правую панель для настройки подвеса, зума и фокуса |
+
+#### Готовый шаблон заметки
+
+Всю заметку можно разметить заранее: заголовок, блок кнопок и пустой раздел галереи,
+чтобы первому же кадру было куда попасть.
+
+````markdown
+# Название заметки
+
+```camera-actions
+```
+
+## 📸 Фотографии
+
+> [!cc-gallery]
+````
+
+Скопируй блок кнопкой копирования прямо здесь, на странице плагина в Obsidian или на
+GitHub, и вставь в пустую заметку. Если удобнее держать это шаблоном Obsidian, скачай
+файл и положи его в папку шаблонов волта:
+
+- [templates/camera-note-template.md](templates/camera-note-template.md) — файл в этом репозитории
+- [скачать raw](https://raw.githubusercontent.com/San4ez-Pun4ez/obsidian-camera-360link/main/templates/camera-note-template.md) — сохранить как есть
+
+Как это работает:
+
+1. блок `camera-actions` рисует панель съёмки прямо в заметке: **Быстрый снимок** и **Настройка камеры**
+2. побеждает **первый** найденный `> [!cc-gallery]` — под любым заголовком, и все новые снимки пишутся в него
+3. если такого блока в файле нет, плагин сам создаст раздел галереи в конце заметки
+
+Та же разметка ставится из панели: кнопка **«Шаблон»** в ряду действий пишет блок
+`camera-actions` и пустой раздел галереи в текущую заметку, в позицию курсора. Это же
+действие есть в палитре команд — **«Вставить шаблон заметки (кнопки и галерея)»**, так
+что его можно повесить на горячую клавишу. В режиме чтения, где курсора нет, разметка
+дописывается в конец файла.
+
+Нажатие дважды безвредно: пишется только та половина, которой в заметке нет. Если блок
+и галерея уже на месте, плагин так и сообщает вместо того, чтобы добавить второй
+`> [!cc-gallery]`, в который всё равно не попадёт ни один снимок — используется только
+первый каллout.
+
+<a id="ru-gallery"></a>
+
+### Галерея-каллout
+
+Когда включена настройка **Сразу вставлять снимок в заметку**, каждый кадр пишется
+сразу в раздел галереи. Содержимое раздела хранится в виде каллoutа, но CSS плагина
+полностью убирает его оформление — заголовок, фон, рамку и отступы — поэтому в заметке
+остаётся только сетка фотографий в две колонки:
+
+```markdown
+## 📸 Фотография моей копии
+
+> [!cc-gallery]
+> ![[Camera Captures/PlayStation 1/текен 3 №1.jpg|400]]
+>
+> ![[Camera Captures/PlayStation 1/текен 3 №2.jpg|400]]
+```
+
+#### Параметры, которые важны
+
+| Часть | Правило |
+|---|---|
+| `> [!cc-gallery]` | единственный поддерживаемый тип; регистр не важен, блок может быть пустым |
+| Заголовок каллoutа | допустим, но не виден — CSS скрывает шапку, поэтому это не заголовок раздела |
+| Заголовок над блоком | любой, любого уровня и с любым эмодзи; **уже существующий каллout важнее** настроенного заголовка |
+| `>` между фото | обязателен: Obsidian склеивает соседние цитируемые строки в один абзац, а сетка размещает один элемент на абзац |
+| `\|400` во вставке | ширина конкретного фото, берётся из **«Ширина вставки»** (0 — ссылки без размера) |
+| `![[…]]` и `![…](…)` | работают оба; wikilink сохраняет ширину и поведение клика |
+| Число каллoutов | снимки получает только **первый** в документе |
+
+Каллout нужен потому, что его содержимое всё ещё разбирается как markdown: вставки
+`![[...]]` работают, а сетка получает один стабильный родительский элемент. Обычные
+вставки в разделе нельзя надёжно превратить в сетку.
+
+#### Удаление одного снимка
+
+Наведи курсор на фото — в углу появится `×`. По клику плагин спрашивает, **как**
+удалять:
+
+| Выбор | Заметка | Файлы |
+|---|---|---|
+| **Убрать только из заметки** | ссылка исчезает | остаются в `Camera Captures` и `_raw/` |
+| **Удалить из заметки и с диска** | ссылка исчезает | уезжают в корзину Obsidian вместе с оригиналом |
+
+Безопасный вариант важен: снимок может быть неудачным для одной заметки, но нужным для
+другой или для пересборки из оригинала. Осиротевший разделитель удаляется, поэтому
+пустые промежутки не накапливаются.
+
+#### Удаление нескольких снимков
+
+Наведи курсор на галерею и нажми **«Выбрать несколько»** в её углу:
+
+1. у каждого фото появляется чекбокс, а клик по самому фото переключает выбор
+2. снизу возникает компактная панель с **«Выбрано: N»**, **«Удалить выбранные (N)»** и
+   **«Снять выделение»**
+3. окно подтверждения предлагает те же два способа, теперь для всей пачки одной
+   записью в заметку
+
+Если выделение оказалось ошибкой, «убрать только из заметки» оставляет файлы на месте:
+цена ошибки — один откат заметки, а не двадцать файлов.
+
+#### Дозаполнение галереи по папке
+
+Команда **Дозаполнить галерею по файлам папки** спасает серию, чьи снимки не дошли до
+заметки:
+
+1. сканирует `Camera Captures/<папка заметки>/`
+2. оставляет файлы, в имени которых есть заголовок заметки, поэтому чужие фото не
+   подмешиваются
+3. сортирует по номеру `№N` как по числу (`№2` раньше `№10`)
+4. вставляет те, которых в заметке ещё нет, одной записью
+
+Повторный запуск безвреден. Когда выбрано WebDAV, команда сообщает, что папку на
+сервере перечислить нельзя, вместо того чтобы просканировать волт и ничего не найти.
+
+<a id="ru-framing"></a>
+
+### Пресеты кадрирования
+
+Пресет выбирает область кадра, и сохранённый файл получает её размер:
+
+| Пресет | Снимок 3840×2160 превращается в | Что остаётся |
+|---|---|---|
+| Original | 3840×2160 | весь кадр |
+| 16:9 | 3840×2160 | ничего, матрица уже 16:9 |
+| 9:16 | 1215×2160 | вертикальная полоса по центру |
+| 4:3 | **2880×2160** | вся высота, по 480 px срезано с боков |
+| 3:4 | 1620×2160 | вся высота, более высокий кроп |
+| 3:2 | 3240×2160 | вся высота, кроп уже, чем 4:3 |
+| 2:3 | 1440×2160 | вся высота, портрет |
+| 1:1 | 2160×2160 | вся высота, квадрат по центру |
+
+Оба направления в списке потому, что камера закреплена: картридж, лежащий на столе, и
+коробка, стоящая вертикально, требуют разного кропа.
+
+Под фото ничего не дорисовывается, поэтому пресет не может дать чёрных или цветных
+полей. `Original` сохраняет родной кадр камеры, а снимок меньше длинной стороны пресета
+никогда не растягивается.
+
+Селектор стоит **прямо под превью**, а не в настройках: соотношение меняется между
+«снять коробку» и «снять диск», и переключатель, который прячет собственный результат,
+ломает ритм съёмки. Поверх превью рисуется рамка, поэтому кроп видно до затвора.
+
+> Пресеты кадрирования — это *соотношения* (восемь штук плюс опциональный пакет). Пять
+> **пресетов положения** — поворот, наклон, зум — это другой список, он описан в разделе
+> PTZ ниже.
+
+#### Опциональный пакет: коробки и картриджи
+
+Тумблер **«Добавить пресеты коробок и картриджей (4–9 поколения)»** по умолчанию
+выключен. При включении в селектор добавляются точные пропорции реальных носителей:
+миллиметры в названии — физический размер объекта, из них и считается аспект кропа.
+
+| Пресет | Размер | Аспект |
+|---|---|---|
+| Jewel Case (PS1/Saturn/DC) | 142×125 мм | 1.136 |
+| DVD Case (PS2/Xbox/Wii) | 135×190 мм | 0.711 |
+| Blu-ray Case (PS3/PS4/PS5/Xbox One) | 135×171 мм | 0.789 |
+| Switch Case | 105×170 мм | 0.618 |
+| Longbox / Mega Drive Box | 125×178 мм | 0.702 |
+| Retro Box (SNES/N64) | 180×126 мм | 1.429 |
+| Handheld Box (GB/GBA/DS/3DS) | 126×126 / 137×124 мм | 1.000 |
+| Optical Disc (CD/DVD/BD) | ⌀ 120 мм | 1.000 |
+| Cartridge N64 | 115×70 мм | 1.643 |
+| Cartridge SNES/SFC | 136×86 мм | 1.581 |
+| Cartridge Mega Drive | 108×68 мм | 1.588 |
+| Cartridge GBA | 60×36 мм | 1.667 |
+| Cartridge GB/GBC | 58×65 мм | 0.892 |
+
+Пакет вычисляется, а не хранится: при выключении эти пункты действительно исчезают, при
+включении возвращаются в том же порядке.
+
+#### Автовыбор пресета по папке
+
+В настройках есть раздел **«Автовыбор пресета по папке»** — список правил
+`папка → пресет`. При открытии заметки активный пресет кадрирования переключается на
+правило её папки:
+
+- вложенные подпапки наследуют правило родителя
+- более конкретная папка побеждает: `Коллекция/PlayStation 1` перекрывает `Коллекция`
+- соседняя папка с общим префиксом не совпадает: `PlayStation 2` не ловит `PlayStation 2 Beta`
+- правило на пресет из пакета срабатывает только когда пакет включён
+
+Селектор под превью и рамка обновляются сразу, а о переключении сообщает короткое
+уведомление.
+
+<a id="ru-ptz"></a>
+
+### Управление PTZ
+
+Блок PTZ стоит прямо под превью: крестовина стрелок, **«Сбросить PTZ»**, ползунок
+зума и пять чипов пресетов. Каждая часть рисуется только тогда, когда подключённый
+трек отдаёт эту ось, поэтому у фиксированной веб-камеры не будет крестовины — вместо
+кнопок, которые драйвер всё равно отвергнет.
+
+#### Шаг и почему он дробный
+
+Один щелчок — это доля диапазона, который сообщает камера. Настраивается в
+**Настройки → PTZ и внешние контроллеры**:
+
+| Настройка | По умолчанию | Границы |
+|---|---|---|
+| Шаг зума | 2 % | 0.1 % … 25 % |
+| Шаг поворота и наклона | 0.5 % | 0.1 % … 25 % |
+
+Проценты, а не единицы, потому что одно семейство камер отдаёт зум как `1..4` на одном
+драйвере и как `100..400` на другом, а поворот у Insta360 Link — `-522000..522000`.
+Фиксированное число единиц было бы третью процента на одной машине и четвертью
+диапазона на другой.
+
+Шаг **дробный намеренно**: один процент от миллионного диапазона поворота — это прыжок,
+через который не подстроиться, поэтому ползунки двигаются десятыми (`0.1`, `0.2`,
+`0.5`), а значение округляется до одного знака после запятой. Минимальный шаг драйвера
+всегда важнее, так что щелчок не может округлиться в ноль; результат обрезается от
+плавающего хвоста (`0.1 + 0.2` — это `0.30000000000000004`, и некоторые UVC-драйверы
+такое просто отвергают).
+
+Каждую ось можно инвертировать — это для крутилки, которая вращается не в ту сторону,
+к которой ты привык.
+
+#### Пресеты положения 1–5
+
+Пять слотов, имена задаются в **Настройки → Пресеты положения 1–5**, а положение
+снимается кнопкой **«Сохранить текущее положение»** в панели. «Следующий пресет» и
+«Предыдущий пресет» идут по кругу и пропускают пустые слоты, поэтому одна клавиша,
+привязанная к «Следующему», всегда двигает камеру и никогда не попадает в слот, где
+ничего не произойдёт.
+
+<a id="ru-hotkeys"></a>
+
+### Горячие клавиши и энкодеры
+
+Подписаться на вращение плагин не может: клавиша Ulanzi D200 или профиль Logitech
+Craft умеют отправлять только горячую клавишу, а она запускает команду. Поэтому вся
+поверхность PTZ разложена на отдельные команды, по одной на направление, и ты
+привязываешь их в **Настройки → Горячие клавиши**.
 
 | Команда | Назначение |
 |---|---|
@@ -759,23 +1281,6 @@ npm run dev       # сборка на лету
 | Сбросить PTZ | центр подвеса и снятие цифрового зума |
 | Следующий пресет / Предыдущий пресет | перебор пяти слотов, пустые пропускаются |
 | Применить пресет 1 … 5 | переход в конкретный слот |
-
-Внутри панели `Space` делает снимок. Ввод текста в поле или пробел на кнопке снимок
-не запускает.
-
-## PTZ, внешние контроллеры и серия
-
-Блок PTZ стоит прямо под превью: крестовина стрелок, **«Сбросить PTZ»**, ползунок
-зума и пять чипов пресетов. Каждая часть рисуется только тогда, когда подключённый
-трек отдаёт эту ось, поэтому у фиксированной веб-камеры не будет крестовины — вместо
-кнопок, которые драйвер всё равно отвергнет.
-
-### Внешние энкодеры и крутилки
-
-Подписаться на вращение плагин не может: клавиша Ulanzi D200 или профиль Logitech
-Craft умеют отправлять только горячую клавишу, а она запускает команду. Поэтому вся
-поверхность PTZ разложена на отдельные команды, по одной на направление, и ты
-привязываешь их в **Настройки → Горячие клавиши**:
 
 | Жест контроллера | Команда |
 |---|---|
@@ -795,18 +1300,10 @@ constraint на пачку, с интервалом 70 мс: камера про
 палитры используют две разные очереди: вращение Crown и клавиша Stream Deck — разные
 устройства, и они не должны гасить друг друга.
 
-Сам шаг — это доля диапазона, который сообщает камера (**Настройки → PTZ и внешние
-контроллеры → Шаг зума / Шаг поворота и наклона**, 1–50 %). Проценты, а не единицы,
-потому что одно семейство камер отдаёт зум как `1..4` на одном драйвере и как
-`100..400` на другом: фиксированное число единиц было бы третью процента на одной
-машине и четвертью диапазона на другой. Минимальный шаг драйвера всегда важнее, так
-что щелчок не может округлиться в ноль.
+И ползунки, и стрелки в панели обновляются сразу после нажатия горячей клавиши, поэтому
+видно, где камера находится на самом деле.
 
-Каждую ось можно инвертировать — это для крутилки, которая вращается не в ту сторону,
-к которой ты привык. И ползунки, и стрелки в панели обновляются сразу после нажатия
-горячей клавиши, поэтому видно, где камера находится на самом деле.
-
-### Колесо над превью
+#### Колесо над превью
 
 | Жест | Ось |
 |---|---|
@@ -817,15 +1314,7 @@ constraint на пачку, с интервалом 70 мс: камера про
 `Ctrl` и `Cmd` остаются Obsidian. Заметка под панелью не прокручивается, пока курсор
 над превью, а сам жест целиком отключается в настройках.
 
-### Пресеты положения 1–5
-
-Пять слотов, имена задаются в **Настройки → Пресеты положения 1–5**, а положение
-снимается кнопкой **«Сохранить текущее положение»** в панели. «Следующий пресет» и
-«Предыдущий пресет» идут по кругу и пропускают пустые слоты, поэтому одна клавиша,
-привязанная к «Следующему», всегда двигает камеру и никогда не попадает в слот, где
-ничего не произойдёт.
-
-### Режим серии (Burst)
+#### Режим серии (Burst)
 
 Переключатель **«Серия»** в ряду действий меняет поведение затвора: вместо накопления
 снимков в ленте сессии и ожидания кнопки «Вставить» каждый кадр сразу пишется в
@@ -837,7 +1326,58 @@ CSS-анимация, не inline-стиль), а внизу панели рас
 Режим — это настройка, поэтому он переживает перезапуск. Очистка сессии сбрасывает
 счётчик.
 
-## WebDAV-хранилище
+<a id="ru-files"></a>
+
+## Куда попадают файлы
+
+```
+Camera Captures/
+  Мой проект/
+    Заголовок заметки (2026-01-01 10-00-00) №1.jpg
+  _raw/
+    Мой проект/
+      Заголовок заметки (2026-01-01 10-00-00) №1.png
+```
+
+С хранилищем WebDAV та же структура создаётся внутри настроенной папки на сервере, с
+той же подпапкой заметки.
+
+<a id="ru-files-names"></a>
+
+### Шаблон имени файла
+
+По умолчанию: `{note} ({date} {time}) №{index}`
+
+| Подстановка | Значение |
+|---|---|
+| `{note}` | заголовок заметки, очищенный от недопустимых символов |
+| `{date}` | `ГГГГ-ММ-ДД` |
+| `{time}` | `ЧЧ-мм-сс` |
+| `{index}` | следующий свободный номер для этой заметки в этой папке |
+| `{tag}` | быстрая метка, выбранная при съёмке |
+
+**Не ставь `#` перед номером.** На диске он допустим, но ломает каждую wikilink-вставку.
+В шаблоне по умолчанию стоит знак номера `№`. Распознаются маркеры `№N`, `#N`, `(N)` и
+`-N` в конце имени.
+
+<a id="ru-files-format"></a>
+
+### Формат и качество изображения
+
+| Формат | Поведение |
+|---|---|
+| JPEG (по умолчанию) | качество из ползунка, примерно 0.70–1.00 |
+| WebP | меньше при том же визуальном качестве |
+| PNG | без сжатия, ползунок игнорирует, самый большой |
+
+**Качество сжатия JPEG / WebP** — один ползунок на всю библиотеку, от 70% до 100%, по
+умолчанию 95%. Он перекрывает значение из пресета кадрирования. 95% на фото выглядит
+как без потерь; ниже 85% вес падает быстро, но на тексте и надписях появляются
+артефакты.
+
+<a id="ru-files-webdav"></a>
+
+### WebDAV-хранилище
 
 По умолчанию снимки пишутся в волт. **Настройки → Хранилище** умеют направить их в
 WebDAV-папку в локальной сети — на NAS или домашний сервер:
@@ -870,292 +1410,7 @@ WebDAV-папку в локальной сети — на NAS или домаш�
 родительская папка создаётся запросом `MKCOL` перед `PUT`, потому что PUT в
 несуществующую коллекцию любой вменяемый сервер встречает кодом 409.
 
-## Пресеты кадрирования: обрезка, а не поля
-
-Пресет выбирает область кадра, и сохранённый файл получает её размер:
-
-| Пресет | Снимок 3840×2160 превращается в | Что остаётся |
-|---|---|---|
-| Original | 3840×2160 | весь кадр |
-| 16:9 | 3840×2160 | ничего, матрица уже 16:9 |
-| 9:16 | 1215×2160 | вертикальная полоса по центру |
-| 4:3 | **2880×2160** | вся высота, по 480 px срезано с боков |
-| 3:4 | 1620×2160 | вся высота, более высокий кроп |
-| 3:2 | 3240×2160 | вся высота, кроп уже, чем 4:3 |
-| 2:3 | 1440×2160 | вся высота, портрет |
-| 1:1 | 2160×2160 | вся высота, квадрат по центру |
-
-Оба направления в списке потому, что камера закреплена: картридж, лежащий на столе, и
-коробка, стоящая вертикально, требуют разного кропа.
-
-Под фото ничего не дорисовывается, поэтому пресет не может дать чёрных или цветных
-полей. `Original` сохраняет родной кадр камеры, а снимок меньше длинной стороны пресета
-никогда не растягивается.
-
-### Опциональный пакет: коробки и картриджи
-
-Тумблер **«Добавить пресеты коробок и картриджей (4–9 поколения)»** по умолчанию
-выключен. При включении в селектор добавляются точные пропорции реальных носителей:
-миллиметры в названии — физический размер объекта, из них и считается аспект кропа.
-
-| Пресет | Размер | Аспект |
-|---|---|---|
-| Jewel Case (PS1/Saturn/DC) | 142×125 мм | 1.136 |
-| DVD Case (PS2/Xbox/Wii) | 135×190 мм | 0.711 |
-| Blu-ray Case (PS3/PS4/PS5/Xbox One) | 135×171 мм | 0.789 |
-| Switch Case | 105×170 мм | 0.618 |
-| Longbox / Mega Drive Box | 125×178 мм | 0.702 |
-| Retro Box (SNES/N64) | 180×126 мм | 1.429 |
-| Handheld Box (GB/GBA/DS/3DS) | 126×126 / 137×124 мм | 1.000 |
-| Optical Disc (CD/DVD/BD) | ⌀ 120 мм | 1.000 |
-| Cartridge N64 | 115×70 мм | 1.643 |
-| Cartridge SNES/SFC | 136×86 мм | 1.581 |
-| Cartridge Mega Drive | 108×68 мм | 1.588 |
-| Cartridge GBA | 60×36 мм | 1.667 |
-| Cartridge GB/GBC | 58×65 мм | 0.892 |
-
-Пакет вычисляется, а не хранится: при выключении эти пункты действительно исчезают, при
-включении возвращаются в том же порядке.
-
-### Автовыбор пресета по папке
-
-В настройках есть раздел **«Автовыбор пресета по папке»** — список правил
-`папка → пресет`. При открытии заметки активный пресет кадрирования переключается на
-правило её папки:
-
-- вложенные подпапки наследуют правило родителя
-- более конкретная папка побеждает: `Коллекция/PlayStation 1` перекрывает `Коллекция`
-- соседняя папка с общим префиксом не совпадает: `PlayStation 2` не ловит `PlayStation 2 Beta`
-- правило на пресет из пакета срабатывает только когда пакет включён
-
-Селектор под превью и рамка обновляются сразу, а о переключении сообщает короткое
-уведомление.
-
-## Галерея и удаление снимков
-
-Когда включена настройка **Сразу вставлять снимок в заметку**, каждый кадр пишется
-сразу в раздел галереи. Содержимое раздела хранится в виде callout, но CSS плагина
-полностью убирает его оформление — заголовок, фон, рамку и отступы — поэтому в заметке
-остаётся только сетка фотографий в две колонки:
-
-```markdown
-## 📸 Фотография моей копии
-
-> [!cc-gallery]
-> ![[Camera Captures/PlayStation 1/текен 3 №1.jpg|400]]
->
-> ![[Camera Captures/PlayStation 1/текен 3 №2.jpg|400]]
-```
-
-Callout нужен потому, что его содержимое всё ещё разбирается как markdown: вставки
-`![[...]]` работают, а сетка получает один стабильный родительский элемент. Голый `>`
-между фото — не украшение: Obsidian склеивает соседние цитируемые строки в один абзац,
-а сетка может разместить только один элемент на абзац.
-
-### Удаление одного снимка
-
-Наведи курсор на фото — в углу появится `×`. По клику плагин спрашивает, **как**
-удалять:
-
-| Выбор | Заметка | Файлы |
-|---|---|---|
-| **Убрать только из заметки** | ссылка исчезает | остаются в `Camera Captures` и `_raw/` |
-| **Удалить из заметки и с диска** | ссылка исчезает | уезжают в корзину Obsidian вместе с оригиналом |
-
-Безопасный вариант важен: снимок может быть неудачным для одной заметки, но нужным для
-другой или для пересборки из оригинала. Осиротевший разделитель удаляется, поэтому
-пустые промежутки не накапливаются.
-
-### Удаление нескольких снимков
-
-Наведи курсор на галерею и нажми **«Выбрать несколько»** в её углу:
-
-1. у каждого фото появляется чекбокс, а клик по самому фото переключает выбор
-2. снизу возникает компактная панель с **«Выбрано: N»**, **«Удалить выбранные (N)»** и
-   **«Снять выделение»**
-3. окно подтверждения предлагает те же два способа, теперь для всей пачки одной
-   записью в заметку
-
-Если выделение оказалось ошибкой, «убрать только из заметки» оставляет файлы на месте:
-цена ошибки — один откат заметки, а не двадцать файлов.
-
-### Дозаполнение галереи по папке
-
-Команда **Дозаполнить галерею по файлам папки** спасает серию, чьи снимки не дошли до
-заметки:
-
-1. сканирует `Camera Captures/<папка заметки>/`
-2. оставляет файлы, в имени которых есть заголовок заметки, поэтому чужие фото не
-   подмешиваются
-3. сортирует по номеру `№N` как по числу (`№2` раньше `№10`)
-4. вставляет те, которых в заметке ещё нет, одной записью
-
-Повторный запуск безвреден. Когда выбрано WebDAV, команда сообщает, что папку на
-сервере перечислить нельзя, вместо того чтобы просканировать волт и ничего не найти.
-
-## Вставка, которая переживает уход фокуса
-
-Клик по кнопке в панели уводит фокус из редактора, поэтому
-`getActiveViewOfType(MarkdownView)` возвращает `null`. Цель определяется цепочкой
-откатов по порядку:
-
-1. заметка, в которой нажата кнопка (`ctx.sourcePath`)
-2. действительно активное markdown-представление
-3. `workspace.activeEditor`, который продолжает указывать на последний редактор
-4. открытая вкладка заметки, запомненной как последняя активная
-5. прямая запись в файл через `vault.process()`, которой представление не нужно вовсе
-
-Если живой редактор есть, правка идёт через `editor.replaceRange`, поэтому позиция
-курсора и история отмены сохраняются. Дальше результат проверяется **чтением файла
-заметки**, а не буфера редактора: буфер может принять правку, которую Obsidian так и не
-сохранит — именно так снимок однажды отчитался «вставлено», а галерея осталась пустой.
-
-## Кнопки прямо в заметке
-
-````markdown
-```camera-actions
-```
-````
-
-| Кнопка | Действие |
-|---|---|
-| 📷 Быстрый снимок | сразу делает кадр и записывает его в раздел галереи текущей заметки |
-| 🎛️ Настройка камеры | открывает правую панель для настройки подвеса, зума и фокуса |
-
-## Готовый шаблон заметки
-
-Всю заметку можно разметить заранее: заголовок, блок кнопок и пустой раздел галереи,
-чтобы первому же кадру было куда попасть.
-
-````markdown
-# Название заметки
-
-```camera-actions
-```
-
-## 📸 Фотографии
-
-> [!cc-gallery]
-````
-
-Скопируй блок кнопкой копирования прямо здесь, на странице плагина в Obsidian или на
-GitHub, и вставь в пустую заметку. Если удобнее держать это шаблоном Obsidian, скачай
-файл и положи его в папку шаблонов волта:
-
-- [templates/camera-note-template.md](templates/camera-note-template.md) — файл в этом репозитории
-- [скачать raw](https://raw.githubusercontent.com/San4ez-Pun4ez/obsidian-camera-360link/main/templates/camera-note-template.md) — сохранить как есть
-
-Как это работает:
-
-1. блок `camera-actions` рисует панель съёмки прямо в заметке: **Быстрый снимок** и **Настройка камеры**
-2. побеждает **первый** найденный `> [!cc-gallery]` — под любым заголовком, и все новые снимки пишутся в него
-3. если такого блока в файле нет, плагин сам создаст раздел галереи в конце заметки
-
-### Та же разметка из панели съёмки
-
-Уходить из съёмки ради разметки не нужно: кнопка **«Шаблон»** стоит в ряду действий
-панели, рядом со «Снять» и «Вставить в заметку», и пишет блок `camera-actions` и пустой
-раздел галереи в текущую заметку, в позицию курсора. Заметка находится по той же
-цепочке откатов, что и при вставке фото, поэтому клик, увёдший фокус в панель, всё
-равно попадает в нужный файл.
-
-Это же действие есть в палитре команд — **«Вставить шаблон заметки (кнопки и галерея)»**,
-поэтому его можно повесить на горячую клавишу. В режиме чтения, где курсора нет,
-разметка дописывается в конец файла. Пустые строки при этом нормализуются: там, где
-разрыв уже есть, второй не появляется, а заметка без завершающего перевода строки его
-получает.
-
-Нажатие дважды безвредно: пишется только та половина, которой в заметке нет. Если блок
-и галерея уже на месте, плагин так и сообщает вместо того, чтобы добавить второй
-`> [!cc-gallery]`, в который всё равно не попадёт ни один снимок — используется только
-первый callout.
-
-## Питание камеры и автозапуск
-
-В шапке три кнопки: **Выключить/включить камеру**, **Обновить** и **Сетка**.
-
-| Настройка | По умолчанию | Поведение |
-|---|---|---|
-| Запускать камеру при открытии панели | вкл | выкл — панель открывается в режиме ожидания |
-| Запускать автоматически для заметок из указанных папок | выкл | открытие такой заметки открывает панель и запускает поток |
-| Выключать камеру при выходе из этих папок | выкл | переход в заметку вне списка освобождает камеру |
-
-Список папок — многострочное поле, по одной папке на строку, например
-`📦 Моя коллекция`. Вложенные подпапки учитываются автоматически, а соседняя папка с
-общим префиксом (`Projects` и `ProjectsOld`) не совпадёт.
-
-В фоне при старте плагин ничего не делает: если панель закрыта, а правила по папкам
-выключены, загрузка сводится к чтению настроек и регистрации представления, команд и
-двух событий рабочей области. Камера открывается по требованию — панелью или
-включённым вами правилом для папки.
-
-## Управление камерой
-
-Строится по тому, что реально сообщает подключённый трек, поэтому камера без подвеса
-не покажет ни ползунков PTZ, ни стрелок.
-
-| Параметр | Замечания |
-|---|---|
-| Поворот, наклон | положение подвеса, применяется через `applyConstraints` |
-| Зум | в единицах устройства; на многих камерах это кроп сенсора |
-| Режим и дистанция фокуса | Авто / Вручную, дистанция в процентах диапазона |
-| Режим и температура баланса белого | Авто / Вручную, кельвины в пределах диапазона |
-| Яркость, контраст | если отдаются |
-
-**Сбросить к стандарту** — внизу блока, **«Сбросить PTZ»** — в шапке блока PTZ. Обе
-убирают цифровой зум (`100` на устройствах с процентами, `1` на устройствах с
-множителем), ставят поворот и наклон в центр и возвращают фокус и баланс белого в
-авто — это самое быстрое лечение сессии, которая началась мягко из-за случайного клика
-по зуму.
-
-Выдержки и ISO здесь намеренно нет: браузеры не отдают их для UVC-камер, даже если
-фирменный софт умеет их менять.
-
-Пресеты сохраняют подвес, зум, фокус и баланс белого под именем и возвращают одним
-нажатием. Привязаны к **метке** камеры, потому что id меняется между сессиями.
-
-## Куда попадают файлы
-
-```
-Camera Captures/
-  Мой проект/
-    Заголовок заметки (2026-01-01 10-00-00) №1.jpg
-  _raw/
-    Мой проект/
-      Заголовок заметки (2026-01-01 10-00-00) №1.png
-```
-
-С хранилищем WebDAV та же структура создаётся внутри настроенной папки на сервере, с
-той же подпапкой заметки.
-
-### Шаблон имени файла
-
-По умолчанию: `{note} ({date} {time}) №{index}`
-
-| Подстановка | Значение |
-|---|---|
-| `{note}` | заголовок заметки, очищенный от недопустимых символов |
-| `{date}` | `ГГГГ-ММ-ДД` |
-| `{time}` | `ЧЧ-мм-сс` |
-| `{index}` | следующий свободный номер для этой заметки в этой папке |
-| `{tag}` | быстрая метка, выбранная при съёмке |
-
-**Не ставь `#` перед номером.** На диске он допустим, но ломает каждую wikilink-вставку.
-В шаблоне по умолчанию стоит знак номера `№`. Распознаются маркеры `№N`, `#N`, `(N)` и
-`-N` в конце имени.
-
-### Формат и качество изображения
-
-| Формат | Поведение |
-|---|---|
-| JPEG (по умолчанию) | качество из ползунка, примерно 0.70–1.00 |
-| WebP | меньше при том же визуальном качестве |
-| PNG | без сжатия, ползунок игнорирует, самый большой |
-
-**Качество сжатия JPEG / WebP** — один ползунок на всю библиотеку, от 70% до 100%, по
-умолчанию 95%. Он перекрывает значение из пресета кадрирования. 95% на фото выглядит
-как без потерь; ниже 85% вес падает быстро, но на тексте и надписях появляются
-артефакты.
+<a id="ru-settings"></a>
 
 ## Настройки
 
@@ -1184,7 +1439,8 @@ Camera Captures/
 | Пресет кадрирования | Original | восемь соотношений, с обрезкой |
 | Добавить пресеты коробок и картриджей | выкл | тринадцать пресетов с реальными пропорциями |
 | Автовыбор пресета по папке | пусто | правила `папка → пресет` при открытии заметки |
-| Шаг зума / Шаг поворота и наклона | 10% | один щелчок энкодера как доля диапазона |
+| Шаг зума | 2% | один щелчок энкодера как доля диапазона |
+| Шаг поворота и наклона | 0.5% | то же для поворота и наклона |
 | Инверсия зума / поворота / наклона | выкл | для крутилки, вращающейся в другую сторону |
 | Колесо над превью | вкл | зум, `Shift` — поворот, `Alt` — наклон |
 | Пресеты положения 1–5 | пусто | имена пяти слотов |
@@ -1197,6 +1453,8 @@ Camera Captures/
 | Писать отладочную заметку о вставке | выкл | временная диагностика в корне волта |
 | Автоматически отправлять баг-репорт при ошибке камеры | **выкл** | опционально, см. ниже |
 | Адрес сервера | пусто | опциональный локальный сервер обработки |
+
+<a id="ru-notes"></a>
 
 ## Замечания по камерам
 
@@ -1212,7 +1470,13 @@ Camera Captures/
 - Команде PTZ нужна работающая камера: при закрытой панели команда так и скажет,
   вместо того чтобы копить шаг, который никуда не уйдёт
 
-## Диагностика
+<a id="ru-diagnostics"></a>
+
+## Диагностика и баг-репорты
+
+<a id="ru-diag-report"></a>
+
+### Отчёт диагностики
 
 Команда `Диагностика камеры (отчёт в заметку)` создаёт в волте файл
 **Camera 360Link Diagnostics.md**. Для каждой проверяемой камеры записывается реально
@@ -1225,6 +1489,8 @@ Camera Captures/
 записывается сразу после проверки, а маркер в конце фиксирует последний шаг, поэтому
 зависший прогон всё равно показывает, где он остановился.
 
+<a id="ru-diag-insert"></a>
+
 ### Отладочная заметка о вставке
 
 Настройка **Писать отладочную заметку о вставке** по умолчанию выключена. Если её
@@ -1232,7 +1498,9 @@ Camera Captures/
 корне волта файл `Camera 360Link Insert Debug.md`. После разбора настройку стоит
 выключить обратно.
 
-## Диагностика и баг-репорты
+<a id="ru-diag-bugs"></a>
+
+### Баг-репорты
 
 **По умолчанию не собирается и не отправляется ничего.** Плагин держит технический
 журнал событий в памяти на время сессии — он никогда не пишется в волт — и покидает
@@ -1252,7 +1520,7 @@ Camera Captures/
 чаще раза в пять минут: иначе камера, падающая при каждом открытии панели, заводила бы
 по одной Issue на клик.
 
-### Что попадает в отчёт
+#### Что попадает в отчёт
 
 - версия плагина и `apiVersion` запущенного Obsidian
 - операционная система из `Platform` (`Windows`, `macOS`, `Linux`, мобильная или десктоп)
@@ -1262,12 +1530,14 @@ Camera Captures/
 - имя и сообщение `DOMException` словами браузера
 - результаты очереди PTZ и ошибки записи в хранилище
 
-### Чего в отчёте нет
+#### Чего в отчёте нет
 
 **Ни заголовков заметок, ни их содержимого, ни путей к файлам, ни значений настроек.**
 Путь к фото, имя папки или любой набранный текст остаются в волте: в буфере только то,
 что делали камера и плагин. Точный список выше — часть шаблона отчёта, поэтому это
 утверждение видно прямо в Issue.
+
+#### Счётчик попыток в статусе
 
 Первый запуск `getUserMedia` на ноутбуке получает **пятнадцать секунд**, каждая
 fallback-попытка — десять: холодная встроенная камера рядом с USB-камерой делит один
@@ -1275,6 +1545,440 @@ UVC-стек и может просыпаться дольше десяти се
 живой тест заканчивался строкой `Timeout — no answer from getUserMedia after 7002 ms`,
 пока железо ещё не проснулось.
 
+С 0.8.7 это ожидание видно: когда лестница повторяет попытку, статус пишет
+«Подключение… (попытка 2)», поэтому долгий старт отличим от зависшей панели. Первая
+попытка остаётся просто «Подключение…», а при включённой отправке отчётов каждая
+попытка дополнительно пишет в буфер событие `attempt_start` с номером, набором
+constraints и замаскированным id устройства.
+
+<a id="ru-more"></a>
+
+## Что читать дальше
+
+- [DESIGN.md](DESIGN.md) — почему галерея сделана каллoutом, почему вставка проверяет файл, почему пресет обрезает, а не добавляет поля
+- [ROADMAP.md](ROADMAP.md) — что вошло в каждый релиз и что дальше
+- [templates/camera-note-template.md](templates/camera-note-template.md) — шаблон заметки файлом
+- [Releases](https://github.com/San4ez-Pun4ez/obsidian-camera-360link/releases) — собранные `main.js`, `manifest.json` и `styles.css`
+
+<a id="ru-licence"></a>
+
 ## Лицензия
+
+MIT
+
+---
+
+<a id="zh-hant"></a>
+
+# Camera 360Link
+
+<a id="zh-toc"></a>
+
+## 目錄
+
+1. [安裝](#zh-install)
+2. [基本使用](#zh-basic)
+3. [圖庫語法](#zh-gallery)
+4. [取景預設](#zh-framing)
+5. [PTZ 控制](#zh-ptz)
+6. [快捷鍵](#zh-hotkeys)
+7. [問題回報](#zh-bugs)
+
+<a id="zh-install"></a>
+
+## 安裝
+
+這個外掛是三個現成的檔案：`main.js`、`manifest.json`、`styles.css`，每個版本都會附在
+Release 裡。Node.js 只有在自行編譯時才需要，而官方版本的編譯在 GitHub Actions 上完成，
+所以本機不必安裝任何東西。
+
+外掛 id 是 `camera-link`，Obsidian 會把它放在
+`<你的儲存庫>/.obsidian/plugins/camera-link/`。
+
+### 從社群外掛安裝（建議）
+
+1. 在 Obsidian 的 **設定 → 社群外掛程式** 中關閉「受限模式」，並瀏覽社群外掛
+2. 搜尋 **Camera 360Link** 並安裝
+3. 安裝完成後啟用它，左側功能區會出現攝影機圖示
+
+社群目錄的更新是自動的：只要外掛維持在目錄中，Obsidian 就會在有新版本時提示更新。
+
+### 手動安裝
+
+1. 開啟 [Releases](https://github.com/San4ez-Pun4ez/obsidian-camera-360link/releases)
+2. 從最新版本下載 `main.js`、`manifest.json` 與 `styles.css`
+3. 放進 `<你的儲存庫>/.obsidian/plugins/camera-link/`
+4. 到 **設定 → 社群外掛程式** 啟用 **Camera 360Link**
+
+### 從舊版升級
+
+外掛 id 改過兩次，原因是官方目錄的規則：`obsidian` 這個字被保留，而 id 只能用小寫字母
+與連字號，數字也不行。
+
+| 版本 | 外掛資料夾 |
+|---|---|
+| 0.7.2 以前 | `.obsidian/plugins/obsidian-camera-360link/` |
+| 0.7.3 | `.obsidian/plugins/camera-360link/` |
+| 0.7.4 以後 | `.obsidian/plugins/camera-link/` |
+
+設定值存在外掛資料夾裡的 `data.json`，換了 id 就等於從空白開始。把舊資料夾的
+`data.json` 複製一次到 `.obsidian/plugins/camera-link/`，再停用並刪除舊資料夾即可。
+
+<a id="zh-basic"></a>
+
+## 基本使用
+
+按下左側功能區的攝影機圖示、從命令面板開啟，或點筆記裡的 **📷 快速拍攝** 按鈕，右側就會
+出現拍攝面板。預覽畫面固定在面板上方，下面的設定區可以獨立捲動，因此調整雲台時畫面上
+一直看得到取景結果。
+
+| 控制項 | 作用 |
+|---|---|
+| **拍攝**（或 `Space`） | 拍一張，放進下方的縮圖列 |
+| **連拍** | 每一張都直接寫進筆記，附閃光提示與張數計數 |
+| **插入筆記** | 把整個拍攝工作階段寫進筆記的圖庫區塊 |
+| **範本** | 在筆記裡寫入 `camera-actions` 區塊與一個空圖庫 |
+| **清除工作階段** | 清空縮圖列並歸零連拍計數 |
+| **關閉 / 開啟攝影機** | 釋放裝置，但面板不關 |
+| **重新整理** | 重新列出攝影機並再要一次權限 |
+| **格線** | 在預覽上顯示三分法格線與中央十字 |
+
+在面板裡按 `Space` 就會拍一張。焦點在輸入框裡、或焦點在按鈕上時按空白鍵，則不會觸發
+拍攝。
+
+### 攝影機電源與自動啟動
+
+| 設定 | 預設 | 行為 |
+|---|---|---|
+| 開啟面板時啟動攝影機 | 開 | 關閉時面板進入待命，等按下按鈕才開 |
+| 對指定資料夾的筆記自動啟動 | 關 | 開啟這類筆記時自動開面板並啟動視訊 |
+| 離開這些資料夾時關閉攝影機 | 關 | 切換到清單外的筆記時釋放裝置 |
+
+資料夾清單是逐行輸入的多行欄位，例如 `📦 我的收藏`。子資料夾會自動納入，但共用前綴的
+隔壁資料夾（`Projects` 與 `ProjectsOld`）不會被誤判。
+
+外掛啟動時不會在背景做任何事：面板關著、資料夾規則也關著時，載入只讀取設定、註冊視圖、
+命令與兩個工作區事件。攝影機只在你要求時才開：由面板開，或由你啟用的資料夾規則開。
+
+### 攝影機控制
+
+面板只會顯示目前視訊軌真的回報的控制項，所以沒有 PTZ 的攝影機不會出現半個滑桿或箭頭。
+
+| 控制項 | 說明 |
+|---|---|
+| 平移、傾斜 | 雲台位置，透過 `applyConstraints` 套用 |
+| 變焦 | 以裝置單位回報；很多攝影機其實是感光元件裁切 |
+| 對焦模式與距離 | 自動 / 手動，距離以裝置範圍的百分比表示 |
+| 白平衡模式與色溫 | 自動 / 手動，克氏溫標在裝置範圍內 |
+| 亮度、對比 | 裝置有提供時才出現 |
+
+區塊最下方是 **還原預設值**，PTZ 區塊最上方是 **重設 PTZ**。兩者都會取消數位變焦
+（百分比裝置回到 `100`，倍率裝置回到 `1`）、把平移與傾斜歸中，並把對焦與白平衡交回
+自動——這是處理「按錯一次變焦、整場都軟掉」最快的方法。
+
+快門時間與 ISO 刻意不做：瀏覽器不把這些值開放給 UVC 攝影機，即使原廠軟體設得動。
+
+攝影機預設集可以把平移、傾斜、變焦、對焦與白平衡存成一個名字，一鍵還原。它們綁在
+攝影機的 **標籤** 上，因為 `deviceId` 每次連線都可能不同。
+
+### 檔案放在哪裡
+
+```
+Camera Captures/
+  我的專案/
+    筆記標題 (2026-01-01 10-00-00) №1.jpg
+  _raw/
+    我的專案/
+      筆記標題 (2026-01-01 10-00-00) №1.png
+```
+
+`Camera Captures` 是預設的根資料夾，可以改；`_raw` 放未處理的原圖，方便日後用別的預設
+重新輸出。選用 WebDAV 儲存時，同一個結構會建在你設定的伺服器資料夾裡。
+
+<a id="zh-gallery"></a>
+
+## 圖庫語法
+
+開啟 **拍攝後直接插入筆記** 之後，每一張照片都會直接寫進筆記的圖庫區塊。那個區塊其實是
+一個 Callout，但外掛的 CSS 把它的外觀整個拿掉——沒有標題列、沒有底色、沒有邊框、沒有
+內距——所以筆記裡看到的只有兩欄的照片格：
+
+```markdown
+## 📸 我的收藏照
+
+> [!cc-gallery]
+> ![[Camera Captures/PlayStation 1/tekken 3 №1.jpg|400]]
+>
+> ![[Camera Captures/PlayStation 1/tekken 3 №2.jpg|400]]
+```
+
+### 參數與規則
+
+| 部分 | 規則 |
+|---|---|
+| `> [!cc-gallery]` | 唯一支援的型別；大小寫不拘，可以整個空著 |
+| Callout 標題 | 可以寫，但永遠看不到——CSS 會隱藏標題列，所以它不是章節標題 |
+| 上方標題 | 任何層級、任何 emoji 都可以；**文件中已有的 Callout 優先於**設定裡的標題 |
+| 照片之間的 `>` | 不可省：Obsidian 會把連續的引用行併成同一個段落，而格線每個段落只放一個項目 |
+| 嵌入裡的 `\|400` | 單張寬度，來自 **嵌入寬度** 設定（0 表示不指定尺寸） |
+| `![[…]]` 與 `![…](…)` | 兩種都支援；wikilink 會保留寬度與點擊行為 |
+| Callout 數量 | 只有文件中 **第一個** 會收到照片 |
+
+用 Callout 是因為它的內容仍然照 markdown 解析：`![[...]]` 嵌入照樣運作，同時又給格線
+一個穩定的父元素。純嵌入沒辦法可靠地變成格線。
+
+### 刪除單張照片
+
+滑鼠移到照片上，角落會出現 `×`。按下後會問 **怎麼刪**：
+
+| 選項 | 筆記 | 檔案 |
+|---|---|---|
+| **只從筆記移除** | 連結消失 | 留在 `Camera Captures` 與 `_raw/` |
+| **從筆記與磁碟刪除** | 連結消失 | 與原圖一起移到 Obsidian 的垃圾桶 |
+
+安全的選項很重要：一張照片可能不適合這篇筆記，但還適合另一篇，或留著日後從原圖重新
+輸出。移除後多出來的空行也會一併清掉，不會愈刪愈多空白。
+
+### 一次刪除多張
+
+滑鼠移到圖庫上，按角落的 **選取照片**：
+
+1. 每張照片出現勾選框，直接點照片也能切換選取
+2. 下方出現一條精簡工具列：**已選：N**、**刪除所選（N）**、**取消選取**
+3. 確認視窗提供同樣的兩種模式，整批只對筆記寫入一次
+
+選錯了也不會痛：「只從筆記移除」把檔案留在原處，代價是復原一次筆記，而不是二十個檔案。
+
+### 從資料夾補齊圖庫
+
+命令 **從資料夾檔案補齊圖庫** 可以救回「照片在磁碟上、卻沒進筆記」的整場拍攝：
+
+1. 掃描 `Camera Captures/<筆記所在資料夾>/`
+2. 只留下檔名含有該筆記標題的檔案，不會把別篇的照片混進來
+3. 依 `№N` 編號的數值排序（`№2` 排在 `№10` 前面）
+4. 把筆記還沒提到的照片一次寫進去
+
+重複執行沒有副作用。選用 WebDAV 時，命令會直接說明伺服器端無法列目錄，而不是掃了本機
+儲存庫然後什麼都沒找到。
+
+<a id="zh-framing"></a>
+
+## 取景預設
+
+預設集決定「留下哪一塊畫面」，存檔尺寸就是那一塊的尺寸，因此照片裡永遠不會有黑邊。
+
+| 預設 | 3840×2160 會變成 | 保留範圍 |
+|---|---|---|
+| 原始 | 3840×2160 | 整個畫面 |
+| 16:9 | 3840×2160 | 不動，感光元件本來就是 16:9 |
+| 9:16 | 1215×2160 | 正中央的直條 |
+| 4:3 | **2880×2160** | 全高，左右各切掉 480 px |
+| 3:4 | 1620×2160 | 全高，較高的裁切 |
+| 3:2 | 3240×2160 | 全高，比 4:3 窄一點 |
+| 2:3 | 1440×2160 | 全高，直式 |
+| 1:1 | 2160×2160 | 全高，中央正方形 |
+
+兩種方向都列出來，是因為攝影機固定不動：躺在桌上的卡匣與立起來的紙盒需要不同的裁切。
+
+預設選擇器放在 **預覽正下方**，而不是設定頁：拍攝途中會在「拍盒子」與「拍光碟」之間
+切換比例，跑到設定頁去切會打斷節奏，而且看不到結果。預覽上會畫出取景框，按下快門前就
+知道會裁掉哪裡。
+
+> 取景預設是 *畫面比例*（八種，外加選用的擴充組）。五個 **位置預設**——平移、傾斜、
+> 變焦——是另一份清單，放在下面的 PTZ 章節。
+
+### 選用擴充組：紙盒與卡匣
+
+**加入紙盒與卡匣預設（第四到第九世代）** 預設關閉。開啟後會把真實媒體的精確比例加進
+選擇器，名稱裡的公釐就是物件的實際尺寸，比例由它換算而來。
+
+| 預設 | 尺寸 | 比例 |
+|---|---|---|
+| Jewel Case（PS1/Saturn/DC） | 142×125 mm | 1.136 |
+| DVD 盒（PS2/Xbox/Wii） | 135×190 mm | 0.711 |
+| Blu-ray 盒（PS3/PS4/PS5/Xbox One） | 135×171 mm | 0.789 |
+| Switch 盒 | 105×170 mm | 0.618 |
+| Longbox / Mega Drive 盒 | 125×178 mm | 0.702 |
+| 復古紙盒（SNES/N64） | 180×126 mm | 1.429 |
+| 掌機紙盒（GB/GBA/DS/3DS） | 126×126 / 137×124 mm | 1.000 |
+| 光碟（CD/DVD/BD） | ⌀ 120 mm | 1.000 |
+| 卡匣 N64 | 115×70 mm | 1.643 |
+| 卡匣 SNES/SFC | 136×86 mm | 1.581 |
+| 卡匣 Mega Drive | 108×68 mm | 1.588 |
+| 卡匣 GBA | 60×36 mm | 1.667 |
+| 卡匣 GB/GBC | 58×65 mm | 0.892 |
+
+擴充組是即時計算的，不會寫進設定：關掉就真的消失，再打開也回到同樣的順序。
+
+### 依資料夾自動切換預設
+
+設定裡的 **依資料夾自動選擇預設** 是一份 `資料夾 → 預設` 的規則清單。開啟筆記時，作用中
+的取景預設會切成該資料夾的規則：
+
+- 子資料夾繼承上層的規則
+- 愈具體的資料夾優先，所以 `收藏/PlayStation 1` 會蓋過 `收藏`
+- 共用前綴的隔壁資料夾不算符合：`PlayStation 2` 不會抓到 `PlayStation 2 Beta`
+- 指向擴充組預設的規則，只在擴充組開啟時才會生效
+
+預覽下方的選擇器與取景框會立即更新，切換時也會跳一則簡短通知。
+
+<a id="zh-ptz"></a>
+
+## PTZ 控制
+
+PTZ 區塊就在預覽下方：方向鍵、**重設 PTZ**、變焦滑桿，以及五個位置預設。每一部分只在
+連線的視訊軌真的有回報該軸線時才出現，所以固定式網路攝影機不會出現一整組按了也會被
+驅動程式拒絕的按鈕。
+
+### 一步有多大，為什麼是小數
+
+一次點擊等於「裝置回報範圍」的一個比例，在 **設定 → PTZ 與外部控制器** 裡調整：
+
+| 設定 | 預設 | 範圍 |
+|---|---|---|
+| 變焦步進 | 2 % | 0.1 % … 25 % |
+| 平移與傾斜步進 | 0.5 % | 0.1 % … 25 % |
+
+用百分比而不是原始單位，是因為同一家族的攝影機，變焦可能一台回報 `1..4`、另一台回報
+`100..400`，而 Insta360 Link 的平移範圍是 `-522000..522000`。固定幾千個單位，在某一台
+是三分之百分之，在另一台卻是四分之一個行程。
+
+步進 **刻意支援小數**：百萬級別的平移範圍，百分之一就是一眼看得出的大跳，所以滑桿以
+十分之一為單位（`0.1`、`0.2`、`0.5`），數值保留一位小數。驅動程式自己回報的最小步進
+永遠優先，所以一次點擊不會被捨入成零；結果也會削掉浮點尾巴（`0.1 + 0.2` 是
+`0.30000000000000004`，有些 UVC 驅動程式會直接拒絕）。
+
+每一條軸線都可以反向，給轉起來和你直覺相反的那顆旋鈕用。
+
+### 位置預設 1–5
+
+五個插槽，名稱在 **設定 → 位置預設 1–5** 裡改，位置本身則用面板上的
+**儲存目前位置** 記錄。**下一個預設** 與 **上一個預設** 會循環並跳過空插槽，所以把一顆
+鍵綁在「下一個」上，每次按都一定動得了攝影機，不會停在什麼都不會發生的插槽。
+
+<a id="zh-hotkeys"></a>
+
+## 快捷鍵
+
+外掛沒辦法訂閱「轉動」事件：Ulanzi D200 的按鍵或 Logitech Craft 的旋鈕設定檔只能送出
+一顆快捷鍵，而快捷鍵只能執行一個命令。所以整個 PTZ 介面被拆成一條一條的命令，一個方向
+一條，你在 **設定 → 快捷鍵** 裡綁定。
+
+| 命令 | 用途 |
+|---|---|
+| 開啟拍攝面板 | 顯示右側面板與即時預覽 |
+| 拍攝一張 | **需要時自動開面板**、啟動攝影機再拍 |
+| 插入工作階段照片到筆記 | 把這次工作階段的照片寫進筆記 |
+| 從資料夾檔案補齊圖庫 | 把磁碟上已有的照片依 `№N` 補進筆記 |
+| 插入筆記範本（按鈕與圖庫） | 在目前筆記寫入 `camera-actions` 區塊與空圖庫 |
+| 開啟或關閉攝影機 | 切換視訊，不動面板 |
+| 執行攝影機診斷（報告寫入筆記） | 把技術報告寫進儲存庫 |
+| 變焦拉近（步進）/ 變焦拉遠（步進） | 一次變焦步進，給旋鈕或按鍵用 |
+| 向左平移（步進）/ 向右平移（步進） | 一次水平步進 |
+| 向上傾斜（步進）/ 向下傾斜（步進） | 一次垂直步進 |
+| 重設 PTZ | 雲台歸中並取消數位變焦 |
+| 下一個預設 / 上一個預設 | 在五個插槽間循環，跳過空的 |
+| 套用預設 1 … 5 | 直接跳到某個插槽 |
+
+| 控制器手勢 | 命令 |
+|---|---|
+| 旋鈕往上 / 按鍵 | `變焦拉近（步進）` |
+| 旋鈕往下 / 按鍵 | `變焦拉遠（步進）` |
+| `Shift` + 旋鈕，或兩顆鍵 | `向左平移（步進）` / `向右平移（步進）` |
+| `Alt` + 旋鈕，或兩顆鍵 | `向上傾斜（步進）` / `向下傾斜（步進）` |
+| 單鍵 | `重設 PTZ` |
+| 重複按同一鍵 | `下一個預設` / `上一個預設` |
+| 五顆鍵 | `套用預設 1` … `套用預設 5` |
+
+快速旋轉一秒會產生上百個事件，而 UVC 驅動程式在 USB 上一次只處理一個
+`applyConstraints`。每按一下送一次請求，正是攝影機卡死的原因。所以外掛會把同一軸線的
+點擊加總，每 70 毫秒只送 **一次** constraint，攝影機只會走到你瞄準的位置，不會經過中間
+那九十九個。面板上的滾輪與命令面板的命令各自用一條佇列：Crown 的旋轉與 Stream Deck 的
+按鍵是不同的裝置，不該互相抵消。
+
+按鍵按下後，面板上的滑桿與方向鍵會立即同步，所以你看到的數字就是攝影機真正的位置。
+
+### 在預覽上滾動滾輪
+
+| 手勢 | 軸線 |
+|---|---|
+| 滾輪 | 變焦 |
+| `Shift` + 滾輪 | 平移 |
+| `Alt` + 滾輪 | 傾斜 |
+
+`Ctrl` 與 `Cmd` 留給 Obsidian。滑鼠在預覽上時，面板後面的筆記不會跟著捲動；整個手勢
+也可以在設定裡關掉。
+
+### 連拍模式
+
+動作列上的 **連拍** 切換鍵會改變快門的行為：不是先把照片收進縮圖列、再按「插入」，而是
+每一張立刻寫進筆記，編號照慣例的 `№N`。每拍一張預覽閃一下（`cc-flash`，是 CSS 動畫，
+不是行內樣式），面板下方累計本次工作階段已拍的張數。面板全程不搶焦點，這正是重點：一手
+在攝影機上、一手在快門上連拍。
+
+連拍是一項設定，重開 Obsidian 仍然有效。清除工作階段會把計數歸零。
+
+<a id="zh-bugs"></a>
+
+## 問題回報
+
+回報分成兩半：**診斷報告** 留在你自己的儲存庫裡，**問題回報** 只在你明確開啟後才會離開
+這台機器。
+
+### 診斷報告
+
+命令 **執行攝影機診斷（報告寫入筆記）** 會在儲存庫裡寫出
+**Camera 360Link Diagnostics.md**。對每一台能探測的攝影機，它會記錄實際拿到的解析度、
+`getSettings()`、`getCapabilities()`、有沒有 `takePhoto()`，以及靜態照與視訊影格各自的
+大小、格式與耗時。報告開頭會寫出產生它的外掛版本，讀自 `manifest.json`。
+
+虛擬攝影機預設跳過。報告是邊跑邊寫的：`started:` 開頭在探測第一台之前就落地，每台攝影機
+的區塊一量完就寫入，最後一行標記記錄最後完成的步驟，所以就算卡住，也看得出停在哪裡。
+
+### 回報前先看狀態列
+
+筆電上第一次 `getUserMedia` 有 **十五秒**，之後每一次備援有十秒：冷啟動的內建攝影機與
+USB 攝影機共用同一套 UVC 堆疊，常常比舊版的十秒更久。0.8.7 之後這個等待看得見——重試時
+狀態列會顯示「連線中…（第 2 次嘗試）」，所以漫長的啟動不會被誤認為面板當掉。
+
+### 問題回報
+
+**預設不收集、也不傳送任何東西。** 外掛只在記憶體裡保留本次工作階段的技術事件，不會寫進
+儲存庫；只有你自己打開開關，它才會離開這台機器。
+
+開關是 **設定 → 診斷與問題回報 → 攝影機失敗時自動送出問題回報**，全新安裝時是關的。打開
+之後旁邊會出現兩個按鈕：
+
+| 按鈕 | 作用 |
+|---|---|
+| **送出報告** | 把目前緩衝區送到外掛的 issue tracker，並顯示建立好的 Issue。失敗後、重開 Obsidian 前按最有用 |
+| **複製到剪貼簿** | 把同一份 markdown 放進剪貼簿，可以自己貼到訊息或 Issue 裡 |
+
+開著開關時，開不了攝影機的失敗會自己在背景回報，面板再用一則簡短通知確認。同一個失敗
+最多五分鐘回報一次：否則每次開面板都失敗的攝影機，會變成按一下就開一張 Issue。
+
+回報會建立帶 **`bug-report`** 標籤的 GitHub Issue，在
+[專案的 Issues 頁面](https://github.com/San4ez-Pun4ez/obsidian-camera-360link/issues?q=label%3Abug-report)
+可以看到全部回報。你也可以直接開一張新的 Issue，附上「複製到剪貼簿」的內容。
+
+#### 報告裡有什麼
+
+- 外掛版本與執行中 Obsidian 的 `apiVersion`
+- 作業系統，取自 `Platform`（`Windows`、`macOS`、`Linux`、行動或桌面）
+- 攝影機清單：`label`、是否為虛擬裝置，以及 `deviceId` 的前八個字元
+- 每一次啟動嘗試送出的 constraints，裝置 id 已縮短
+- `full`、`device`、`bare` 每一段嘗試花了多久、結果是什麼
+- `DOMException` 的名稱與訊息，保留瀏覽器原本的用字
+- PTZ 佇列結果與儲存寫入錯誤
+
+#### 報告裡絕對沒有什麼
+
+**沒有筆記標題、沒有筆記內容、沒有檔案路徑、沒有設定值。** 照片路徑、資料夾名稱、你打在
+筆記裡的任何字，都留在儲存庫裡；緩衝區只有攝影機與外掛做過的事。上面那份清單本身就是
+報告範本的一部分，所以在 Issue 裡看得到這個承諾。
+
+---
+
+## Licence
 
 MIT
