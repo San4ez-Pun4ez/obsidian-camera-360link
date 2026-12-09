@@ -15,7 +15,12 @@ import {
 	TOTAL_OPEN_BUDGET_MS,
 	waitForVideoReady,
 } from "../capture/stream";
-import { CameraFailure, CameraFailureKind, classifyCameraFailure } from "../capture/stream-fallback";
+import {
+	CameraFailure,
+	CameraFailureKind,
+	classifyCameraFailure,
+	shortenDeviceId,
+} from "../capture/stream-fallback";
 import { captureStill } from "../capture/photo";
 import {
 	applyCameraPreset,
@@ -69,6 +74,7 @@ export class CameraView extends ItemView {
 
 	private videoEl: HTMLVideoElement | null = null;
 	private statusEl: HTMLElement | null = null;
+	private retryEl: HTMLElement | null = null;
 	private targetEl: HTMLElement | null = null;
 	private stripEl: HTMLElement | null = null;
 	private controlsHost: HTMLElement | null = null;
@@ -184,6 +190,23 @@ export class CameraView extends ItemView {
 		this.gridBtn.addEventListener("click", () => void this.toggleGrid());
 
 		this.statusEl = top.createDiv({ cls: "cc-status", text: this.t("panel.starting") });
+
+		/*
+		 * The retry row belongs next to the status line, because that is where the
+		 * eye already is when an open fails. It is hidden until the camera turns out
+		 * to be held by another application: a button that is always present would
+		 * invite clicking it instead of reading the reason.
+		 *
+		 * The row is switched by a class, never by a style field, and `connect()` is
+		 * the same path the device selector and the power button take, so a retry
+		 * cannot drift away from a normal open.
+		 */
+		this.retryEl = top.createDiv({ cls: "cc-retry" });
+		const retryBtn = this.retryEl.createEl("button", {
+			text: this.t("panel.retry"),
+			cls: "cc-retry-btn mod-cta",
+		});
+		retryBtn.addEventListener("click", () => void this.connect());
 
 		this.stageEl = top.createDiv({ cls: "cc-stage" });
 		this.videoEl = this.stageEl.createEl("video", { cls: "cc-video" });
@@ -446,6 +469,7 @@ export class CameraView extends ItemView {
 		if (this.ptzHost) this.ptzHost.empty();
 		if (this.zoomBar) this.zoomBar.empty();
 		this.setStatus(this.t("panel.cameraStopped"));
+		this.setRetryVisible(false);
 		this.updatePowerButton();
 		this.applyFrameOverlay();
 	}
@@ -457,6 +481,18 @@ export class CameraView extends ItemView {
 	}
 
 	// ---------------------------------------------------------------- start-up failure
+
+	/**
+	 * Shows or hides the retry row.
+	 *
+	 * A class, not a style: `styles.css` owns the display value, so a theme can
+	 * change it and the review's static-style rule stays satisfied.
+	 */
+	private setRetryVisible(visible: boolean): void {
+		if (!this.retryEl) return;
+		if (visible) this.retryEl.addClass("is-on");
+		else this.retryEl.removeClass("is-on");
+	}
 
 	/**
 	 * The status line while the connection ladder works.
@@ -513,6 +549,37 @@ export class CameraView extends ItemView {
 		});
 		const tried = this.t("notice.cameraAttempts", { list: attempts.join(", ") });
 		return [head, this.failureHint(kind, afterMs), tried].join(" ");
+	}
+
+	/**
+	 * The one failure that is not really a failure of the plugin: the camera is
+	 * being captured by another application.
+	 *
+	 * Issue #3 was exactly this — `AbortError: Timeout starting video source` on the
+	 * first attempt, then two honest fallback timeouts — and the panel used to answer
+	 * with the generic "not responding", which sends the user to the USB cable. The
+	 * sentence now names the cause, the log records it once, and the retry button
+	 * saves a trip through the device selector.
+	 */
+	private inUseDetected(failure: CameraFailure, attempts: string[], deviceId: string | undefined): void {
+		this.setStatus(this.t("notice.cameraInUse"));
+		this.setRetryVisible(true);
+
+		const tried = this.t("notice.cameraAttempts", { list: attempts.join(", ") });
+		new Notice([this.t("notice.cameraInUse"), tried].join(" "), 12000);
+
+		/*
+		 * Recorded regardless of the debug switch: the buffer is in memory and holds
+		 * no user content, and "the camera was claimed" is the single most useful line
+		 * in a report that arrives later. The device id is masked the way every other
+		 * event masks it.
+		 */
+		this.plugin.log.record("camera", "camera_busy detected", {
+			device: shortenDeviceId(deviceId ?? ""),
+			name: failure.name,
+			message: (failure.message ?? "").slice(0, 120),
+			attempts: attempts.join(", ").slice(0, 120),
+		});
 	}
 
 	// ---------------------------------------------------------------- grid
@@ -909,6 +976,8 @@ export class CameraView extends ItemView {
 		stopStream(this.stream);
 		this.stream = null;
 		this.running = false;
+		// a retry starts from the same clean state as a first open
+		this.setRetryVisible(false);
 		this.setStatus(this.t("panel.connecting"));
 
 		const request = {
@@ -926,6 +995,24 @@ export class CameraView extends ItemView {
 		);
 
 		/*
+		 * "The camera is held by another application" is not a plugin failure and not
+		 * a dead cable, so it gets its own sentence, its own log line and a retry
+		 * button instead of the generic dead-end error.
+		 */
+		if (opened.status === "in-use") {
+			this.inUseDetected(opened.failure, opened.attempts, deviceId);
+			this.renderControls();
+			this.updatePowerButton();
+			void this.plugin.reportCameraFailure({
+				failure: opened.failure,
+				attempts: opened.log,
+				devices: this.devices,
+				request,
+			});
+			return;
+		}
+
+		/*
 		 * Both branches carry the browser's own failure and the attempts that led to
 		 * it, so the notice can name the cause: a privacy switch, a resolution the
 		 * driver refused, a device another process holds, or a camera that never
@@ -934,6 +1021,7 @@ export class CameraView extends ItemView {
 		if (opened.status !== "ok") {
 			const afterMs = opened.status === "busy" ? opened.afterMs : undefined;
 			this.setStatus(this.t("panel.cameraError", { error: describeFailure(opened.failure) }));
+			this.setRetryVisible(false);
 			new Notice(this.failureNotice(opened.failure, opened.attempts, afterMs), 12000);
 			this.renderControls();
 			this.updatePowerButton();
@@ -959,6 +1047,7 @@ export class CameraView extends ItemView {
 
 		this.stream = opened.stream;
 		this.running = true;
+		this.setRetryVisible(false);
 
 		if (this.videoEl) {
 			this.videoEl.srcObject = this.stream;
