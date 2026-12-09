@@ -11,7 +11,6 @@ import {
 	BACKUP_HEIGHT,
 	BACKUP_WIDTH,
 	buildAlternativeAttempt,
-	buildBlindAttemptForTesting,
 	buildStreamAttempts,
 	CAMERA_BUSY_PATTERN,
 	classifyCameraFailure,
