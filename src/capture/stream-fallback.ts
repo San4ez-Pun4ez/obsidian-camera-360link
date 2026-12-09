@@ -15,99 +15,116 @@ import { asRecord, numberIn, stringIn } from "./media";
  * module turns a thrown value into a named failure and decides whether a cheaper
  * set of constraints is worth trying.
  *
- * ## Why the deadline is fifteen seconds now
+ * ## The deadline story, in one place
  *
- * 0.8.5 shipped a ten second first attempt and a seven second one before that, and
- * a live test on a laptop still failed with
- * `Timeout — no answer from getUserMedia after 7002 ms`. A built-in laptop camera
- * next to an Insta360 Link has to share the UVC stack: switching a camera out of a
- * vendor mode, waking a cold sensor and renegotiating the link width routinely
- * takes longer than ten seconds on battery. The first attempt therefore gets
- * fifteen seconds, which is the only attempt that pays the cold start, and each
- * fallback gets less, because by then the device has already been woken once.
+ * 0.8.5 gave the first attempt ten seconds and a live test still died with
+ * `Timeout — no answer from getUserMedia after 7002 ms`: a cold laptop camera next
+ * to a USB camera shares one UVC stack and needs longer. 0.8.6 raised it to
+ * fifteen. 0.8.9 gave every rung its own budget and added the backup cameras.
  *
- * ## Why the ladder reports what it is doing (0.8.7)
+ * 0.8.10 made the first ask cheap instead of making it patient — see the next
+ * section — so the fifteen-second constant is now only the *base* the budgets are
+ * scaled against, not a rung any more.
  *
- * Fifteen seconds of a status line that only says "Connecting…" is
- * indistinguishable from a frozen panel. `openWithFallback` therefore tells its
- * caller when each attempt starts, with the attempt number, the constraint family
- * and an already shortened device id, so the panel can print "Connecting…
- * (attempt 2)" and the debug buffer can record `attempt_start`. The visual and the
- * log come from the same event, so they can never disagree about which attempt
- * failed.
+ * ## Why the first rung asks for 720p (0.8.10)
+ *
+ * The live sessions behind issues #4–#11 all open the same way: `full` asks for
+ * 3840×2160@30 and the driver aborts after exactly ~10 000 ms with
+ * `AbortError: Timeout starting video source`, and from that moment the media stack
+ * of the process stops answering at all — even for the built-in camera and for a
+ * second Link. Starting at 4K is therefore not a slow path, it is a path that can
+ * poison the rest of the process.
+ *
+ * `safe-start` inverts the order: open at 1280×720, which every UVC driver manages,
+ * and *then* ask the live track for the configured resolution through
+ * `applyConstraints`. The track is already open, so the negotiation is a
+ * renegotiation rather than a cold start:
+ *
+ * - it succeeds → the session runs at the configured resolution, `resolution_upgrade ok`;
+ * - it fails or times out → the stream **stays open at 720p**, `resolution_upgrade_failed`,
+ *   and no fallback rung runs. A working 720p session beats a broken 4K attempt.
+ *
+ * `full` no longer exists as a rung: the resolution is negotiated on the open
+ * track, not by re-opening the device.
  *
  * ## Why "busy" is its own outcome (0.8.8)
  *
- * Issue #3 carried a real log from an Insta360 Link 2 Pro: the first attempt died
- * with `AbortError: Timeout starting video source tookMs=10057`, and the two
- * fallbacks then timed out as well. That signature is not a slow sensor — a slow
- * sensor eventually answers, while a camera that is being captured by another
- * process never does. Chromium gives the same condition two spellings
- * (`AbortError` with "Timeout starting video source" during start, or
- * `NotReadableError` with "Could not start video source" when the open itself is
- * refused), and neither is a `Timeout`: the deadline never expired, the device was
- * simply unavailable.
+ * A camera claimed by another process produces `AbortError` ("Timeout starting
+ * video source") or `NotReadableError` ("Could not start video source"), and
+ * neither is a `Timeout`: the deadline never expired, the device was unavailable.
+ * That verdict gets its own sentence and a retry button in the panel.
  *
- * ## Why the ladder grew a backup-camera rung (0.8.9)
+ * ## Why the ladder stops after two silent attempts (0.8.10)
  *
- * The 0.8.8 session behind issues #4–#7 showed a failure mode 0.8.8 could name but
- * not survive: after the first `AbortError` the whole media stack stopped
- * answering, so `device` *and* `bare` both timed out — and `bare` with a stale
- * `deviceId` still resolves to that same broken device on some drivers. Two things
- * follow, and both are implemented here:
+ * The same sessions show what a wedged stack looks like from the plugin's side:
+ * attempt two and attempt three both end in "no answer" without a single byte from
+ * the browser, and every further rung burns its whole budget to learn the same
+ * thing. Two consecutive silent attempts are therefore taken as "the media stack is
+ * wedged": the ladder stops, the panel asks for a full restart of Obsidian, and
+ * about half a minute of dead waiting disappears from the log.
  *
- * 1. **`device-low`** asks the *same* camera for 1280×720 instead of 3840×2160. A
- *    firmware that fails the 4K negotiation sometimes starts instantly at 720p.
- * 2. **`other`** tries the *other* cameras from a freshly enumerated list, because
- *    "any working camera beats a dialog that says not responding" was only true
- *    when `bare` actually reached a different device.
- *
- * Between two attempts the caller is given a chance to settle the device and
- * re-enumerate it (see `SettleHook`): a UVC node that was released a moment ago
- * refuses the next open, and the device list of a replugged camera changes.
+ * An attempt that *answers* — even with `NotReadableError` — resets the streak: a
+ * refusal is information, silence is not.
  *
  * ## Why one chain at a time (0.8.9)
  *
- * The same session showed `attempt_start` events of *different* open calls
- * interleaved: a fast second open started while the first was still waiting for a
- * device that never answers, so two ladders competed for the same camera and each
- * made the other worse. `SingleFlight` collapses a concurrent request onto the
- * running chain — the shape `PtzQueue` already uses for wheel input.
+ * A fast second open used to start a rival ladder while the first was still waiting
+ * for a device that never answers, so two chains competed for the same camera.
+ * `SingleFlight` collapses a concurrent request onto the running chain — the shape
+ * `PtzQueue` already uses for wheel input.
  */
 
 /**
- * How long the very first attempt is given.
+ * The base deadline the ladder budgets are scaled against.
  *
- * Fifteen seconds: a cold laptop camera plus a USB camera on the same controller
- * needs it, and the cost of waiting is a slower start, while the cost of giving up
- * early is a session that never begins.
+ * Fifteen seconds: it is what a cold laptop camera needed in 0.8.6, and it stays
+ * the reference for `attemptBudgetFor`. No rung uses it verbatim any more — the
+ * first rung is `safe-start` at ten seconds.
  */
 export const FIRST_ATTEMPT_TIMEOUT_MS = 15000;
 
 /**
- * How long a fallback attempt is given.
+ * The nominal value of the plain fallback rung.
  *
- * Ten seconds. Kept as the nominal value of the device-only rung; every rung has
- * its own budget in `ATTEMPT_BUDGETS` since 0.8.9.
+ * Kept as a published constant because `OPEN_TIMEOUT_MS` and the tests refer to it;
+ * every rung has its own budget in `ATTEMPT_BUDGETS` since 0.8.9.
  */
 export const FALLBACK_ATTEMPT_TIMEOUT_MS = 10000;
 
 /**
- * The fallback budget as a share of the first one, so a caller that passes its own
- * base deadline (the tests pass a few milliseconds) keeps the same proportions
- * instead of waiting ten real seconds per retry.
+ * The fallback budget as a share of the base, so a caller that passes its own
+ * smaller deadline keeps the same proportions instead of waiting ten real seconds.
  */
 export const FALLBACK_BUDGET_SHARE = FALLBACK_ATTEMPT_TIMEOUT_MS / FIRST_ATTEMPT_TIMEOUT_MS;
 
 /**
+ * The resolution the first rung asks for.
+ *
+ * 1280×720 at 30 fps: the cheapest thing every UVC driver can start. The configured
+ * resolution is negotiated afterwards on the live track, which is the whole point
+ * of 0.8.10.
+ */
+export const SAFE_START_WIDTH = 1280;
+export const SAFE_START_HEIGHT = 720;
+
+/**
  * The resolution the backup rungs ask for.
  *
- * 1280×720 at 30 fps. A UVC driver that will not start a 4K stream still starts a
- * 720p one, and a photo of a cartridge on a desk is useful at 720p — a session
+ * The same 720p: a driver that will not start the configured resolution still
+ * starts this, and a photo of a cartridge on a desk is useful at 720p — a session
  * that never begins is not.
  */
-export const BACKUP_WIDTH = 1280;
-export const BACKUP_HEIGHT = 720;
+export const BACKUP_WIDTH = SAFE_START_WIDTH;
+export const BACKUP_HEIGHT = SAFE_START_HEIGHT;
+
+/**
+ * How long the renegotiation to the configured resolution may take.
+ *
+ * Eight seconds. The track is already streaming, so this is not a cold start; a
+ * driver that has not renegotiated by then is not going to, and the session
+ * continues at 720p.
+ */
+export const UPGRADE_TIMEOUT_MS = 8000;
 
 /**
  * How many alternative cameras the `other` rungs may try.
@@ -117,6 +134,14 @@ export const BACKUP_HEIGHT = 720;
  * on drivers that were never going to work.
  */
 export const MAX_ALTERNATIVE_ATTEMPTS = 2;
+
+/**
+ * How many silent attempts in a row mean "the media stack is wedged".
+ *
+ * Two. The sessions in issues #4–#11 never show a third attempt answering after
+ * two silent ones, and each further rung costs its full budget to confirm it.
+ */
+export const WEDGE_TIMEOUT_STREAK = 2;
 
 /**
  * How long the media stack is left alone between two attempts.
@@ -131,11 +156,11 @@ export const SETTLE_DELAY_MS = 500;
 /**
  * The nominal deadline of each rung, before scaling.
  *
- * `full` is the cold start and pays for waking the sensor; `bare` is the last
- * resort and should not hold the panel for ten more seconds.
+ * `safe-start` is cheap and gets ten seconds — more than enough for 720p on a cold
+ * sensor. `bare` is the last resort and should not hold the panel for another ten.
  */
 export const ATTEMPT_BUDGETS: Record<StreamAttemptId, number> = {
-	full: 15000,
+	"safe-start": 10000,
 	device: 10000,
 	"device-low": 8000,
 	other: 8000,
@@ -163,7 +188,7 @@ export function attemptBudget(index: number, baseMs: number): number {
  * The deadline for one rung of the ladder.
  *
  * A caller that passes the shipped 15 s base gets the nominal budgets verbatim
- * (15 / 10 / 8 / 8 / 5). A caller that passes a few milliseconds — every unit test
+ * (10 / 10 / 8 / 8 / 5). A caller that passes a few milliseconds — every unit test
  * does — gets the same shape compressed into that base, so a test ladder still
  * finishes instantly instead of waiting half a minute.
  */
@@ -213,7 +238,7 @@ export type CameraFailureKind =
 
 /** one attempt, and what came of it, kept for the diagnostics report */
 export interface AttemptLog {
-	/** `full`, `device`, `device-low`, `other` or `bare` */
+	/** `safe-start`, `device`, `device-low`, `other` or `bare` */
 	id: string;
 	/** `ok`, `error` or `timeout` */
 	outcome: string;
@@ -228,7 +253,7 @@ export interface AttemptLog {
 }
 
 /** the rungs of the ladder, most specific first */
-export type StreamAttemptId = "full" | "device" | "device-low" | "other" | "bare";
+export type StreamAttemptId = "safe-start" | "device" | "device-low" | "other" | "bare";
 
 /** one set of constraints to try */
 export interface StreamAttempt {
@@ -281,6 +306,22 @@ export function attemptStartData(progress: AttemptProgress): Record<string, stri
 	return data;
 }
 
+/** the payload of one `resolution_upgrade` debug event, ok or failed */
+export function upgradeEventData(report: UpgradeReport): Record<string, string | number> {
+	const data: Record<string, string | number> = {
+		status: report.status,
+		width: report.width,
+		height: report.height,
+		fps: report.fps,
+		tookMs: report.afterMs,
+	};
+	if (report.error) {
+		data.name = report.error.name.slice(0, 60);
+		data.message = report.error.message.slice(0, 160);
+	}
+	return data;
+}
+
 /** what the caller may do between two attempts */
 export interface SettleContext {
 	/** how many attempts have failed so far */
@@ -318,6 +359,8 @@ export type FallbackResult =
 			afterMs: number;
 			/** true when no attempt answered at all: the media stack is wedged */
 			wedge: boolean;
+			/** the rungs the early exit left untried, in ladder order */
+			unfinished: StreamAttemptId[];
 	  }
 	| { status: "in-use"; failure: CameraFailure; attempts: AttemptLog[]; afterMs: number };
 
@@ -432,12 +475,12 @@ export function shouldRetryWithFallback(name: string): boolean {
 
 /** the fixed part of the ladder, before the backup rungs are known */
 function fixedAttempts(options: OpenStreamOptions): StreamAttempt[] {
-	const full: MediaTrackConstraints = {
-		width: { ideal: options.width },
-		height: { ideal: options.height },
+	const safeStart: MediaTrackConstraints = {
+		width: { ideal: SAFE_START_WIDTH },
+		height: { ideal: SAFE_START_HEIGHT },
 		frameRate: { ideal: 30 },
 	};
-	if (options.deviceId) full.deviceId = { exact: options.deviceId };
+	if (options.deviceId) safeStart.deviceId = { exact: options.deviceId };
 
 	const device: MediaTrackConstraints = options.deviceId
 		? { deviceId: { exact: options.deviceId } }
@@ -449,7 +492,7 @@ function fixedAttempts(options: OpenStreamOptions): StreamAttempt[] {
 	if (options.deviceId) deviceLow.deviceId = { exact: options.deviceId };
 
 	return [
-		{ id: "full", constraints: { audio: false, video: full }, device: options.deviceId },
+		{ id: "safe-start", constraints: { audio: false, video: safeStart }, device: options.deviceId },
 		{ id: "device", constraints: { audio: false, video: device }, device: options.deviceId },
 		{ id: "device-low", constraints: { audio: false, video: deviceLow }, device: options.deviceId },
 	];
@@ -458,14 +501,13 @@ function fixedAttempts(options: OpenStreamOptions): StreamAttempt[] {
 /**
  * The ladder of attempts, most specific first.
  *
- * 1. `full` — the device, the requested resolution and 30 fps. This is what the
- *    settings asked for, and on a good camera it is the only attempt made.
- * 2. `device` — the device only. A driver that cannot do 3840×2160 still streams
- *    at whatever it can; a stale resolution therefore costs one retry, not the
- *    whole session.
- * 3. `device-low` — the same device at 1280×720. A firmware that fails the 4K
- *    negotiation (the suspected cause in issues #4–#7) often starts instantly at
- *    720p.
+ * 1. `safe-start` — the device at 1280×720@30. Cheap, and the only rung that
+ *    touches a cold sensor. The configured resolution is negotiated on the live
+ *    track afterwards (`upgradeToTargetResolution`), never by reopening the device.
+ * 2. `device` — the device only, no resolution constraint at all. A driver that
+ *    refuses every explicit size still streams at whatever it can.
+ * 3. `device-low` — the same device at 1280×720 explicitly, for a driver that
+ *    wants a size but cannot do the configured one.
  * 4. `other` — each alternative camera, at most `MAX_ALTERNATIVE_ATTEMPTS`, added
  *    by `openWithFallback` once the fixed rungs are exhausted and the device list
  *    has been refreshed.
@@ -562,6 +604,152 @@ export function stopTracksQuietly(stream: MediaStream | null | undefined): void 
 			/* already stopped */
 		}
 	}
+}
+
+// ------------------------------------------------------------------ resolution upgrade
+
+/**
+ * The part of a video track the upgrade touches.
+ *
+ * Narrowed to two methods so a test can hand in a plain object: `applyConstraints`
+ * is the renegotiation, `getSettings` is the only honest source for "what the
+ * driver really granted".
+ */
+export interface TrackLike {
+	applyConstraints?: (constraints: MediaTrackConstraints) => Promise<void>;
+	getSettings?: () => MediaTrackSettings;
+}
+
+/** the part of a stream the upgrade touches */
+export interface StreamLike {
+	getVideoTracks?: () => TrackLike[];
+}
+
+/** what a renegotiation produced, with the settings the track ended up at */
+export interface UpgradeReport {
+	/** `ok` upgraded, `failed` stayed at the safe resolution, `skipped` nothing to do */
+	status: "ok" | "failed" | "skipped";
+	width: number;
+	height: number;
+	fps: number;
+	afterMs: number;
+	/** the browser's words, present only when the status is `failed` */
+	error?: CameraFailure;
+}
+
+/** width, height and frame rate as the live track reports them right now */
+function trackSettingsOf(track: TrackLike | null): { width: number; height: number; fps: number } {
+	let settings: Record<string, unknown> | null = null;
+	try {
+		settings = asRecord(track && track.getSettings ? track.getSettings() : null);
+	} catch {
+		settings = null;
+	}
+	const width = numberIn(settings, "width");
+	const height = numberIn(settings, "height");
+	const fps = numberIn(settings, "frameRate");
+	return {
+		width: width ?? 0,
+		height: height ?? 0,
+		fps: fps === undefined ? 0 : Math.round(fps),
+	};
+}
+
+/**
+ * Asks the already-open track for the configured resolution.
+ *
+ * This is the second half of `safe-start`, and the reason no `full` rung exists any
+ * more: the device is open, so the driver is renegotiating a live stream instead of
+ * starting a cold one at 4K — the operation that aborts in issues #4–#11.
+ *
+ * Three outcomes, and only one of them is a failure:
+ *
+ * - `ok` — `applyConstraints` resolved and the track reports the new size;
+ * - `failed` — it threw or did not answer within `UPGRADE_TIMEOUT_MS`. The stream is
+ *   **not** stopped and no fallback rung runs: 720p that works beats 4K that does not;
+ * - `skipped` — there is nothing to do: no video track, no `applyConstraints`, or the
+ *   configured resolution is not larger than the safe start.
+ *
+ * Never throws, and never checks `navigator`: the caller passes the stream it just
+ * opened.
+ */
+export async function upgradeToTargetResolution(
+	stream: StreamLike | null,
+	target: { width: number; height: number },
+	timeoutMs: number = UPGRADE_TIMEOUT_MS,
+): Promise<UpgradeReport> {
+	const started = performance.now();
+	const elapsed = (): number => Math.round(performance.now() - started);
+
+	let track: TrackLike | null = null;
+	try {
+		const tracks = stream?.getVideoTracks?.() ?? [];
+		track = tracks.length ? tracks[0] : null;
+	} catch {
+		track = null;
+	}
+
+	const before = trackSettingsOf(track);
+	const skip = (): UpgradeReport => ({
+		status: "skipped",
+		width: before.width,
+		height: before.height,
+		fps: before.fps,
+		afterMs: elapsed(),
+	});
+
+	if (!track || typeof track.applyConstraints !== "function") return skip();
+	// the configured size is not larger than the safe start: nothing to negotiate
+	if (target.width <= SAFE_START_WIDTH && target.height <= SAFE_START_HEIGHT) return skip();
+
+	const constraints: MediaTrackConstraints = {
+		width: { ideal: target.width },
+		height: { ideal: target.height },
+	};
+
+	const settled = (async (): Promise<CameraFailure | null> => {
+		try {
+			await track.applyConstraints?.(constraints);
+			return null;
+		} catch (error) {
+			return describeCameraError(error);
+		}
+	})();
+
+	let timer: number | undefined;
+	const deadline = new Promise<CameraFailure>((resolve) => {
+		timer = globalThis.setTimeout(() => {
+			resolve({
+				name: "Timeout",
+				message: "no answer from applyConstraints after " + Math.round(timeoutMs) + " ms",
+			});
+		}, timeoutMs) as unknown as number;
+	});
+
+	const failure = await Promise.race([settled, deadline]);
+	if (timer !== undefined) globalThis.clearTimeout(timer);
+
+	const after = trackSettingsOf(track);
+	const report: UpgradeReport = {
+		status: failure ? "failed" : "ok",
+		// a driver that does not report settings keeps the size it had
+		width: after.width || before.width,
+		height: after.height || before.height,
+		fps: after.fps || before.fps,
+		afterMs: elapsed(),
+	};
+	if (failure) report.error = failure;
+	return report;
+}
+
+/**
+ * Whether two silent attempts in a row should end the ladder.
+ *
+ * Separate and pure so the rule is readable and testable on its own: it is a count
+ * of consecutive timeouts, not of failures, because a refusal is an answer.
+ */
+export function isWedged(streak: number): boolean {
+	return streak >= WEDGE_TIMEOUT_STREAK;
 }
 
 /**
@@ -688,11 +876,12 @@ async function runAttempt(
  * attempt number on screen and into the debug buffer. Both callbacks are wrapped:
  * reporting is cosmetic and must never break a ladder the user is waiting on.
  *
- * A busy camera is remembered: the first attempt that carries the "claimed by
- * another process" signature decides the verdict, even when the later attempts
- * merely ran out of time. The ladder is not shortened for it — a device released
- * between two attempts is a session that starts — only the final state changes from
- * `busy` (timeout) to `in-use`.
+ * Two rules decide the verdict:
+ *
+ * - a busy camera is remembered: the first attempt carrying the "claimed by another
+ *   process" signature decides it, even when later attempts merely ran out of time;
+ * - two silent attempts in a row end the ladder, because a wedged media stack never
+ *   answers again and every further rung only burns its budget (0.8.10).
  */
 export async function openWithFallback(
 	options: OpenStreamOptions,
@@ -713,10 +902,24 @@ export async function openWithFallback(
 	let waitedMs = 0;
 	let tailBuilt = false;
 	let index = 0;
+	let silentStreak = 0;
+	let earlyExit = false;
 
 	/** the pinned camera is never offered as its own backup */
 	const usableAlternatives = (list: AlternativeDevice[]): AlternativeDevice[] =>
 		list.filter((item) => item.deviceId && item.deviceId !== options.deviceId);
+
+	/** the rungs this cycle never got to, in the order they would have run */
+	const unfinishedRungs = (): StreamAttemptId[] => {
+		const remaining: StreamAttemptId[] = queue.map((attempt) => attempt.id);
+		if (!tailBuilt) {
+			for (let i = 0; i < Math.min(usableAlternatives(alternatives).length, MAX_ALTERNATIVE_ATTEMPTS); i += 1) {
+				remaining.push("other");
+			}
+			remaining.push("bare");
+		}
+		return remaining;
+	};
 
 	while (true) {
 		if (!queue.length) {
@@ -770,6 +973,7 @@ export async function openWithFallback(
 		}
 
 		if (outcome.kind === "timeout") {
+			silentStreak += 1;
 			lastFailure = timeoutFailure(outcome.afterMs);
 			waitedMs = outcome.afterMs;
 			log.push({
@@ -780,7 +984,19 @@ export async function openWithFallback(
 				afterMs: outcome.afterMs,
 				constraints,
 			});
+
+			/*
+			 * Two silent attempts in a row mean the media stack is wedged: no further
+			 * rung has ever answered after that point, and each of them would cost its
+			 * whole budget to confirm the same silence.
+			 */
+			if (isWedged(silentStreak)) {
+				earlyExit = true;
+				break;
+			}
 		} else {
+			// a refusal is an answer, so the silence counter starts over
+			silentStreak = 0;
 			lastFailure = outcome.failure;
 			// the first claimed-device signature decides the verdict for the whole cycle
 			if (!busyFailure && isCameraBusyFailure(outcome.failure)) busyFailure = outcome.failure;
@@ -817,15 +1033,22 @@ export async function openWithFallback(
 		return { status: "in-use", failure: busyFailure, attempts: log, afterMs: waitedMs };
 	}
 
-	const wedge = log.length > 0 && log.every((attempt) => attempt.outcome === "timeout");
+	const wedge = earlyExit || (log.length > 0 && log.every((attempt) => attempt.outcome === "timeout"));
 	if (lastFailure.name === "Timeout" || wedge) {
 		const failure = lastFailure.name === "Timeout" ? lastFailure : timeoutFailure(waitedMs);
-		return { status: "busy", failure, attempts: log, afterMs: waitedMs, wedge };
+		return {
+			status: "busy",
+			failure,
+			attempts: log,
+			afterMs: waitedMs,
+			wedge,
+			unfinished: earlyExit ? unfinishedRungs() : [],
+		};
 	}
 	return { status: "error", failure: lastFailure, attempts: log };
 }
 
-/** `full:ok, device:OverconstrainedError` — one line for the report */
+/** `safe-start:ok, device:OverconstrainedError` — one line for the report */
 export function describeAttempts(attempts: AttemptLog[]): string {
 	return attempts.map((attempt) => attempt.id + ":" + attempt.outcome).join(", ");
 }
