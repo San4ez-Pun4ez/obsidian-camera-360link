@@ -156,7 +156,7 @@ async function settleBetweenAttempts(context: SettleContext): Promise<Alternativ
 	await new Promise<void>((resolve) => {
 		globalThis.setTimeout(resolve, SETTLE_DELAY_MS);
 	});
-	return listVideoInputs(context.device);
+	return listVideoInputs(context.rawDeviceId);
 }
 
 /**
