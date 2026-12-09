@@ -7,9 +7,11 @@ import {
 	attemptStartData,
 	AttemptProgress,
 	buildStreamAttempts,
+	CAMERA_BUSY_PATTERN,
 	classifyCameraFailure,
 	describeAttempts,
 	describeCameraError,
+	isCameraBusyFailure,
 	openWithFallback,
 	shouldRetryWithFallback,
 	shortenDeviceId,
@@ -192,12 +194,25 @@ test("every attempt failing ends in one reported failure", async () => {
 		1000,
 	);
 
-	assert.equal(result.status, "error");
+	assert.equal(result.status, "in-use", "a claimed device is its own outcome now");
 	assert.equal(result.attempts.length, 3);
-	if (result.status === "error") {
+	if (result.status === "in-use") {
 		assert.equal(result.failure.name, "NotReadableError");
 		assert.equal(result.failure.message, "Could not start video source");
 	}
+});
+
+test("a driver refusal that is not about another process stays a plain error", async () => {
+	const result = await openWithFallback(
+		OPTIONS,
+		async () => {
+			throw domError("OverconstrainedError", "Cannot satisfy constraints");
+		},
+		1000,
+	);
+
+	assert.equal(result.status, "error", "an unsatisfiable request is not a busy camera");
+	if (result.status === "error") assert.equal(result.failure.name, "OverconstrainedError");
 });
 
 test("a camera that never answers is reported as a timeout, not as busy hardware", async () => {
@@ -260,7 +275,7 @@ test("every rung of the ladder announces itself, counting from one", async () =>
 		(progress) => seen.push(progress),
 	);
 
-	assert.equal(result.status, "error");
+	assert.equal(result.status, "in-use");
 	assert.deepEqual(
 		seen.map((progress) => progress.index),
 		[1, 2, 3],
@@ -403,4 +418,127 @@ test("both dictionaries define the attempt key with its placeholder", () => {
 		source.includes('"panel.connectingAttempt": "Подключение… (попытка {n})"'),
 		"the Russian string changed or lost its placeholder",
 	);
+});
+
+// ------------------------------------------------------------ camera in use (0.8.8)
+
+test("the two spellings of a claimed camera are recognised", () => {
+	// the exact signature from issue #3: a claimed UVC node, not a slow one
+	assert.equal(
+		isCameraBusyFailure({ name: "AbortError", message: "Timeout starting video source tookMs=10057" }),
+		true,
+	);
+	assert.equal(isCameraBusyFailure({ name: "NotReadableError", message: "Could not start video source" }), true);
+	assert.equal(isCameraBusyFailure({ name: "TrackStartError", message: "" }), true, "legacy spelling of the same");
+	assert.equal(isCameraBusyFailure({ name: "NotReadableError", message: "" }), true, "the name alone is enough");
+	assert.equal(
+		isCameraBusyFailure({ name: "Error", message: "COULD NOT START VIDEO SOURCE" }),
+		true,
+		"matched case-insensitively, wherever it appears",
+	);
+});
+
+test("a failure that is not about another process is not mistaken for one", () => {
+	assert.equal(
+		isCameraBusyFailure({ name: "Timeout", message: "no answer from getUserMedia after 10057 ms" }),
+		false,
+		"a synthetic deadline is our own timeout, not a claimed device",
+	);
+	assert.equal(isCameraBusyFailure({ name: "NotAllowedError", message: "Permission denied" }), false);
+	assert.equal(isCameraBusyFailure({ name: "OverconstrainedError", message: "Cannot satisfy constraints" }), false);
+	assert.equal(
+		isCameraBusyFailure({ name: "AbortError", message: "The play() request was interrupted" }),
+		false,
+		"an AbortError without the start-up text is something else",
+	);
+	assert.equal(CAMERA_BUSY_PATTERN.test("Timeout starting video source tookMs=10057"), true);
+});
+
+test("the log of issue #3 ends as in-use, not as a timeout", async () => {
+	let calls = 0;
+	const result = await openWithFallback(
+		OPTIONS,
+		async () => {
+			calls += 1;
+			// the first attempt is aborted the way a claimed device aborts it
+			if (calls === 1) throw domError("AbortError", "Timeout starting video source tookMs=10057");
+			// the fallbacks then simply never answer
+			return new Promise<MediaStream>(() => {
+				/* stalled */
+			});
+		},
+		20,
+	);
+
+	assert.equal(result.status, "in-use");
+	assert.equal(result.attempts.length, 3, "the ladder is unchanged");
+	assert.equal(result.attempts[0].detail, "AbortError");
+	assert.equal(result.attempts[1].outcome, "timeout", "the fallbacks still timed out honestly");
+	if (result.status === "in-use") {
+		assert.equal(result.failure.name, "AbortError");
+		assert.match(result.failure.message, /Timeout starting video source/);
+	}
+});
+
+test("one busy attempt decides the verdict even when the rest are timeouts", async () => {
+	let calls = 0;
+	const result = await openWithFallback(
+		OPTIONS,
+		async () => {
+			calls += 1;
+			if (calls === 3) throw domError("NotReadableError", "Could not start video source");
+			return new Promise<MediaStream>(() => {
+				/* stalled */
+			});
+		},
+		20,
+	);
+
+	assert.equal(result.status, "in-use", "any busy attempt of the cycle wins over the timeout total");
+});
+
+test("a busy camera that is released between attempts still opens", async () => {
+	let calls = 0;
+	const result = await openWithFallback(
+		OPTIONS,
+		async () => {
+			calls += 1;
+			if (calls === 1) throw domError("NotReadableError", "Could not start video source");
+			return fakeStream();
+		},
+		1000,
+	);
+
+	assert.equal(result.status, "ok", "the ladder is not shortened for a busy camera");
+	assert.equal(describeAttempts(result.attempts), "full:error, device:ok");
+});
+
+test("the in-use sentence and the retry label exist in both locales", () => {
+	assert.equal(
+		translate("en", "notice.cameraInUse"),
+		"Camera is in use by another application. Close it and try again",
+	);
+	assert.equal(translate("ru", "notice.cameraInUse"), "Камера занята другим приложением. Закройте его и повторите");
+	assert.equal(translate("en", "panel.retry"), "Retry");
+	assert.equal(translate("ru", "panel.retry"), "Повторить");
+
+	const source = readFileSync(join(process.cwd(), "src/i18n.ts"), "utf8");
+	for (const key of ["notice.cameraInUse", "panel.retry"]) {
+		const pattern = new RegExp('"' + key.replace(/\./g, "\\.") + '":', "g");
+		assert.equal((source.match(pattern) ?? []).length, 2, key + " has to exist once per locale");
+	}
+});
+
+test("the panel wires the message, the retry button and the busy log line", () => {
+	const view = readFileSync(join(process.cwd(), "src/ui/CameraView.ts"), "utf8");
+
+	assert.ok(view.includes('"camera_busy detected"'), "the debug event is missing");
+	assert.ok(view.includes('this.t("notice.cameraInUse")'), "the sentence is not shown");
+	assert.ok(view.includes('this.t("panel.retry")'), "the button has no label");
+	assert.ok(view.includes("setRetryVisible(true)"), "the button is never revealed");
+	assert.ok(view.includes("shortenDeviceId(deviceId"), "the logged device id is not masked");
+	assert.ok(view.includes('opened.status === "in-use"'), "the outcome is not handled");
+
+	const css = readFileSync(join(process.cwd(), "styles.css"), "utf8");
+	assert.ok(css.includes(".cc-retry.is-on"), "the retry row has no visible state");
 });
