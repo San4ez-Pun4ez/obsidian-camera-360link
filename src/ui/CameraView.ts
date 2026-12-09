@@ -14,6 +14,7 @@ import {
 	stopStream,
 	streamInfo,
 	TOTAL_OPEN_BUDGET_MS,
+	upgradeEventData,
 	waitForVideoReady,
 } from "../capture/stream";
 import {
@@ -1079,6 +1080,18 @@ export class CameraView extends ItemView {
 			 * the stuck requests live in the same renderer process).
 			 */
 			const wedged = opened.status === "busy" && opened.wedge;
+			/*
+			 * Two silent attempts in a row end the ladder in 0.8.10, so this event is what
+			 * explains a short attempt list in a later report: the rungs below were never
+			 * tried, on purpose, because a wedged media stack never answers again.
+			 */
+			if (wedged && opened.status === "busy") {
+				this.plugin.log.record("camera", "media_stack_wedged", {
+					afterMs: opened.afterMs,
+					attempts: opened.attempts.join(", ").slice(0, 160),
+					unfinished: opened.unfinished.join(", ").slice(0, 120),
+				});
+			}
 			this.setStatus(this.t("panel.cameraError", { error: describeFailure(opened.failure) }));
 			this.setRetryVisible(false);
 			const notice = wedged
@@ -1113,6 +1126,18 @@ export class CameraView extends ItemView {
 		this.stream = opened.stream;
 		this.running = true;
 		this.setRetryVisible(false);
+
+		/*
+		 * The safe-start rung opens at 720p and then asks the live track for the
+		 * configured resolution. Either answer is a working session, so this only goes
+		 * to the buffer — with the settings the driver really ended up at, which is the
+		 * one fact a firmware-negotiation report cannot do without.
+		 */
+		if (opened.upgrade.status === "ok") {
+			this.plugin.log.record("camera", "resolution_upgrade", upgradeEventData(opened.upgrade));
+		} else if (opened.upgrade.status === "failed") {
+			this.plugin.log.record("camera", "resolution_upgrade_failed", upgradeEventData(opened.upgrade));
+		}
 
 		if (this.videoEl) {
 			this.videoEl.srcObject = this.stream;
