@@ -19,6 +19,7 @@ import {
 	MAX_LOG_EVENTS,
 	bugSignature,
 	buildBugReport,
+	failureSignature,
 	deliverBugReport,
 	formatEvent,
 } from "../src/debug/log-buffer";
@@ -312,6 +313,28 @@ test("a different failure is not silenced by the first one", () => {
 	const cooldown = new BugCooldown();
 	cooldown.remember(bugSignature("Camera did not open: Timeout"), 1000);
 	assert.equal(cooldown.shouldAllow(bugSignature("Camera did not open: NotReadableError"), 1000), true);
+});
+
+test("the camera signature is the label plus the error name", () => {
+	const first = failureSignature("Insta360 Link 2 Pro", "AbortError");
+
+	assert.equal(first, failureSignature("Insta360 Link 2 Pro", "AbortError"));
+	assert.equal(
+		failureSignature("Insta360 Link 2 Pro", "AbortError"),
+		failureSignature("Insta360 Link 2 Pro", "Timeout"),
+		"numbers are folded, so the timing of a run cannot split the signature",
+	);
+	assert.notEqual(
+		first,
+		failureSignature("Insta360 Link 2 Pro", "NotReadableError"),
+		"a different error is a different problem",
+	);
+	assert.notEqual(
+		first,
+		failureSignature("Integrated Camera", "AbortError"),
+		"a different camera is a different problem",
+	);
+	assert.equal(failureSignature("", ""), "unknown camera: error");
 });
 
 test("the signature folds numbers, so two timeouts are one problem", () => {
