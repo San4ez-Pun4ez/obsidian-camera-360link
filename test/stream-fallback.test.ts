@@ -3,11 +3,11 @@ import { strict as assert } from "node:assert";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
+	ATTEMPT_BUDGETS,
 	attemptBudget,
 	attemptBudgetFor,
 	attemptStartData,
 	AttemptProgress,
-	ATTEMPT_BUDGETS,
 	BACKUP_HEIGHT,
 	BACKUP_WIDTH,
 	buildAlternativeAttempt,
@@ -17,17 +17,38 @@ import {
 	describeAttempts,
 	describeCameraError,
 	isCameraBusyFailure,
+	isWedged,
 	MAX_ALTERNATIVE_ATTEMPTS,
 	openWithFallback,
+	SAFE_START_HEIGHT,
+	SAFE_START_WIDTH,
 	SETTLE_DELAY_MS,
-	shouldRetryWithFallback,
 	shortenDeviceId,
+	shouldRetryWithFallback,
 	SingleFlight,
+	StreamLike,
 	timeoutFailure,
+	TrackLike,
+	UPGRADE_TIMEOUT_MS,
+	upgradeEventData,
+	upgradeToTargetResolution,
+	WEDGE_TIMEOUT_STREAK,
 } from "../src/capture/stream-fallback";
 import { attemptStatusKey, translate } from "../src/i18n";
 
 const OPTIONS = { deviceId: "cam-1", width: 3840, height: 2160 };
+
+/** a stand-in for a MediaStream; the ladder never touches its contents */
+function fakeStream(): MediaStream {
+	return { getTracks: () => [] } as unknown as MediaStream;
+}
+
+/** the shape `getUserMedia` rejects with in Chromium */
+function domError(name: string, message: string): Error {
+	const error = new Error(message);
+	error.name = name;
+	return error;
+}
 
 /** the pinned device id of a constraint set, or undefined */
 function pinnedId(constraints: MediaStreamConstraints): string | undefined {
@@ -47,16 +68,57 @@ function idealWidth(constraints: MediaStreamConstraints): number | undefined {
 	return typeof size.ideal === "number" ? size.ideal : undefined;
 }
 
-/** a stand-in for a MediaStream; the ladder never touches its contents */
-function fakeStream(): MediaStream {
-	return { getTracks: () => [] } as unknown as MediaStream;
+/** true when the constraint set carries a frame rate, which only safe-start does */
+function hasFrameRate(constraints: MediaStreamConstraints): boolean {
+	const video = constraints.video;
+	if (!video || typeof video !== "object") return false;
+	return video.frameRate !== undefined;
 }
 
-/** the shape `getUserMedia` rejects with in Chromium */
-function domError(name: string, message: string): Error {
-	const error = new Error(message);
-	error.name = name;
-	return error;
+/** what a fake video track is doing right now */
+interface FakeTrackState {
+	width: number;
+	height: number;
+	fps: number;
+	applied: number;
+	stopped: number;
+	/** thrown by `applyConstraints`, when set */
+	fail: Error | null;
+	/** how long `applyConstraints` takes before it settles */
+	delayMs: number;
+}
+
+/** a stream with one video track the upgrade can actually negotiate with */
+function fakeTrackStream(state: FakeTrackState): StreamLike {
+	const track: TrackLike = {
+		applyConstraints: async (constraints: MediaTrackConstraints): Promise<void> => {
+			state.applied += 1;
+			if (state.delayMs > 0) {
+				await new Promise<void>((resolve) => {
+					globalThis.setTimeout(resolve, state.delayMs);
+				});
+			}
+			if (state.fail) throw state.fail;
+			const size = constraints.width;
+			if (size && typeof size === "object" && "ideal" in size && typeof size.ideal === "number") {
+				state.width = size.ideal;
+			}
+			const height = constraints.height;
+			if (height && typeof height === "object" && "ideal" in height && typeof height.ideal === "number") {
+				state.height = height.ideal;
+			}
+		},
+		getSettings: (): MediaTrackSettings => ({
+			width: state.width,
+			height: state.height,
+			frameRate: state.fps,
+		}),
+	};
+	return { getVideoTracks: () => [track] };
+}
+
+function trackState(width = SAFE_START_WIDTH, height = SAFE_START_HEIGHT): FakeTrackState {
+	return { width, height, fps: 30, applied: 0, stopped: 0, fail: null, delayMs: 0 };
 }
 
 test("the browser's own words survive the trip", () => {
@@ -91,7 +153,7 @@ test("each failure family is recognised", () => {
 	assert.equal(classifyCameraFailure("NotReadableError"), "device");
 	assert.equal(classifyCameraFailure("TrackStartError"), "device");
 	assert.equal(classifyCameraFailure("NotFoundError"), "missing");
-	assert(classifyCameraFailure("Timeout"), "timeout");
+	assert.equal(classifyCameraFailure("Timeout"), "timeout");
 	assert.equal(classifyCameraFailure("SomethingNew"), "unknown");
 });
 
@@ -108,20 +170,23 @@ test("permission is the one failure a retry cannot fix", () => {
 	}
 });
 
-// ------------------------------------------------------------ the ladder (0.8.9)
+// ------------------------------------------------------------ the ladder (0.8.10)
 
-test("the fixed ladder is full, device and device-low", () => {
+test("the ladder now starts cheap: safe-start, device, device-low", () => {
 	const attempts = buildStreamAttempts(OPTIONS);
 	assert.deepEqual(
 		attempts.map((attempt) => attempt.id),
-		["full", "device", "device-low"],
+		["safe-start", "device", "device-low"],
+		"the 4K rung is gone: the resolution is negotiated on the live track",
 	);
 
-	const full = attempts[0].constraints.video as MediaTrackConstraints;
-	assert.deepEqual(full.width, { ideal: 3840 });
-	assert.deepEqual(full.height, { ideal: 2160 });
-	assert.deepEqual(full.frameRate, { ideal: 30 });
-	assert.deepEqual(full.deviceId, { exact: "cam-1" });
+	const safeStart = attempts[0].constraints.video as MediaTrackConstraints;
+	assert.deepEqual(safeStart.deviceId, { exact: "cam-1" });
+	assert.deepEqual(safeStart.width, { ideal: SAFE_START_WIDTH });
+	assert.deepEqual(safeStart.height, { ideal: SAFE_START_HEIGHT });
+	assert.deepEqual(safeStart.frameRate, { ideal: 30 });
+	assert.equal(SAFE_START_WIDTH, 1280);
+	assert.equal(SAFE_START_HEIGHT, 720);
 	assert.equal(attempts[0].constraints.audio, false);
 
 	assert.deepEqual(attempts[1].constraints.video, { deviceId: { exact: "cam-1" } });
@@ -130,13 +195,13 @@ test("the fixed ladder is full, device and device-low", () => {
 	assert.deepEqual(low.deviceId, { exact: "cam-1" });
 	assert.deepEqual(low.width, { ideal: BACKUP_WIDTH });
 	assert.deepEqual(low.height, { ideal: BACKUP_HEIGHT });
-	assert.equal(BACKUP_WIDTH, 1280);
-	assert.equal(BACKUP_HEIGHT, 720);
 });
 
-test("device-low drops the device pin only when there is none to pin", () => {
+test("without a device id safe-start pins nothing and device-low keeps its size", () => {
 	const attempts = buildStreamAttempts({ width: 1280, height: 720 });
 	assert.equal(attempts.length, 3);
+	assert.equal(pinnedId(attempts[0].constraints), undefined);
+	assert.equal(idealWidth(attempts[0].constraints), SAFE_START_WIDTH);
 	assert.deepEqual(attempts[1].constraints.video, {});
 	assert.deepEqual(attempts[2].constraints.video, { width: { ideal: 1280 }, height: { ideal: 720 } });
 });
@@ -155,13 +220,13 @@ test("a backup-camera rung pins that camera at 720p", () => {
 
 test("every rung has its own budget, and the shipped base is honoured verbatim", () => {
 	assert.deepEqual(ATTEMPT_BUDGETS, {
-		full: 15000,
+		"safe-start": 10000,
 		device: 10000,
 		"device-low": 8000,
 		other: 8000,
 		bare: 5000,
 	});
-	assert.equal(attemptBudgetFor("full", 15000), 15000);
+	assert.equal(attemptBudgetFor("safe-start", 15000), 10000);
 	assert.equal(attemptBudgetFor("device", 15000), 10000);
 	assert.equal(attemptBudgetFor("device-low", 15000), 8000);
 	assert.equal(attemptBudgetFor("other", 15000), 8000);
@@ -169,17 +234,18 @@ test("every rung has its own budget, and the shipped base is honoured verbatim",
 });
 
 test("a shorter base scales every rung down, and never to zero", () => {
-	assert.equal(attemptBudgetFor("full", 30), 30);
+	assert.equal(attemptBudgetFor("safe-start", 30), 20);
+	assert.equal(attemptBudgetFor("device-low", 30), 16);
 	assert.equal(attemptBudgetFor("bare", 30), 10);
 	assert.ok(attemptBudgetFor("bare", 1) >= 1, "a zero budget would spin without waiting");
-	// the old helper stays for callers that reason in first attempt versus retries
+	// the legacy helper stays for callers that reason in first attempt versus retries
 	assert.equal(attemptBudget(0, 15000), 15000);
 	assert.equal(attemptBudget(1, 15000), 10000);
 });
 
 // ------------------------------------------------------------ the ladder in action
 
-test("a working camera is opened once and never retried", async () => {
+test("a working camera is opened once, at 720p, and never retried", async () => {
 	const opened: Array<MediaStreamConstraints> = [];
 	const result = await openWithFallback(
 		OPTIONS,
@@ -192,17 +258,40 @@ test("a working camera is opened once and never retried", async () => {
 
 	assert.equal(result.status, "ok");
 	assert.equal(opened.length, 1, "the expensive path must not run for a healthy camera");
-	assert.equal(describeAttempts(result.attempts), "full:ok");
+	assert.equal(describeAttempts(result.attempts), "safe-start:ok");
+	assert.equal(idealWidth(opened[0]), SAFE_START_WIDTH, "the first ask is 720p");
+	assert.equal(hasFrameRate(opened[0]), true);
 });
 
-test("OverconstrainedError falls back to the device only, and succeeds", async () => {
+test("safe-start failing with a driver error hands over to the device rung", async () => {
 	const opened: Array<MediaStreamConstraints> = [];
 	const result = await openWithFallback(
 		OPTIONS,
 		async (constraints) => {
 			opened.push(constraints);
-			const video = constraints.video as MediaTrackConstraints;
-			if (video.width) throw domError("OverconstrainedError", "Cannot satisfy constraints");
+			// exactly the #4–#11 signature, now on the cheap rung
+			if (hasFrameRate(constraints)) {
+				throw domError("AbortError", "Timeout starting video source tookMs=10020");
+			}
+			return fakeStream();
+		},
+		1000,
+	);
+
+	assert.equal(result.status, "ok");
+	assert.equal(opened.length, 2);
+	assert.equal(describeAttempts(result.attempts), "safe-start:error, device:ok");
+});
+
+test("OverconstrainedError falls back to the device, which asks for no size at all", async () => {
+	const opened: Array<MediaStreamConstraints> = [];
+	const result = await openWithFallback(
+		OPTIONS,
+		async (constraints) => {
+			opened.push(constraints);
+			if (idealWidth(constraints) !== undefined) {
+				throw domError("OverconstrainedError", "Cannot satisfy constraints");
+			}
 			return fakeStream();
 		},
 		1000,
@@ -213,23 +302,6 @@ test("OverconstrainedError falls back to the device only, and succeeds", async (
 	assert.equal(result.attempts[0].outcome, "error");
 	assert.equal(result.attempts[0].detail, "OverconstrainedError");
 	assert.equal(result.attempts[1].outcome, "ok");
-});
-
-test("the 4K refusal from issues #4–#7 is recovered by device-low", async () => {
-	// exactly the reported failure: 3840×2160 never starts, the same device at 720p does
-	const result = await openWithFallback(
-		{ deviceId: "insta360", width: 3840, height: 2160 },
-		async (constraints) => {
-			if (pinnedId(constraints) && idealWidth(constraints) === 3840) {
-				throw domError("AbortError", "Timeout starting video source tookMs=10020");
-			}
-			return fakeStream();
-		},
-		1000,
-	);
-
-	assert.equal(result.status, "ok");
-	assert.equal(describeAttempts(result.attempts), "full:error, device:ok");
 });
 
 test("when the pinned camera is dead, a backup camera still opens the session", async () => {
@@ -245,7 +317,7 @@ test("when the pinned camera is dead, a backup camera still opens the session", 
 	assert.equal(result.status, "ok");
 	assert.deepEqual(
 		result.attempts.map((attempt) => attempt.id),
-		["full", "device", "device-low", "other"],
+		["safe-start", "device", "device-low", "other"],
 	);
 	assert.equal(result.attempts[3].outcome, "ok");
 });
@@ -264,7 +336,7 @@ test("the pinned camera is never offered as its own backup", async () => {
 
 	assert.deepEqual(
 		seen.map((progress) => progress.mode),
-		["full", "device", "device-low", "bare"],
+		["safe-start", "device", "device-low", "bare"],
 		"the only alternative is the pinned device, so the tail is just bare",
 	);
 });
@@ -294,7 +366,7 @@ test("at most two backup cameras are tried", async () => {
 	assert.equal(seen.filter((progress) => progress.mode === "other").length, 2);
 	assert.deepEqual(
 		seen.map((progress) => progress.mode),
-		["full", "device", "device-low", "other", "other", "bare"],
+		["safe-start", "device", "device-low", "other", "other", "bare"],
 	);
 });
 
@@ -309,8 +381,11 @@ test("a stale device id is recovered by asking for any camera", async () => {
 	);
 
 	assert.equal(result.status, "ok");
-	assert.equal(result.attempts.length, 4, "full, device, device-low, bare");
-	assert.equal(describeAttempts(result.attempts), "full:error, device:error, device-low:error, bare:ok");
+	assert.equal(result.attempts.length, 4, "safe-start, device, device-low, bare");
+	assert.equal(
+		describeAttempts(result.attempts),
+		"safe-start:error, device:error, device-low:error, bare:ok",
+	);
 });
 
 test("a refused permission is reported immediately, without retries", async () => {
@@ -332,7 +407,7 @@ test("a refused permission is reported immediately, without retries", async () =
 	}
 });
 
-test("every attempt failing ends in one reported failure", async () => {
+test("errors are answers, so a ladder of them runs to its end and ends in-use", async () => {
 	const result = await openWithFallback(
 		OPTIONS,
 		async () => {
@@ -342,7 +417,7 @@ test("every attempt failing ends in one reported failure", async () => {
 	);
 
 	assert.equal(result.status, "in-use", "a claimed device is its own outcome");
-	assert.equal(result.attempts.length, 4);
+	assert.equal(result.attempts.length, 4, "no early exit: every rung answered");
 	if (result.status === "in-use") {
 		assert.equal(result.failure.name, "NotReadableError");
 		assert.equal(result.failure.message, "Could not start video source");
@@ -360,37 +435,6 @@ test("a driver refusal that is not about another process stays a plain error", a
 
 	assert.equal(result.status, "error", "an unsatisfiable request is not a busy camera");
 	if (result.status === "error") assert.equal(result.failure.name, "OverconstrainedError");
-});
-
-test("a camera that never answers is reported as a timeout, and flagged as wedged", async () => {
-	const result = await openWithFallback(
-		OPTIONS,
-		() => new Promise<MediaStream>(() => {
-			/* never settles, which is what a stalled driver does */
-		}),
-		30,
-	);
-
-	assert.equal(result.status, "busy");
-	if (result.status === "busy") {
-		assert.equal(result.failure.name, "Timeout");
-		assert.equal(result.wedge, true, "nothing answered at all");
-		assert.ok(result.afterMs >= 0);
-	}
-	assert.equal(result.attempts.filter((attempt) => attempt.outcome === "timeout").length, 4);
-});
-
-test("one busy attempt is not a wedge, so the restart hint stays away", async () => {
-	const result = await openWithFallback(
-		OPTIONS,
-		async () => {
-			throw domError("NotReadableError", "Could not start video source");
-		},
-		500,
-	);
-
-	assert.equal(result.status, "in-use");
-	assert.equal("wedge" in result, false, "only the timeout outcome carries the wedge flag");
 });
 
 test("a synthetic timeout carries its own duration", () => {
@@ -422,6 +466,211 @@ test("a late answer after the deadline is stopped, not left holding the camera",
 	assert.ok(stopped > 0, "the abandoned request must release the device");
 });
 
+// ------------------------------------------------------------ early exit on a silent stack (R2)
+
+/** a `getUserMedia` that never settles, which is what a wedged stack does */
+function silentOpen(): Promise<MediaStream> {
+	return new Promise<MediaStream>(() => {
+		/* never settles */
+	});
+}
+
+test("two silent attempts in a row end the ladder and name the rungs that were skipped", async () => {
+	let calls = 0;
+	const result = await openWithFallback(
+		OPTIONS,
+		async () => {
+			calls += 1;
+			return silentOpen();
+		},
+		20,
+	);
+
+	assert.equal(calls, 2, "the third rung must never be attempted");
+	assert.equal(result.status, "busy");
+	assert.equal(result.attempts.length, 2);
+	assert.equal(describeAttempts(result.attempts), "safe-start:timeout, device:timeout");
+	if (result.status === "busy") {
+		assert.equal(result.wedge, true);
+		assert.deepEqual(result.unfinished, ["device-low", "bare"]);
+		assert.equal(result.failure.name, "Timeout");
+	}
+});
+
+test("the skipped list also carries the backup cameras that were never tried", async () => {
+	const result = await openWithFallback(
+		{
+			...OPTIONS,
+			alternatives: [
+				{ deviceId: "a", label: "A" },
+				{ deviceId: "b", label: "B" },
+			],
+		},
+		async () => silentOpen(),
+		20,
+	);
+
+	assert.equal(result.status, "busy");
+	if (result.status === "busy") {
+		assert.deepEqual(result.unfinished, ["device-low", "other", "other", "bare"]);
+	}
+});
+
+test("a single silent attempt does not end the ladder", async () => {
+	let calls = 0;
+	const result = await openWithFallback(
+		OPTIONS,
+		async () => {
+			calls += 1;
+			if (calls === 1) return silentOpen();
+			return fakeStream();
+		},
+		20,
+	);
+
+	assert.equal(calls, 2);
+	assert.equal(result.status, "ok");
+	assert.equal(describeAttempts(result.attempts), "safe-start:timeout, device:ok");
+});
+
+test("a refusal resets the silence streak, so one timeout per rung is tolerated", async () => {
+	const calls: number[] = [];
+	const result = await openWithFallback(
+		OPTIONS,
+		async () => {
+			calls.push(calls.length + 1);
+			const index = calls.length;
+			// timeout, error, timeout, then a real stream: never two silences in a row
+			if (index === 1 || index === 3) return silentOpen();
+			if (index === 2) throw domError("OverconstrainedError", "no");
+			return fakeStream();
+		},
+		20,
+	);
+
+	assert.equal(result.status, "ok");
+	assert.equal(
+		describeAttempts(result.attempts),
+		"safe-start:timeout, device:error, device-low:timeout, bare:ok",
+	);
+});
+
+test("the streak rule is a pure predicate", () => {
+	assert.equal(WEDGE_TIMEOUT_STREAK, 2);
+	assert.equal(isWedged(0), false);
+	assert.equal(isWedged(1), false);
+	assert.equal(isWedged(2), true);
+	assert.equal(isWedged(5), true);
+});
+
+test("one busy attempt is not a wedge, so the restart hint stays away", async () => {
+	const result = await openWithFallback(
+		OPTIONS,
+		async () => {
+			throw domError("NotReadableError", "Could not start video source");
+		},
+		500,
+	);
+
+	assert.equal(result.status, "in-use");
+	assert.equal("wedge" in result, false, "only the timeout outcome carries the wedge flag");
+});
+
+// ------------------------------------------------------------ resolution upgrade (R1)
+
+test("the safe start opens at 720p and the upgrade takes it to the configured size", async () => {
+	const state = trackState();
+	const report = await upgradeToTargetResolution(fakeTrackStream(state), { width: 3840, height: 2160 }, 200);
+
+	assert.equal(report.status, "ok");
+	assert.equal(report.width, 3840);
+	assert.equal(report.height, 2160);
+	assert.equal(report.fps, 30);
+	assert.equal(state.applied, 1, "exactly one renegotiation");
+	assert.equal(report.error, undefined);
+	assert.ok(report.afterMs >= 0);
+});
+
+test("a failed upgrade keeps the 720p stream and reports the browser's words", async () => {
+	const state = trackState();
+	state.fail = domError("OverconstrainedError", "Cannot satisfy constraints");
+	const stream = fakeTrackStream(state);
+
+	const report = await upgradeToTargetResolution(stream, { width: 3840, height: 2160 }, 200);
+
+	assert.equal(report.status, "failed");
+	assert.equal(report.error?.name, "OverconstrainedError");
+	assert.equal(report.error?.message, "Cannot satisfy constraints");
+	assert.equal(report.width, SAFE_START_WIDTH, "the session stays at 720p");
+	assert.equal(report.height, SAFE_START_HEIGHT);
+	assert.equal(state.stopped, 0, "the stream must not be closed because an upgrade failed");
+});
+
+test("an upgrade that never answers times out, and the stream survives", async () => {
+	const state = trackState();
+	state.delayMs = 120;
+	const report = await upgradeToTargetResolution(fakeTrackStream(state), { width: 3840, height: 2160 }, 20);
+
+	assert.equal(report.status, "failed");
+	assert.equal(report.error?.name, "Timeout");
+	assert.match(report.error?.message ?? "", /applyConstraints/);
+	assert.equal(state.stopped, 0);
+	assert.ok(report.afterMs >= 15, "the deadline was actually waited for");
+});
+
+test("nothing to upgrade is not a failure", async () => {
+	const state = trackState();
+	const same = await upgradeToTargetResolution(fakeTrackStream(state), { width: 1280, height: 720 }, 200);
+	assert.equal(same.status, "skipped");
+	assert.equal(state.applied, 0, "a target that is not larger is not sent to the driver");
+
+	const none = await upgradeToTargetResolution(null, { width: 3840, height: 2160 }, 200);
+	assert.equal(none.status, "skipped");
+	assert.equal(none.width, 0);
+});
+
+test("a track without applyConstraints is skipped instead of crashing", async () => {
+	const report = await upgradeToTargetResolution(
+		{ getVideoTracks: () => [{ getSettings: () => ({ width: 640, height: 480, frameRate: 15 }) }] },
+		{ width: 3840, height: 2160 },
+		50,
+	);
+
+	assert.equal(report.status, "skipped");
+	assert.equal(report.width, 640);
+	assert.equal(report.fps, 15);
+});
+
+test("the upgrade event payload is flat, and carries the error only when there is one", () => {
+	const ok = upgradeEventData({
+		status: "ok",
+		width: 3840,
+		height: 2160,
+		fps: 30,
+		afterMs: 812,
+	});
+	assert.deepEqual(ok, { status: "ok", width: 3840, height: 2160, fps: 30, tookMs: 812 });
+
+	const failed = upgradeEventData({
+		status: "failed",
+		width: 1280,
+		height: 720,
+		fps: 30,
+		afterMs: 8001,
+		error: { name: "Timeout", message: "no answer from applyConstraints after 8000 ms" },
+	});
+	assert.equal(failed.status, "failed");
+	assert.equal(failed.name, "Timeout");
+	assert.ok(String(failed.message).startsWith("no answer from applyConstraints"));
+	for (const value of Object.values(failed)) {
+		assert.equal(typeof value === "string" || typeof value === "number", true, "flat values only");
+	}
+});
+
+test("the upgrade deadline is the eight second one", () => {
+	assert.equal(UPGRADE_TIMEOUT_MS, 8000);
+});
+
 // ------------------------------------------------------------ settle between attempts
 
 test("the settle hook runs after every failure, in ladder order", async () => {
@@ -442,7 +691,7 @@ test("the settle hook runs after every failure, in ladder order", async () => {
 
 	assert.deepEqual(
 		modes,
-		["full", "device", "device-low"],
+		["safe-start", "device", "device-low"],
 		"no settle after the last attempt: nothing is left to try",
 	);
 });
@@ -494,7 +743,7 @@ test("the settle delay is long enough to let a UVC node go", () => {
 	assert.equal(SETTLE_DELAY_MS, 500);
 });
 
-// ------------------------------------------------------------ one chain at a time (R1)
+// ------------------------------------------------------------ one chain at a time
 
 test("a second open joins the running chain instead of starting a rival ladder", async () => {
 	const gate = new SingleFlight<string>();
@@ -544,7 +793,7 @@ test("sequential calls are not coalesced", async () => {
 	assert.equal(gate.coalesced, 0);
 });
 
-// ------------------------------------------------------------ attempt counter (0.8.7)
+// ------------------------------------------------------------ attempt counter
 
 test("every rung of the ladder announces itself, counting from one", async () => {
 	const seen: AttemptProgress[] = [];
@@ -566,11 +815,11 @@ test("every rung of the ladder announces itself, counting from one", async () =>
 	);
 	assert.deepEqual(
 		seen.map((progress) => progress.mode),
-		["full", "device", "device-low", "other", "bare"],
+		["safe-start", "device", "device-low", "other", "bare"],
 	);
 	assert.deepEqual(
 		seen.map((progress) => progress.budgetMs),
-		[1500, 1000, 800, 800, 500],
+		[1000, 1000, 800, 800, 500],
 	);
 	assert.equal(seen[0].total, 5, "the worst case is known once the alternatives are given");
 });
@@ -630,7 +879,7 @@ test("a healthy camera announces exactly one attempt", async () => {
 	assert.equal(result.status, "ok");
 	assert.equal(seen.length, 1);
 	assert.equal(seen[0].index, 1);
-	assert.equal(seen[0].mode, "full");
+	assert.equal(seen[0].mode, "safe-start");
 });
 
 test("the announcement never carries a full device id", async () => {
@@ -769,7 +1018,7 @@ test("a failure that is not about another process is not mistaken for one", () =
 	assert.equal(CAMERA_BUSY_PATTERN.test("Timeout starting video source tookMs=10057"), true);
 });
 
-test("the log of issue #3 ends as in-use, not as a timeout", async () => {
+test("an aborted safe-start followed by silence is reported as in-use, not as a wedge", async () => {
 	let calls = 0;
 	const result = await openWithFallback(
 		OPTIONS,
@@ -778,15 +1027,13 @@ test("the log of issue #3 ends as in-use, not as a timeout", async () => {
 			// the first attempt is aborted the way a claimed device aborts it
 			if (calls === 1) throw domError("AbortError", "Timeout starting video source tookMs=10057");
 			// the fallbacks then simply never answer
-			return new Promise<MediaStream>(() => {
-				/* stalled */
-			});
+			return silentOpen();
 		},
 		20,
 	);
 
 	assert.equal(result.status, "in-use");
-	assert.equal(result.attempts.length, 4, "the ladder is unchanged");
+	assert.equal(result.attempts.length, 3, "silence stopped the ladder after two more attempts");
 	assert.equal(result.attempts[0].detail, "AbortError");
 	assert.equal(result.attempts[1].outcome, "timeout", "the fallbacks still timed out honestly");
 	if (result.status === "in-use") {
@@ -801,10 +1048,8 @@ test("one busy attempt decides the verdict even when the rest are timeouts", asy
 		OPTIONS,
 		async () => {
 			calls += 1;
-			if (calls === 3) throw domError("NotReadableError", "Could not start video source");
-			return new Promise<MediaStream>(() => {
-				/* stalled */
-			});
+			if (calls === 1) throw domError("NotReadableError", "Could not start video source");
+			return silentOpen();
 		},
 		20,
 	);
@@ -825,7 +1070,7 @@ test("a busy camera that is released between attempts still opens", async () => 
 	);
 
 	assert.equal(result.status, "ok", "the ladder is not shortened for a busy camera");
-	assert.equal(describeAttempts(result.attempts), "full:error, device:ok");
+	assert.equal(describeAttempts(result.attempts), "safe-start:error, device:ok");
 });
 
 test("the in-use sentence and the retry label exist in both locales", () => {
@@ -843,8 +1088,6 @@ test("the in-use sentence and the retry label exist in both locales", () => {
 		assert.equal((source.match(pattern) ?? []).length, 2, key + " has to exist once per locale");
 	}
 });
-
-// ------------------------------------------------------------ 0.8.9 UX texts
 
 test("the backup camera is named in both locales", () => {
 	assert.equal(translate("en", "panel.connectingBackup", { label: "Integrated Camera" }), "Trying backup camera: Integrated Camera");
@@ -906,6 +1149,16 @@ test("the panel wires the message, the retry button and the busy log line", () =
 
 	const css = readFileSync(join(process.cwd(), "styles.css"), "utf8");
 	assert.ok(css.includes(".cc-retry.is-on"), "the retry row has no visible state");
+});
+
+test("the panel logs the upgrade and the wedged ladder", () => {
+	const view = readFileSync(join(process.cwd(), "src/ui/CameraView.ts"), "utf8");
+
+	assert.ok(view.includes('"resolution_upgrade"'), "a successful upgrade leaves no trace");
+	assert.ok(view.includes('"resolution_upgrade_failed"'), "a failed upgrade leaves no trace");
+	assert.ok(view.includes('"media_stack_wedged"'), "the early exit leaves no trace");
+	assert.ok(view.includes("opened.unfinished"), "the untried rungs are not logged");
+	assert.ok(view.includes("upgradeEventData"), "the upgrade payload is not built by the shared helper");
 });
 
 test("the report cooldown is per camera and per error, and a skip is recorded", () => {
