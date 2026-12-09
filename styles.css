@@ -53,6 +53,30 @@
 	flex: 0 0 auto;
 }
 
+/*
+ * The retry row, shown only while the camera is held by another application.
+ *
+ * `display: none` by default, `flex` with `is-on`: the view toggles a class and
+ * never a style field, and the button keeps the same shape as the other panel
+ * controls so it does not look like a new kind of thing.
+ */
+.cc-retry {
+	display: none;
+	flex: 0 0 auto;
+	align-items: center;
+	gap: 6px;
+}
+
+.cc-retry.is-on {
+	display: flex;
+}
+
+.cc-retry-btn {
+	font-size: 11px;
+	padding: 3px 10px;
+	border-radius: 4px;
+}
+
 .cc-stage {
 	position: relative;
 	width: 100%;
