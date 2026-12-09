@@ -997,26 +997,54 @@ export class CameraView extends ItemView {
 		const deviceId = this.deviceSelect.value || undefined;
 		const label = this.devices.find((device) => device.deviceId === deviceId)?.label ?? "";
 
-		stopStream(this.stream);
-		this.stream = null;
-		this.running = false;
-		// a retry starts from the same clean state as a first open
-		this.setRetryVisible(false);
-		this.setStatus(this.t("panel.connecting"));
-
 		const request = {
 			width: this.plugin.settings.requestWidth,
 			height: this.plugin.settings.requestHeight,
 		};
+
 		/*
-		 * The attempt callback is what turns fifteen seconds of an unchanging status
-		 * line into "Connecting… (attempt 2)", and what puts `attempt_start` into the
-		 * debug buffer. It is passed in rather than read back from the result,
-		 * because the interesting moment is before an attempt, not after it.
+		 * The backup cameras the ladder may fall back to. The pinned device is left out —
+		 * offering a camera as its own backup would spend eight seconds to fail the same
+		 * way — and the list is re-read from the browser between attempts anyway, so a
+		 * replugged device is noticed mid-cycle.
 		 */
-		const opened = await openStreamWithTimeout({ deviceId, ...request }, OPEN_TIMEOUT_MS, (progress) =>
-			this.onAttemptProgress(progress),
-		);
+		const alternatives = this.devices
+			.filter((device) => device.deviceId !== deviceId)
+			.map((device) => ({ deviceId: device.deviceId, label: device.label }));
+
+		/*
+		 * Every open goes through one gate: a second request while a chain is running
+		 * joins it instead of starting a rival ladder. Only the chain that actually
+		 * starts touches the panel state, so a joiner cannot clear a preview that is
+		 * already opening.
+		 */
+		const chain = this.openGate.run(async () => {
+			stopStream(this.stream);
+			this.stream = null;
+			this.running = false;
+			// a retry starts from the same clean state as a first open
+			this.setRetryVisible(false);
+			this.setStatus(this.t("panel.connecting"));
+
+			/*
+			 * The attempt callback is what turns fifteen seconds of an unchanging status
+			 * line into "Connecting… (attempt 2)", and what puts `attempt_start` into the
+			 * debug buffer. It is passed in rather than read back from the result,
+			 * because the interesting moment is before an attempt, not after it.
+			 */
+			return openStreamWithTimeout({ deviceId, ...request, alternatives }, OPEN_TIMEOUT_MS, (progress) =>
+				this.onAttemptProgress(progress),
+			);
+		});
+
+		if (chain.joined) {
+			this.plugin.log.record("camera", "open_coalesced", {
+				device: shortenDeviceId(deviceId ?? ""),
+				joined: this.openGate.coalesced,
+			});
+		}
+
+		const opened = await chain.promise;
 
 		/*
 		 * "The camera is held by another application" is not a plugin failure and not
@@ -1044,9 +1072,22 @@ export class CameraView extends ItemView {
 		 */
 		if (opened.status !== "ok") {
 			const afterMs = opened.status === "busy" ? opened.afterMs : undefined;
+			/*
+			 * "Nothing answered at all" is a different situation from "the camera refused":
+			 * the request itself is stuck in the media stack, and only a full restart of
+			 * Obsidian releases it (issues #4–#7 — reloading the plugin did not help, because
+			 * the stuck requests live in the same renderer process).
+			 */
+			const wedged = opened.status === "busy" && opened.wedge;
 			this.setStatus(this.t("panel.cameraError", { error: describeFailure(opened.failure) }));
 			this.setRetryVisible(false);
-			new Notice(this.failureNotice(opened.failure, opened.attempts, afterMs), 12000);
+			const notice = wedged
+				? [
+						this.failureNotice(opened.failure, opened.attempts, afterMs),
+						this.t("notice.cameraHintWedged"),
+					].join(" ")
+				: this.failureNotice(opened.failure, opened.attempts, afterMs);
+			new Notice(notice, wedged ? 20000 : 12000);
 			this.renderControls();
 			this.updatePowerButton();
 			this.plugin.log.record("camera", "open failed", {
@@ -1098,11 +1139,20 @@ export class CameraView extends ItemView {
 		const caps = describeCapabilities(this.stream);
 		const capText = caps.length ? " | UVC: " + caps.join(", ") : "";
 		const retryText = opened.attempts.length > 1 ? " | " + opened.attempts.join(", ") : "";
-		this.setStatus(info.width + "×" + info.height + capText + " | " + label + retryText);
+		const fpsText = info.fps > 0 ? "@" + info.fps : "";
+		this.setStatus(info.width + "×" + info.height + fpsText + capText + " | " + label + retryText);
+		/*
+		 * The rung that succeeded and what the driver really granted. Asked for 4K and
+		 * got 720p is the whole story of a firmware that refuses the 4K negotiation, and
+		 * it is invisible unless the actual `getSettings()` lands in the buffer.
+		 */
+		const lastAttempt = opened.log.length ? opened.log[opened.log.length - 1] : null;
 		this.plugin.log.record("camera", "stream opened", {
 			width: info.width,
 			height: info.height,
-			attempts: opened.attempts.join(", ").slice(0, 120),
+			fps: info.fps,
+			mode: lastAttempt ? lastAttempt.id : "unknown",
+			attempts: opened.attempts.join(", ").slice(0, 160),
 			caps: capText.slice(0, 120),
 		});
 		this.updatePowerButton();
