@@ -38,6 +38,8 @@ import { PtzQueue } from "../capture/ptz-actions";
 import { BurstCounter, FLASH_CLASS, FLASH_MS } from "../capture/burst";
 import { describePtzPreset, isPresetEmpty, presetSlotName, PtzPreset } from "../capture/ptz";
 import { getPreset, listPresets } from "../pipeline/preset";
+import { resolvePresetForPath } from "../preset-rules";
+import { forgetPresetFromMemory, rememberFolderPreset } from "../folder-preset-memory";
 import { cropFractions } from "../pipeline/crop";
 import { extForFormat, extForMime, renderToPreset, sharpnessScore } from "../pipeline/frame";
 import { CaptureSession } from "../session";
@@ -378,10 +380,55 @@ export class CameraView extends ItemView {
 		this.presetSelectEl.value = getPreset(this.plugin.settings, this.plugin.settings.presetId).id;
 	}
 
+	/**
+	 * The note whose folder a manual framing choice belongs to, or null.
+	 *
+	 * The note is resolved the way `renderTarget` resolves it — active file first,
+	 * then the last markdown note the plugin saw — because clicking the selector
+	 * moves focus into the panel and `getActiveFile()` is unreliable afterwards.
+	 *
+	 * A note in the vault root has no folder to attach the choice to, so it returns
+	 * null rather than storing an empty path that would match everything.
+	 */
+	private noteFolderForMemory(): { path: string; folder: string } | null {
+		const file = this.app.workspace.getActiveFile() ?? this.plugin.lastMarkdownFile;
+		if (!file) return null;
+		const folder = (file.parent?.path ?? "").trim();
+		if (!folder || folder === "/") return null;
+		return { path: file.path, folder };
+	}
+
+	/**
+	 * Remembers a manual framing choice for the current note's folder (0.8.11).
+	 *
+	 * Skipped in three cases: no note, a note in the vault root (nothing to attach
+	 * the choice to), and a folder covered by an explicit rule — a rule already
+	 * decides the preset there, so a memory written next to it would never apply and
+	 * would only be dead weight in the settings.
+	 *
+	 * Called before the settings are saved, so one write persists both the new
+	 * `presetId` and the learned pair.
+	 */
+	private rememberPresetForFolder(presetId: string): void {
+		const note = this.noteFolderForMemory();
+		if (!note) return;
+
+		const available = listPresets(this.plugin.settings).map((preset) => preset.id);
+		const ruled = resolvePresetForPath(note.path, this.plugin.settings.presetFolderRules ?? [], available);
+		if (ruled) return;
+
+		this.plugin.settings.folderPresetMemory = rememberFolderPreset(
+			this.plugin.settings.folderPresetMemory,
+			note.folder,
+			presetId,
+		);
+	}
+
 	/** framing is stored in the settings, so the choice survives a restart */
 	private async onPresetChanged(id: string): Promise<void> {
 		if (!id) return;
 		this.plugin.settings.presetId = id;
+		this.rememberPresetForFolder(id);
 		await this.plugin.saveSettings();
 		this.applyFrameOverlay();
 		this.renderTarget();
@@ -1255,6 +1302,16 @@ export class CameraView extends ItemView {
 		const preset = all.find((item) => item.id === presetId);
 		if (!preset) return;
 		this.plugin.settings.cameraPresets = all.filter((item) => item.id !== presetId);
+		/*
+		 * The same sweep drops the id from the folder memory. Framing presets are not
+		 * deletable from this panel, so in practice this is a no-op; it is here because
+		 * a learned pair that points at a preset nobody can pick any more is exactly the
+		 * kind of quiet garbage that makes a settings file unreadable a year later.
+		 */
+		this.plugin.settings.folderPresetMemory = forgetPresetFromMemory(
+			this.plugin.settings.folderPresetMemory,
+			presetId,
+		);
 		await this.plugin.saveSettings();
 		new Notice(this.t("notice.presetDeleted", { name: preset.name }));
 		this.renderControls();
