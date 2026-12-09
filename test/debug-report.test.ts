@@ -320,9 +320,14 @@ test("the camera signature is the label plus the error name", () => {
 
 	assert.equal(first, failureSignature("Insta360 Link 2 Pro", "AbortError"));
 	assert.equal(
+		failureSignature("Camera 10057", "AbortError"),
+		failureSignature("Camera 12000", "AbortError"),
+		"numbers are folded, so the timing of a run cannot split the signature",
+	);
+	assert.notEqual(
 		failureSignature("Insta360 Link 2 Pro", "AbortError"),
 		failureSignature("Insta360 Link 2 Pro", "Timeout"),
-		"numbers are folded, so the timing of a run cannot split the signature",
+		"a timeout and an abort are different verdicts",
 	);
 	assert.notEqual(
 		first,
