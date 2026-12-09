@@ -135,6 +135,10 @@ async function blobMeta(blob: Blob): Promise<string> {
  * and a driver that refuses 4K all look the same from there. The failure name and
  * the attempts that were made now go into the line, so the cause is visible
  * without a second run.
+ *
+ * Since 0.8.8 a device claimed by another application has its own sentence here
+ * too: the report is what a maintainer reads first, and "in use" is a different
+ * instruction to the user than "no answer within 15000 ms".
  */
 function describeOutcome(outcome: OpenOutcome): string {
 	if (outcome.status === "ok") return "opened (" + describeAttemptsList(outcome.attempts) + ")";
@@ -143,6 +147,15 @@ function describeOutcome(outcome: OpenOutcome): string {
 	const detail = describeFailure(outcome.failure);
 	const attempts = describeAttemptsList(outcome.attempts);
 
+	if (outcome.status === "in-use") {
+		return (
+			"camera is in use by another application (`" +
+			detail +
+			"`), so the device was skipped (attempts: " +
+			attempts +
+			")"
+		);
+	}
 	if (outcome.status === "busy") {
 		return (
 			"no answer within " +
@@ -167,6 +180,18 @@ async function probeResolution(
 	const request = "- request " + w + "×" + h;
 	const attempts = describeAttemptsList(outcome.attempts);
 
+	if (outcome.status === "in-use") {
+		return {
+			line:
+				request +
+				" → **camera is in use by another application** (`" +
+				outcome.failure.name +
+				"`, attempts: " +
+				attempts +
+				")",
+			outcome,
+		};
+	}
 	if (outcome.status === "busy") {
 		return {
 			line: request + " → **no answer in " + outcome.afterMs + " ms** (`Timeout`, attempts: " + attempts + ")",
@@ -238,7 +263,7 @@ async function probeDevice(device: CameraDevice, settings: CollectionCameraSetti
 			out.push("");
 			out.push(
 				"`NotAllowedError` means the operating system is blocking camera access for Obsidian, not that the camera is busy. " +
-					"`NotReadableError` means another process holds the device. " +
+					"`NotReadableError`, and an `AbortError` reading \"Timeout starting video source\", mean another process holds the device. " +
 					"`OverconstrainedError` means the driver refused the requested resolution — the plugin retried with minimal constraints before giving up, and the attempt list above shows how far it got.",
 			);
 			out.push("");
