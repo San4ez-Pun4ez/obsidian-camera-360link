@@ -11,7 +11,13 @@ import {
 } from "./stream-fallback";
 
 export type { AttemptLog, AttemptProgress, CameraFailure, OpenStreamOptions } from "./stream-fallback";
-export { attemptStartData, FIRST_ATTEMPT_TIMEOUT_MS, FALLBACK_ATTEMPT_TIMEOUT_MS } from "./stream-fallback";
+export {
+	attemptStartData,
+	CAMERA_BUSY_PATTERN,
+	FIRST_ATTEMPT_TIMEOUT_MS,
+	FALLBACK_ATTEMPT_TIMEOUT_MS,
+	isCameraBusyFailure,
+} from "./stream-fallback";
 
 /**
  * How long a cold camera is given to answer, on the first attempt.
@@ -42,6 +48,13 @@ export type OpenOutcome =
 	| { status: "ok"; stream: MediaStream; attempts: string[]; log: AttemptLog[] }
 	| {
 			status: "busy";
+			afterMs: number;
+			failure: CameraFailure;
+			attempts: string[];
+			log: AttemptLog[];
+	  }
+	| {
+			status: "in-use";
 			afterMs: number;
 			failure: CameraFailure;
 			attempts: string[];
@@ -105,7 +118,9 @@ export function stopStream(stream: MediaStream | null | undefined): void {
  *
  * The returned outcome carries the failure verbatim (`OverconstrainedError`,
  * `NotAllowedError`, `Timeout`, …), the list of attempts for the notice and the
- * full per-attempt log with timings and constraint sets for the bug report.
+ * full per-attempt log with timings and constraint sets for the bug report. A
+ * claimed device is reported as its own `in-use` status, not as `busy`: the
+ * deadline never expired, the camera was simply held by another process.
  */
 export async function openStreamWithTimeout(
 	options: OpenStreamOptions,
@@ -118,9 +133,9 @@ export async function openStreamWithTimeout(
 
 	if (result.status === "ok") return { status: "ok", stream: result.stream, attempts, log };
 
-	if (result.status === "busy") {
+	if (result.status === "busy" || result.status === "in-use") {
 		return {
-			status: "busy",
+			status: result.status,
 			afterMs: result.afterMs,
 			failure: result.failure,
 			attempts,
