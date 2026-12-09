@@ -35,6 +35,26 @@ import { asRecord, numberIn, stringIn } from "./media";
  * (attempt 2)" and the debug buffer can record `attempt_start`. The visual and the
  * log come from the same event, so they can never disagree about which attempt
  * failed.
+ *
+ * ## Why "busy" is its own outcome (0.8.8)
+ *
+ * Issue #3 carried a real log from an Insta360 Link 2 Pro: the first attempt died
+ * with `AbortError: Timeout starting video source tookMs=10057`, and the two
+ * fallbacks then timed out as well. That signature is not a slow sensor — a slow
+ * sensor eventually answers, while a camera that is being captured by another
+ * process never does. Chromium gives the same condition two spellings
+ * (`AbortError` with "Timeout starting video source" during start, or
+ * `NotReadableError` with "Could not start video source" when the open itself is
+ * refused), and neither is a `Timeout`: the deadline never expired, the device was
+ * simply unavailable.
+ *
+ * The ladder itself is unchanged — a busy camera is still retried with cheaper
+ * constraints, because a process that released the device between two attempts is
+ * worth catching. What changed is the verdict: if **any** attempt of the cycle
+ * failed with that signature, the whole open is reported as `in-use`, so the panel
+ * can say "camera is in use by another application" instead of the generic
+ * "not responding". Fixing the sentence is the whole feature; the retry ladder was
+ * already correct.
  */
 
 /**
@@ -60,6 +80,22 @@ export const FALLBACK_ATTEMPT_TIMEOUT_MS = 10000;
  * instead of waiting ten real seconds per retry.
  */
 export const FALLBACK_BUDGET_SHARE = FALLBACK_ATTEMPT_TIMEOUT_MS / FIRST_ATTEMPT_TIMEOUT_MS;
+
+/**
+ * What Chromium says when the camera is held by another process.
+ *
+ * Two spellings, deliberately matched by text rather than by name alone:
+ *
+ * - `AbortError` / "Timeout starting video source tookMs=10057" — the stream was
+ *   started and then aborted while the device never delivered a frame, which is
+ *   what another application holding the UVC node looks like from inside the page;
+ * - `NotReadableError` / "Could not start video source" — the open itself was
+ *   refused because the device is claimed.
+ *
+ * Both are matched case-insensitively and anywhere in the message, because the
+ * exact wording has changed between Chromium builds and Electron versions.
+ */
+export const CAMERA_BUSY_PATTERN = /(timeout starting video source|could not start video source)/i;
 
 /**
  * The deadline for one attempt.
@@ -163,7 +199,8 @@ export function attemptStartData(progress: AttemptProgress): Record<string, stri
 export type FallbackResult =
 	| { status: "ok"; stream: MediaStream; attempts: AttemptLog[] }
 	| { status: "error"; failure: CameraFailure; attempts: AttemptLog[] }
-	| { status: "busy"; failure: CameraFailure; attempts: AttemptLog[]; afterMs: number };
+	| { status: "busy"; failure: CameraFailure; attempts: AttemptLog[]; afterMs: number }
+	| { status: "in-use"; failure: CameraFailure; attempts: AttemptLog[]; afterMs: number };
 
 /** what one attempt produced */
 type AttemptResult =
@@ -191,6 +228,25 @@ export function describeCameraError(error: unknown): CameraFailure {
 /** a synthetic failure, used when the deadline expires without an answer */
 export function timeoutFailure(afterMs: number): CameraFailure {
 	return { name: "Timeout", message: "no answer from getUserMedia after " + afterMs + " ms" };
+}
+
+/**
+ * Whether a failure says "another application holds the camera".
+ *
+ * `NotReadableError` and its legacy spelling `TrackStartError` mean exactly that in
+ * Chromium, and the DEVICE family is already classified from them. The one case
+ * that has to be recognised by text is `AbortError`: on its own it also means "the
+ * page navigated away", but `AbortError` carrying "Timeout starting video source"
+ * is the start-up abort a claimed UVC node produces — the signature reported in
+ * issue #3.
+ *
+ * The check is intentionally narrow: it never upgrades a synthetic `Timeout`, so an
+ * ordinary slow camera keeps its own hint and its own wording.
+ */
+export function isCameraBusyFailure(failure: CameraFailure): boolean {
+	const name = failure.name ?? "";
+	if (name === "NotReadableError" || name === "TrackStartError") return true;
+	return CAMERA_BUSY_PATTERN.test(failure.message ?? "");
 }
 
 /**
@@ -230,6 +286,9 @@ export function classifyCameraFailure(name: string): CameraFailureKind {
  * Permission is the one case where retrying is pointless and rude: the browser
  * will refuse again without a prompt, so the user gets the hint about Windows
  * privacy settings immediately instead of after two more failures.
+ *
+ * A busy camera is retried: the other process may release the device between two
+ * attempts, and a fallback that succeeds is a session that starts.
  */
 export function shouldRetryWithFallback(name: string): boolean {
 	const kind = classifyCameraFailure(name);
@@ -394,6 +453,12 @@ async function runAttempt(
  * `onAttempt`, when given, is called before each attempt is sent, so the caller can
  * put the attempt number on screen and into the debug buffer. It is wrapped: a
  * progress callback that throws must not break a ladder the user is waiting on.
+ *
+ * A busy camera is remembered: the first attempt that carries the "claimed by
+ * another process" signature decides the verdict, even when the later attempts
+ * merely ran out of time. The ladder is not shortened for it — a device released
+ * between two attempts is a session that starts — only the final state changes from
+ * `busy` (timeout) to `in-use`.
  */
 export async function openWithFallback(
 	options: OpenStreamOptions,
@@ -407,6 +472,7 @@ export async function openWithFallback(
 	const device = shortenDeviceId(options.deviceId ?? "");
 	const log: AttemptLog[] = [];
 	let lastFailure: CameraFailure = { name: "Error", message: "no attempt was made" };
+	let busyFailure: CameraFailure | null = null;
 	let waitedMs = 0;
 
 	for (let i = 0; i < attempts.length; i += 1) {
@@ -457,6 +523,8 @@ export async function openWithFallback(
 		}
 
 		lastFailure = outcome.failure;
+		// the first claimed-device signature decides the verdict for the whole cycle
+		if (!busyFailure && isCameraBusyFailure(outcome.failure)) busyFailure = outcome.failure;
 		log.push({
 			id: attempt.id,
 			outcome: "error",
@@ -468,6 +536,9 @@ export async function openWithFallback(
 		if (!shouldRetryWithFallback(outcome.failure.name)) break;
 	}
 
+	if (busyFailure) {
+		return { status: "in-use", failure: busyFailure, attempts: log, afterMs: waitedMs };
+	}
 	if (lastFailure.name === "Timeout") {
 		return { status: "busy", failure: lastFailure, attempts: log, afterMs: waitedMs };
 	}
