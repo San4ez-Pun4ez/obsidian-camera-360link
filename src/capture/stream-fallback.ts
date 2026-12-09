@@ -603,14 +603,23 @@ export class SingleFlight<T> {
 			return { promise: this.current, joined: true };
 		}
 
+		/*
+		 * The factory is started synchronously: a caller that runs a chain and a caller
+		 * that joins it must observe the same promise, and a chain that throws before its
+		 * first await still has to release the slot. A synchronous throw is turned into a
+		 * rejected promise so the `finally` below always runs.
+		 */
+		let started: Promise<T>;
+		try {
+			started = factory();
+		} catch (error) {
+			started = Promise.reject(error);
+		}
+
 		let promise: Promise<T>;
-		promise = Promise.resolve()
-			.then(factory)
-			.finally(() => {
-				// only the chain that is still current may clear the slot: a factory that
-				// resolved synchronously has already been replaced by a newer one
-				if (this.current === promise) this.current = null;
-			});
+		promise = started.finally(() => {
+			if (this.current === promise) this.current = null;
+		});
 		this.current = promise;
 		return { promise, joined: false };
 	}
