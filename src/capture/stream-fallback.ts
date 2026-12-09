@@ -289,6 +289,11 @@ export interface SettleContext {
 	mode: StreamAttemptId;
 	/** its device, already shortened for display */
 	device: string;
+	/**
+	 * The same device, unmasked, so the hook can leave it out of the fresh list.
+	 * Never reaches a debug event: those carry `device` only.
+	 */
+	rawDeviceId?: string;
 }
 
 /**
@@ -700,11 +705,15 @@ export async function openWithFallback(
 	let tailBuilt = false;
 	let index = 0;
 
+	/** the pinned camera is never offered as its own backup */
+	const usableAlternatives = (list: AlternativeDevice[]): AlternativeDevice[] =>
+		list.filter((item) => item.deviceId && item.deviceId !== options.deviceId);
+
 	while (true) {
 		if (!queue.length) {
 			if (tailBuilt) break;
 			tailBuilt = true;
-			for (const alternative of alternatives.slice(0, MAX_ALTERNATIVE_ATTEMPTS)) {
+			for (const alternative of usableAlternatives(alternatives).slice(0, MAX_ALTERNATIVE_ATTEMPTS)) {
 				queue.push(buildAlternativeAttempt(alternative));
 			}
 			queue.push(buildBareAttempt());
@@ -717,7 +726,9 @@ export async function openWithFallback(
 
 		const constraints = describeConstraints(attempt.constraints);
 		const budget = attemptBudgetFor(attempt.id, timeoutMs);
-		const pendingTail = tailBuilt ? 0 : Math.min(alternatives.length, MAX_ALTERNATIVE_ATTEMPTS) + 1;
+		const pendingTail = tailBuilt
+			? 0
+			: Math.min(usableAlternatives(alternatives).length, MAX_ALTERNATIVE_ATTEMPTS) + 1;
 
 		if (onAttempt) {
 			const progress: AttemptProgress = {
@@ -784,6 +795,7 @@ export async function openWithFallback(
 					failed: log.length,
 					mode: attempt.id,
 					device: attempt.device ? shortenDeviceId(attempt.device) : primary,
+					rawDeviceId: attempt.device ?? options.deviceId,
 				});
 				if (fresh) alternatives = fresh;
 			} catch {
