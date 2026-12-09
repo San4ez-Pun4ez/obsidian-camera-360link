@@ -29,11 +29,13 @@ export const MAX_LOG_EVENTS = 300;
 /**
  * How often the same failure may be reported automatically.
  *
- * Five minutes. A camera that fails on every panel open would otherwise file one
- * issue per click, and a flood of identical reports is worse than a missing one.
- * The manual button in the settings is not throttled: the user asked for it.
+ * Fifteen minutes, keyed by camera label plus error name. Five minutes was too
+ * short: the session in issues #4–#7 produced four automatic reports in ten
+ * minutes, all of them the same camera failing the same way, and each one arrived
+ * as a separate issue. The manual button in the settings is not throttled: the
+ * user asked for it.
  */
-export const BUG_REPORT_COOLDOWN_MS = 5 * 60 * 1000;
+export const BUG_REPORT_COOLDOWN_MS = 15 * 60 * 1000;
 
 /** the title of an issue, long enough to be specific and short enough to read */
 export const MAX_REPORT_TITLE = 120;
@@ -255,6 +257,21 @@ export function buildBugReport(input: BugReportInput): BugReport {
 	);
 
 	return { title, body: lines.join("\n") };
+}
+
+/**
+ * The identity of a camera failure for the flood guard.
+ *
+ * Camera label plus error name, which is exactly what makes two reports "the same
+ * problem": the same hardware failing the same way. The attempt timings and the
+ * constraint sets deliberately stay out of it — they change on every run and would
+ * turn every report into a new signature, which is how one wedged camera produced
+ * four issues.
+ */
+export function failureSignature(camera: string, failureName: string): string {
+	const label = String(camera ?? "").trim() || "unknown camera";
+	const name = String(failureName ?? "").trim() || "Error";
+	return bugSignature(label + ": " + name);
 }
 
 /**
