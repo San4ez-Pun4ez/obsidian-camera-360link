@@ -8,6 +8,7 @@ import {
 	describeCapabilities,
 	describeFailure,
 	OPEN_TIMEOUT_MS,
+	OpenOutcome,
 	openStreamWithTimeout,
 	READY_TIMEOUT_MS,
 	stopStream,
@@ -20,6 +21,7 @@ import {
 	CameraFailureKind,
 	classifyCameraFailure,
 	shortenDeviceId,
+	SingleFlight,
 } from "../capture/stream-fallback";
 import { captureStill } from "../capture/photo";
 import {
@@ -105,6 +107,16 @@ export class CameraView extends ItemView {
 	 */
 	private wheelQueue: PtzQueue | null = null;
 	private flashTimer: number | null = null;
+
+	/**
+	 * One opening chain at a time.
+	 *
+	 * A quick second open used to start a rival ladder while the first was still
+	 * waiting: the two competed for the same camera and made each other worse (issues
+	 * #4–#7). A request that arrives while a chain is running now joins it and gets
+	 * the same outcome instead of a second set of interleaved attempts.
+	 */
+	private openGate = new SingleFlight<OpenOutcome>();
 
 	/** resolved once the first connection attempt has finished, success or not */
 	private readyPromise: Promise<void> | null = null;
