@@ -17,6 +17,7 @@ import { sanitizeName } from "./naming";
 import { missingPhotos, notePhotos } from "./gallery-fill";
 import { insertFilesIntoGallery } from "./gallery-insert";
 import { resolvePresetForPath } from "./preset-rules";
+import { resolveFolderMemoryPreset } from "./folder-preset-memory";
 import { getPreset, listPresets } from "./pipeline/preset";
 import { applyControls } from "./capture/controls";
 import { PtzQueue } from "./capture/ptz-actions";
@@ -417,21 +418,28 @@ export default class Camera360LinkPlugin extends Plugin {
 	}
 
 	/**
-	 * Switches the framing preset when the note sits in a folder that has a rule.
+	 * Switches the framing preset when the note sits in a folder that has a rule, or
+	 * in a folder whose manual choice was remembered (0.8.11).
 	 *
-	 * The rule is resolved against the effective preset list, so a rule pointing at
-	 * a pack preset simply does not fire while the pack is off, instead of falling
-	 * back to the first preset and resetting the choice silently.
+	 * Priority is explicit: a written rule beats a learned habit. The rule is a
+	 * decision the user typed into the settings; the memory is only what the panel
+	 * picked up from the last manual change in that folder, so it must never
+	 * override it. Both are resolved against the effective preset list, so a rule or
+	 * a memory pointing at a pack preset does not fire while the pack is off, instead
+	 * of falling back to the first preset and resetting the choice silently.
 	 *
 	 * The selector and the frame overlay are refreshed only when the panel is open:
 	 * with no panel there is nothing to redraw, and the next open reads the setting.
+	 *
+	 * Only a rule announces itself with a notice: the existing sentence says "from
+	 * the folder rule", and a remembered choice is not a rule. The frame overlay in
+	 * the panel still shows the result, and inventing a second sentence for the same
+	 * event would mean a new translation for a message the user cannot act on.
 	 */
 	private async applyPresetRuleFor(file: TFile): Promise<void> {
-		const rules = this.settings.presetFolderRules ?? [];
-		if (!rules.length) return;
-
 		const available = listPresets(this.settings).map((preset) => preset.id);
-		const chosen = resolvePresetForPath(file.path, rules, available);
+		const ruled = resolvePresetForPath(file.path, this.settings.presetFolderRules ?? [], available);
+		const chosen = ruled ?? resolveFolderMemoryPreset(file.path, this.settings.folderPresetMemory, available);
 		if (!chosen || chosen === this.settings.presetId) return;
 
 		this.settings.presetId = chosen;
@@ -443,7 +451,9 @@ export default class Camera360LinkPlugin extends Plugin {
 			view.applyFrameOverlay();
 		}
 
-		new Notice(this.t("notice.presetAutoSwitched", { name: getPreset(this.settings, chosen).name }));
+		if (ruled) {
+			new Notice(this.t("notice.presetAutoSwitched", { name: getPreset(this.settings, chosen).name }));
+		}
 	}
 
 	/**
