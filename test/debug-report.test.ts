@@ -96,18 +96,23 @@ test("the log of a failed ladder carries the constraints and the timing of each 
 	);
 
 	assert.equal(result.status, "busy");
-	assert.equal(result.attempts.length, 4, "full, device, device-low, bare: no alternatives were given");
+	/*
+	 * Two silent attempts in a row end the ladder in 0.8.10, so a wedged stack leaves
+	 * a short log on purpose. The rungs below were never tried, which is what keeps the
+	 * report readable and the panel free for half a minute less.
+	 */
+	assert.equal(result.attempts.length, 2, "safe-start and device: the silence stopped the ladder");
 
-	assert.equal(result.attempts[0].id, "full");
-	assert.ok(result.attempts[0].constraints.includes("3840×2160"));
+	assert.equal(result.attempts[0].id, "safe-start");
+	assert.ok(result.attempts[0].constraints.includes("1280×720"), "the first ask is the cheap one");
 	assert.ok(result.attempts[0].constraints.includes("deviceId:abcdef12…"), "the id is shortened");
 	assert.equal(result.attempts[0].constraints.includes("abcdef1234567890"), false, "the full id stays out");
 
 	assert.equal(result.attempts[1].id, "device");
-	assert.equal(result.attempts[2].id, "device-low");
-	assert.ok(result.attempts[2].constraints.includes("1280×720"), "the backup rung asks for 720p");
-	assert.equal(result.attempts[3].id, "bare");
-	assert.equal(result.attempts[3].constraints, "video: true (any camera)");
+	if (result.status === "busy") {
+		assert.equal(result.wedge, true);
+		assert.deepEqual(result.unfinished, ["device-low", "bare"]);
+	}
 	for (const attempt of result.attempts) assert.ok(attempt.afterMs >= 0);
 });
 
