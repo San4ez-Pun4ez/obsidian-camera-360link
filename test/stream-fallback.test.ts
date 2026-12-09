@@ -29,6 +29,24 @@ import { attemptStatusKey, translate } from "../src/i18n";
 
 const OPTIONS = { deviceId: "cam-1", width: 3840, height: 2160 };
 
+/** the pinned device id of a constraint set, or undefined */
+function pinnedId(constraints: MediaStreamConstraints): string | undefined {
+	const video = constraints.video;
+	if (!video || typeof video !== "object") return undefined;
+	const id = video.deviceId;
+	if (!id || typeof id !== "object" || !("exact" in id)) return undefined;
+	return typeof id.exact === "string" ? id.exact : undefined;
+}
+
+/** the ideal width of a constraint set, or undefined */
+function idealWidth(constraints: MediaStreamConstraints): number | undefined {
+	const video = constraints.video;
+	if (!video || typeof video !== "object") return undefined;
+	const size = video.width;
+	if (!size || typeof size !== "object" || !("ideal" in size)) return undefined;
+	return typeof size.ideal === "number" ? size.ideal : undefined;
+}
+
 /** a stand-in for a MediaStream; the ladder never touches its contents */
 function fakeStream(): MediaStream {
 	return { getTracks: () => [] } as unknown as MediaStream;
@@ -112,8 +130,8 @@ test("the fixed ladder is full, device and device-low", () => {
 	assert.deepEqual(low.deviceId, { exact: "cam-1" });
 	assert.deepEqual(low.width, { ideal: BACKUP_WIDTH });
 	assert.deepEqual(low.height, { ideal: BACKUP_HEIGHT });
-	assert.equal(low.width?.ideal, 1280);
-	assert.equal(low.height?.ideal, 720);
+	assert.equal(BACKUP_WIDTH, 1280);
+	assert.equal(BACKUP_HEIGHT, 720);
 });
 
 test("device-low drops the device pin only when there is none to pin", () => {
@@ -202,8 +220,7 @@ test("the 4K refusal from issues #4–#7 is recovered by device-low", async () =
 	const result = await openWithFallback(
 		{ deviceId: "insta360", width: 3840, height: 2160 },
 		async (constraints) => {
-			const video = constraints.video as MediaTrackConstraints;
-			if (video.deviceId && video.width && video.width.ideal === 3840) {
+			if (pinnedId(constraints) && idealWidth(constraints) === 3840) {
 				throw domError("AbortError", "Timeout starting video source tookMs=10020");
 			}
 			return fakeStream();
@@ -219,9 +236,7 @@ test("when the pinned camera is dead, a backup camera still opens the session", 
 	const result = await openWithFallback(
 		{ deviceId: "dead", width: 3840, height: 2160, alternatives: [{ deviceId: "alive", label: "Integrated" }] },
 		async (constraints) => {
-			const video = constraints.video as MediaTrackConstraints;
-			const pinned = video.deviceId && video.deviceId.exact;
-			if (pinned === "alive") return fakeStream();
+			if (pinnedId(constraints) === "alive") return fakeStream();
 			throw domError("NotReadableError", "Could not start video source");
 		},
 		1000,
@@ -437,8 +452,7 @@ test("the settle hook may hand back a device that appeared mid-cycle", async () 
 	const result = await openWithFallback(
 		OPTIONS,
 		async (constraints) => {
-			const video = constraints.video as MediaTrackConstraints;
-			const pinned = video.deviceId && video.deviceId.exact;
+			const pinned = pinnedId(constraints);
 			if (pinned) tried.push(pinned);
 			if (pinned === "replugged") return fakeStream();
 			throw domError("NotReadableError", "held");
