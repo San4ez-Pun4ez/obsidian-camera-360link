@@ -19,7 +19,8 @@
  * the notice that reports a note which already has the whole layout, and 0.8.6 the
  * diagnostics and bug-report section together with its four notices. 0.8.7 added
  * the attempt counter that the status line shows while the connection ladder is
- * retrying.
+ * retrying, and 0.8.8 the sentence and the button of the "camera is used by another
+ * application" state.
  */
 
 export type Lang = "en" | "ru";
@@ -60,6 +61,7 @@ const EN: Dict = {
 	"panel.noPhysicalCameras": "No physical cameras found. Enable virtual cameras in the settings if you need them",
 	"panel.connecting": "Connecting…",
 	"panel.connectingAttempt": "Connecting… (attempt {n})",
+	"panel.retry": "Retry",
 	"panel.deviceListError": "Could not list cameras: {error}",
 	"panel.cameraError": "Camera error: {error}",
 	"panel.shoot": "Take photo",
@@ -165,6 +167,7 @@ const EN: Dict = {
 
 	"notice.cameraNotConnected": "Camera is not connected",
 	"notice.cameraBusy": "The camera is not responding. Close other apps that may hold it and try again",
+	"notice.cameraInUse": "Camera is in use by another application. Close it and try again",
 	"notice.cameraFailedWith": "Camera error: {name} — {message}",
 	"notice.cameraAttempts": "Tried: {list}",
 	"notice.cameraHintPermission": "Camera access is blocked by the system. On Windows check Settings → Privacy → Camera and allow desktop apps; on macOS check System Settings → Privacy & Security → Camera.",
@@ -406,6 +409,7 @@ const RU: Dict = {
 	"panel.noPhysicalCameras": "Физические камеры не найдены. Включи виртуальные камеры в настройках, если они нужны",
 	"panel.connecting": "Подключение…",
 	"panel.connectingAttempt": "Подключение… (попытка {n})",
+	"panel.retry": "Повторить",
 	"panel.deviceListError": "Не удалось получить список камер: {error}",
 	"panel.cameraError": "Ошибка камеры: {error}",
 	"panel.shoot": "Снять",
@@ -511,6 +515,7 @@ const RU: Dict = {
 
 	"notice.cameraNotConnected": "Камера не подключена",
 	"notice.cameraBusy": "Камера не отвечает. Закрой приложения, которые могут её держать, и попробуй снова",
+	"notice.cameraInUse": "Камера занята другим приложением. Закройте его и повторите",
 	"notice.cameraFailedWith": "Ошибка камеры: {name} — {message}",
 	"notice.cameraAttempts": "Испробовано: {list}",
 	"notice.cameraHintPermission": "Доступ к камере запрещён системой. В Windows проверь Параметры → Конфиденциальность → Камера и разреши доступ классическим приложениям; в macOS — Системные настройки → Конфиденциальность и безопасность → Камера.",
