@@ -64,7 +64,7 @@ test("the published timeout constant is the fifteen second one", async () => {
 	// the module is imported for its constant only: no navigator call happens here
 	const stream = await import("../src/capture/stream");
 	assert.equal(stream.OPEN_TIMEOUT_MS, 15000);
-	assert.equal(stream.TOTAL_OPEN_BUDGET_MS, 35000, "cold start plus two fallbacks");
+	assert.equal(stream.TOTAL_OPEN_BUDGET_MS, 60000, "worst case of the 0.8.9 ladder, rounded up");
 });
 
 test("a real ladder waits the budget it was given, and prefers a working camera", async () => {
@@ -95,7 +95,7 @@ test("the log of a failed ladder carries the constraints and the timing of each 
 	);
 
 	assert.equal(result.status, "busy");
-	assert.equal(result.attempts.length, 3);
+	assert.equal(result.attempts.length, 4, "full, device, device-low, bare: no alternatives were given");
 
 	assert.equal(result.attempts[0].id, "full");
 	assert.ok(result.attempts[0].constraints.includes("3840×2160"));
@@ -103,8 +103,10 @@ test("the log of a failed ladder carries the constraints and the timing of each 
 	assert.equal(result.attempts[0].constraints.includes("abcdef1234567890"), false, "the full id stays out");
 
 	assert.equal(result.attempts[1].id, "device");
-	assert.equal(result.attempts[2].id, "bare");
-	assert.equal(result.attempts[2].constraints, "video: true (any camera)");
+	assert.equal(result.attempts[2].id, "device-low");
+	assert.ok(result.attempts[2].constraints.includes("1280×720"), "the backup rung asks for 720p");
+	assert.equal(result.attempts[3].id, "bare");
+	assert.equal(result.attempts[3].constraints, "video: true (any camera)");
 	for (const attempt of result.attempts) assert.ok(attempt.afterMs >= 0);
 });
 
@@ -292,8 +294,8 @@ test("an empty buffer still renders a usable report", () => {
 
 // ---------------------------------------------------------------- the flood guard
 
-test("the cooldown is five minutes", () => {
-	assert.equal(BUG_REPORT_COOLDOWN_MS, 300000);
+test("the cooldown is fifteen minutes", () => {
+	assert.equal(BUG_REPORT_COOLDOWN_MS, 900000);
 });
 
 test("the same failure is reported once per window", () => {
@@ -302,8 +304,8 @@ test("the same failure is reported once per window", () => {
 
 	assert.equal(cooldown.shouldAllow(signature, 1000), true);
 	cooldown.remember(signature, 1000);
-	assert.equal(cooldown.shouldAllow(signature, 1000 + 299999), false, "four minutes later it is still suppressed");
-	assert.equal(cooldown.shouldAllow(signature, 1000 + 300000), true, "five minutes later it may go again");
+	assert.equal(cooldown.shouldAllow(signature, 1000 + 899999), false, "fourteen minutes later it is still suppressed");
+	assert.equal(cooldown.shouldAllow(signature, 1000 + 900000), true, "fifteen minutes later it may go again");
 });
 
 test("a different failure is not silenced by the first one", () => {
