@@ -11,6 +11,7 @@ import {
 	SETTLE_DELAY_MS,
 	SettleContext,
 	stopTracksQuietly,
+	UPGRADE_TIMEOUT_MS,
 	UpgradeReport,
 	upgradeToTargetResolution,
 } from "./stream-fallback";
