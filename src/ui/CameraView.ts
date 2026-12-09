@@ -521,7 +521,16 @@ export class CameraView extends ItemView {
 	 * possible is also the switch that decides whether the timeline is collected.
 	 */
 	private onAttemptProgress(progress: AttemptProgress): void {
-		this.setStatus(this.t(attemptStatusKey(progress.index), { n: progress.index }));
+		/*
+		 * A backup camera is named, because "attempt 5" alone says nothing while the
+		 * panel is trying a different device: the user has to recognise which camera
+		 * the plugin reached for, and the label is the only thing that identifies it.
+		 */
+		if (progress.mode === "other" && progress.label) {
+			this.setStatus(this.t("panel.connectingBackup", { label: progress.label }));
+		} else {
+			this.setStatus(this.t(attemptStatusKey(progress.index), { n: progress.index }));
+		}
 		if (!this.plugin.settings.debugMode) return;
 		this.plugin.log.record("camera", "attempt_start", attemptStartData(progress));
 	}
@@ -578,7 +587,10 @@ export class CameraView extends ItemView {
 		this.setRetryVisible(true);
 
 		const tried = this.t("notice.cameraAttempts", { list: attempts.join(", ") });
-		new Notice([this.t("notice.cameraInUse"), tried].join(" "), 12000);
+		new Notice(
+			[this.t("notice.cameraInUse"), this.t("notice.cameraHintInUse"), tried].join(" "),
+			15000,
+		);
 
 		/*
 		 * Recorded regardless of the debug switch: the buffer is in memory and holds
