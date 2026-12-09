@@ -1,5 +1,6 @@
 import { Preset, DEFAULT_PRESETS, listPresets, mergePresets } from "./pipeline/preset";
 import { PresetFolderRule, sanitizePresetRules } from "./preset-rules";
+import { FolderPresetMemoryEntry, sanitizeFolderPresetMemory } from "./folder-preset-memory";
 import { emptyPtzPresets, PtzPreset, sanitizePtzPresets } from "./capture/ptz";
 import type { CameraPreset, ImageFormat } from "./types";
 import { Lang, LanguageSetting } from "./i18n";
@@ -62,6 +63,16 @@ export interface CollectionCameraSettings {
 	boxPresets: boolean;
 	/** folder → framing preset, applied automatically when a note is opened */
 	presetFolderRules: PresetFolderRule[];
+
+	/**
+	 * folder → preset pairs learned from manual choices in folders that have no
+	 * rule. Lower priority than `presetFolderRules`: a rule is a decision the user
+	 * wrote down, a memory is a habit inferred from a click.
+	 *
+	 * No settings control exposes it — the list is written by the panel when the
+	 * framing selector is used, and read when a note opens.
+	 */
+	folderPresetMemory: FolderPresetMemoryEntry[];
 
 	// ------------------------------------------------------------ debug (0.8.6)
 
@@ -156,6 +167,7 @@ export const DEFAULT_SETTINGS: CollectionCameraSettings = {
 	imageQuality: 95,
 	boxPresets: false,
 	presetFolderRules: [],
+	folderPresetMemory: [],
 
 	/*
 	 * Off, and it must stay off until the user asks for it. Anything that sends data
@@ -384,6 +396,9 @@ export function migrateSettings(stored: unknown): CollectionCameraSettings {
 
 	merged.imageQuality = clampImageQuality(merged.imageQuality);
 	merged.presetFolderRules = sanitizePresetRules(merged.presetFolderRules);
+	// 0.8.11: the learned folder → preset pairs. Junk from an older build, a
+	// half-filled pair or a duplicated folder all have to end up usable.
+	merged.folderPresetMemory = sanitizeFolderPresetMemory(merged.folderPresetMemory);
 
 	// 0.8.0: PTZ steps, five destination slots and the storage choice.
 	// 0.8.1 moves the steps to tenths of a percent, so a stored old default is
