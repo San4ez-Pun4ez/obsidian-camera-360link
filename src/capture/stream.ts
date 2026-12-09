@@ -11,6 +11,8 @@ import {
 	SETTLE_DELAY_MS,
 	SettleContext,
 	stopTracksQuietly,
+	UpgradeReport,
+	upgradeToTargetResolution,
 } from "./stream-fallback";
 
 export type {
@@ -19,6 +21,7 @@ export type {
 	AttemptProgress,
 	CameraFailure,
 	OpenStreamOptions,
+	UpgradeReport,
 } from "./stream-fallback";
 export {
 	attemptBudgetFor,
@@ -30,35 +33,39 @@ export {
 	FIRST_ATTEMPT_TIMEOUT_MS,
 	FALLBACK_ATTEMPT_TIMEOUT_MS,
 	isCameraBusyFailure,
+	isWedged,
 	MAX_ALTERNATIVE_ATTEMPTS,
+	SAFE_START_HEIGHT,
+	SAFE_START_WIDTH,
 	SETTLE_DELAY_MS,
 	SingleFlight,
+	UPGRADE_TIMEOUT_MS,
+	upgradeEventData,
+	upgradeToTargetResolution,
+	WEDGE_TIMEOUT_STREAK,
 } from "./stream-fallback";
 
 /**
- * How long a cold camera is given to answer, on the first attempt.
+ * The base deadline the per-rung budgets are scaled against.
  *
- * Fifteen seconds, not ten and certainly not five. A monitor-mounted office camera
- * and an older USB model power their sensor up on demand; a laptop with a built-in
- * camera and a USB camera on the same UVC stack has to switch modes as well. The
- * live test of 0.8.5 died with
- * `Timeout — no answer from getUserMedia after 7002 ms`, which was the plugin
- * giving up long before the hardware had finished waking. The first attempt pays
- * that cold start, retries get a shorter budget (see `openWithFallback`).
+ * Fifteen seconds: it is what a cold laptop camera needed in 0.8.6 and it stays the
+ * reference for `attemptBudgetFor`. Since 0.8.10 no rung uses it verbatim — the
+ * first ask is `safe-start` at 1280×720 with a ten second budget — so this is a
+ * scaling base rather than "how long the first attempt gets".
  */
 export const OPEN_TIMEOUT_MS = FIRST_ATTEMPT_TIMEOUT_MS;
 
 /**
  * The worst case of a full ladder, including the backup cameras.
  *
- * 15 s cold start + 10 s device + 8 s device-low + 2 × 8 s backup cameras + 5 s
- * bare = 54 s, rounded up to a minute. Callers that wait for the panel to become
- * ready have to budget for this, not for a single attempt, otherwise they declare
- * the camera busy while the plugin is still working through the ladder.
+ * 10 s safe-start + 10 s device + 8 s device-low + 2 × 8 s backup cameras + 5 s
+ * bare = 49 s, plus four settle pauses of half a second, rounded up to a minute.
  *
- * Raised from 35 s in 0.8.9: the ladder gained two rungs, and a wedged 4K
- * negotiation now spends its budget on `device-low` and on the other camera before
- * giving up.
+ * Callers that wait for the panel to become ready have to budget for this, not for
+ * a single attempt, otherwise they declare the camera busy while the plugin is
+ * still working through the ladder. The number stays 60 s in 0.8.10: the ladder
+ * traded the 15 s `full` rung for the 10 s `safe-start` one, so the worst case only
+ * shrank, and a caller that already waits a minute needs no new arithmetic.
  */
 export const TOTAL_OPEN_BUDGET_MS = 60000;
 
@@ -66,15 +73,24 @@ export const TOTAL_OPEN_BUDGET_MS = 60000;
 export const READY_TIMEOUT_MS = 8000;
 
 export type OpenOutcome =
-	| { status: "ok"; stream: MediaStream; attempts: string[]; log: AttemptLog[] }
+	| {
+			status: "ok";
+			stream: MediaStream;
+			attempts: string[];
+			log: AttemptLog[];
+			/** what the renegotiation to the configured resolution produced */
+			upgrade: UpgradeReport;
+	  }
 	| {
 			status: "busy";
 			afterMs: number;
 			failure: CameraFailure;
 			attempts: string[];
 			log: AttemptLog[];
-			/** true when nothing answered at all: the system camera stack is wedged */
+			/** true when no attempt answered at all: the system camera stack is wedged */
 			wedge: boolean;
+			/** the rungs the early exit left untried */
+			unfinished: string[];
 	  }
 	| {
 			status: "in-use";
@@ -152,11 +168,17 @@ export async function listVideoInputs(excludeDeviceId?: string): Promise<Alterna
  * node that has just failed refuses the next open, and a camera that was replugged
  * mid-cycle only shows up in a fresh enumeration.
  */
-async function settleBetweenAttempts(context: SettleContext): Promise<AlternativeDevice[]> {
+async function settleBetweenAttempts(context: SettleContext): Promise<AlternativeDevice[] | null> {
 	await new Promise<void>((resolve) => {
 		globalThis.setTimeout(resolve, SETTLE_DELAY_MS);
 	});
 	return listVideoInputs(context.rawDeviceId);
+}
+
+/** a report for an open that did not go through the safe-start rung */
+function skippedUpgrade(stream: MediaStream): UpgradeReport {
+	const info = streamInfo(stream);
+	return { status: "skipped", width: info.width, height: info.height, fps: info.fps, afterMs: 0 };
 }
 
 /**
@@ -169,9 +191,13 @@ async function settleBetweenAttempts(context: SettleContext): Promise<Alternativ
  * refusal is about the request rather than about the device being taken.
  *
  * The pending request is not abandoned on timeout: if the device answers later,
- * the stream is stopped immediately so the camera is not left locked. That matters
- * more now that the deadlines are longer — a camera that answers at second
- * sixteen must not hold the driver while the retry is already running.
+ * the stream is stopped immediately so the camera is not left locked.
+ *
+ * Since 0.8.10 the first rung is `safe-start`: 1280×720, which every driver can
+ * start, and the configured resolution is negotiated afterwards on the live track
+ * with `applyConstraints`. A failed negotiation is not a failed open — the stream
+ * stays at 720p and the session begins, which is the whole point of not asking for
+ * 4K cold.
  *
  * `onAttempt` is called as each rung of the ladder starts. The panel uses it to
  * print "Connecting… (attempt 2)" — and, for a backup camera, to name the device
@@ -185,9 +211,8 @@ async function settleBetweenAttempts(context: SettleContext): Promise<Alternativ
  * The returned outcome carries the failure verbatim (`OverconstrainedError`,
  * `NotAllowedError`, `Timeout`, …), the list of attempts for the notice and the
  * full per-attempt log with timings and constraint sets for the bug report. A
- * claimed device is reported as its own `in-use` status, not as `busy`: the
- * deadline never expired, the camera was simply held by another process. `busy`
- * carries `wedge`, which is true only when *no* attempt answered at all.
+ * claimed device is reported as its own `in-use` status, not as `busy`. `busy`
+ * carries `wedge` and the list of rungs the early exit left untried.
  */
 export async function openStreamWithTimeout(
 	options: OpenStreamOptions,
@@ -205,7 +230,22 @@ export async function openStreamWithTimeout(
 	const attempts = result.attempts.map((attempt) => attempt.id + ":" + attempt.outcome);
 	const log = result.attempts;
 
-	if (result.status === "ok") return { status: "ok", stream: result.stream, attempts, log };
+	if (result.status === "ok") {
+		const last = result.attempts.length ? result.attempts[result.attempts.length - 1] : null;
+		/*
+		 * Only the safe-start rung leaves the resolution unsettled: every other rung
+		 * either already asked for a real size or deliberately asked for none.
+		 */
+		const upgrade =
+			last && last.id === "safe-start"
+				? await upgradeToTargetResolution(
+						result.stream,
+						{ width: options.width, height: options.height },
+						UPGRADE_TIMEOUT_MS,
+					)
+				: skippedUpgrade(result.stream);
+		return { status: "ok", stream: result.stream, attempts, log, upgrade };
+	}
 
 	if (result.status === "busy") {
 		return {
@@ -215,6 +255,7 @@ export async function openStreamWithTimeout(
 			attempts,
 			log,
 			wedge: result.wedge,
+			unfinished: result.unfinished,
 		};
 	}
 
@@ -243,7 +284,7 @@ export function describeFailure(failure: CameraFailure): string {
 	return failure.name + ": " + failure.message;
 }
 
-/** `full:ok, device:OverconstrainedError` for a report line */
+/** `safe-start:ok, device:OverconstrainedError` for a report line */
 export function describeAttemptsList(attempts: string[]): string {
 	return attempts.join(", ");
 }
@@ -293,9 +334,9 @@ export interface StreamInfo {
  * What the track really reports, which is what a firmware negotiation actually
  * ended up at — not what was asked for.
  *
- * `frameRate` is part of it since 0.8.9: issues #4–#7 are about a camera that
- * refuses 3840×2160@30, and "opened at 1280×720@30 after four attempts" is the
- * line that tells a maintainer whether the driver settled or the plugin did.
+ * `frameRate` is part of it since 0.8.9: issues #4–#11 are about a camera that
+ * refuses 3840×2160@30, and "opened at 1280×720@30" is the line that tells a
+ * maintainer whether the driver settled or the plugin did.
  */
 export function streamInfo(stream: MediaStream | null): StreamInfo {
 	const track = stream?.getVideoTracks?.()[0];
