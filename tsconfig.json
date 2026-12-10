@@ -6,11 +6,23 @@
 		"module": "ESNext",
 		"target": "ES2018",
 		"allowJs": true,
-		"noImplicitAny": false,
+		/*
+		 * The whole strict family is on since 0.8.14: strictNullChecks was already
+		 * enforced by hand, and noImplicitAny, strictFunctionTypes,
+		 * strictPropertyInitialization, strictBindCallApply, noImplicitThis,
+		 * alwaysStrict and useUnknownInCatchVariables came with it.
+		 *
+		 * There is deliberately no `false` anywhere below and no per-file exception:
+		 * a codebase that is strict "except for that one file" is not strict, and the
+		 * catalog review reads the compiler options of a submission. When a place did
+		 * not want to type honestly, it was given a narrow local interface or an
+		 * `unknown` narrowed by the guards in `capture/media.ts` — never a cast and
+		 * never an ignore comment.
+		 */
+		"strict": true,
 		"moduleResolution": "node",
 		"importHelpers": true,
 		"isolatedModules": true,
-		"strictNullChecks": true,
 		"resolveJsonModule": true,
 		"types": ["node"],
 		"lib": ["DOM", "ES5", "ES6", "ES7", "ES2018"]
