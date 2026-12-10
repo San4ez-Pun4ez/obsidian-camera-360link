@@ -6,7 +6,6 @@ import {
 	baseNameWithoutExtension,
 	buildRawIndex,
 	extensionOf,
-	MatchProbe,
 	matchRawForPhoto,
 	mimeForExtension,
 	planReprocess,
@@ -98,8 +97,6 @@ test("a photo of another note never matches, even in the same folder", () => {
 test("an empty or unknown input is not a crash", () => {
 	assert.equal(matchRawForPhoto("", buildRawIndex([RAW_1])), null);
 	assert.equal(matchRawForPhoto(PHOTO_1, { byBase: new Map<string, string>() }), null);
-	const probe: MatchProbe = { missing: true };
-	assert.equal(probe.missing, true);
 });
 
 test("the plan pairs every photo, keeps the order and counts the orphans", () => {
