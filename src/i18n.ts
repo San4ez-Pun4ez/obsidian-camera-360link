@@ -38,6 +38,7 @@ const EN: Dict = {
 	"cmd.diagnostics": "Run camera diagnostics (report to note)",
 	"cmd.fillGallery": "Fill gallery from folder files",
 	"cmd.insertTemplate": "Insert note template (buttons and gallery)",
+	"cmd.reprocess": "Re-crop note photos with the current framing preset",
 
 	"cmd.zoomInStep": "Zoom In (Step)",
 	"cmd.zoomOutStep": "Zoom Out (Step)",
@@ -214,6 +215,9 @@ const EN: Dict = {
 	"notice.fillNothing": "The gallery already contains every photo from the folder",
 	"notice.fillAdded": "Added {count} photo(s) to “{heading}”",
 	"notice.fillFailed": "Found {count} photo(s) in the folder, but the note was not changed",
+	"notice.reprocessNoPhotos": "No photos of this note in the captures folder yet",
+	"notice.reprocessDone": "Re-cropped: {count}, skipped: {skipped}",
+	"notice.reprocessFailed": "Could not re-crop any of the {count} photo(s)",
 	"notice.frameChanged": "Framing: {name}",
 
 	"notice.removedFromNote": "Removed from the note: {count}. The files stay on disk",
@@ -389,6 +393,7 @@ const RU: Dict = {
 	"cmd.diagnostics": "Диагностика камеры (отчёт в заметку)",
 	"cmd.fillGallery": "Дозаполнить галерею по файлам папки",
 	"cmd.insertTemplate": "Вставить шаблон заметки (кнопки и галерея)",
+	"cmd.reprocess": "Перекадрировать фото заметки текущим пресетом",
 
 	"cmd.zoomInStep": "Зум ближе (шаг)",
 	"cmd.zoomOutStep": "Зум дальше (шаг)",
@@ -565,6 +570,9 @@ const RU: Dict = {
 	"notice.fillNothing": "В галерее уже есть все снимки из папки",
 	"notice.fillAdded": "Добавлено в «{heading}»: {count}",
 	"notice.fillFailed": "В папке найдено снимков: {count}, но заметка не изменилась",
+	"notice.reprocessNoPhotos": "В папке снимков пока нет фото этой заметки",
+	"notice.reprocessDone": "Перекадрировано: {count}, пропущено: {skipped}",
+	"notice.reprocessFailed": "Не удалось перекадрировать ни одного снимка (всего {count})",
 	"notice.frameChanged": "Кадр: {name}",
 
 	"notice.removedFromNote": "Убрано из заметки: {count}. Файлы остались на диске",
