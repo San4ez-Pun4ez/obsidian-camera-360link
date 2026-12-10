@@ -854,6 +854,24 @@ export class Camera360LinkSettingTab extends PluginSettingTab {
 
 		containerEl.createEl("p", { cls: "setting-item-description", text: this.t("settings.debugPrivacy") });
 
+		/*
+		 * The receiver, for the day it has to move. It sits above the switch because
+		 * the address may need fixing before a report is ever sent, and an empty value
+		 * keeps the built-in endpoint.
+		 */
+		new Setting(containerEl)
+			.setName(this.t("settings.debugEndpoint"))
+			.setDesc(this.t("settings.debugEndpointDesc"))
+			.addText((text) =>
+				text
+					.setPlaceholder("https://")
+					.setValue(this.plugin.settings.bugReportUrl)
+					.onChange(async (value) => {
+						this.plugin.settings.bugReportUrl = value.trim();
+						await this.plugin.saveSettings();
+					}),
+			);
+
 		if (!this.plugin.settings.debugMode) return;
 
 		new Setting(containerEl)
