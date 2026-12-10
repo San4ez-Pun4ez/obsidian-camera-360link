@@ -79,7 +79,9 @@ export function buildRawIndex(rawFiles: string[]): RawIndex {
 	for (const raw of rawFiles ?? []) {
 		if (!raw || typeof raw !== "string") continue;
 		const base = baseNameWithoutExtension(raw);
-		if (!base) continue;
+		// an empty or whitespace-only name is not a base name: it would answer for
+		// every photo whose own name happened to be blank
+		if (!base.trim()) continue;
 		byBase.set(base, raw);
 	}
 	return { byBase };
