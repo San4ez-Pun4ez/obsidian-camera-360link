@@ -411,12 +411,13 @@ export default class Camera360LinkPlugin extends Plugin {
 			return;
 		}
 
-		const sent = flushed.sent + (first.status === "sent" ? 1 : 0);
-		const failed = flushed.failed + (first.status === "failed" ? 1 : 0);
 		/*
-		 * A report that just failed was queued and is retried in the same press, so it
-		 * is already part of the flush counts and must not be counted twice.
+		 * A report that just failed was queued and retried within the same press, so
+		 * it is already inside the flush counts: adding it again would report two
+		 * failures for one report.
 		 */
+		const sent = flushed.sent + (first.status === "sent" ? 1 : 0);
+		const failed = flushed.failed;
 		if (failed === 0) {
 			new Notice(this.t("notice.reportsSent", { count: sent }), 8000);
 			return;
