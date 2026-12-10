@@ -13,14 +13,15 @@ import { runDiagnostics } from "./diagnostics";
 import { matchesFolderList, normalizeFolderList } from "./folder-match";
 import { getStorageProvider } from "./storage-provider";
 import { rawFolder, shotFolder } from "./storage";
-import { sanitizeName } from "./naming";
+import { sanitizeName, uniquePath } from "./naming";
 import { missingPhotos, notePhotos } from "./gallery-fill";
 import { bytesForExistingFile, planReprocess } from "./reprocess";
+import { buildContactSheet, planContactSheetGrid } from "./contact-sheet";
 import { insertFilesIntoGallery } from "./gallery-insert";
 import { resolvePresetForPath } from "./preset-rules";
 import { resolveFolderMemoryPreset } from "./folder-preset-memory";
 import { getPreset, listPresets } from "./pipeline/preset";
-import { renderToPreset } from "./pipeline/frame";
+import { extForFormat, extForMime, MIME_BY_FORMAT, renderToPreset } from "./pipeline/frame";
 import { applyControls } from "./capture/controls";
 import { PtzQueue } from "./capture/ptz-actions";
 import { MAX_PTZ_PRESETS, nextPresetIndex, PtzAxis, presetToPtzPatch, StepDirection } from "./capture/ptz";
@@ -157,6 +158,16 @@ export default class Camera360LinkPlugin extends Plugin {
 			id: "reprocess-note-photos",
 			name: this.t("cmd.reprocess"),
 			callback: () => void this.reprocessNoteNow(),
+		});
+
+		/*
+		 * One image with every photo of the note, numbered in gallery order. Built for
+		 * "show the whole note at once": a publication, a message, a shelf overview.
+		 */
+		this.addCommand({
+			id: "contact-sheet-note",
+			name: this.t("cmd.contactSheet"),
+			callback: () => void this.contactSheetNow(),
 		});
 
 		this.addCommand({
