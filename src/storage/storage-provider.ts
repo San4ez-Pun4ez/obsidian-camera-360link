@@ -44,6 +44,22 @@ export interface StorageProvider {
 	listFiles(folderPath: string): StorageFile[];
 	/** writes bytes, returns the path an embed should reference */
 	write(path: string, data: ArrayBuffer): Promise<string>;
+	/**
+	 * Reads a file back.
+	 *
+	 * Added in 0.8.12: re-cropping a photo renders it again from its raw original,
+	 * so the pipeline needs the bytes it wrote earlier. Throws when the file is
+	 * missing — a caller that expected a file wants to know.
+	 */
+	read(path: string): Promise<ArrayBuffer>;
+	/**
+	 * Replaces the bytes of an existing file, keeping its path and its name.
+	 *
+	 * `write` creates, and creating over an existing name fails on the vault, so
+	 * this is a separate operation rather than a flag: a re-render must never rename
+	 * a photo, because the embed in the note points at the old path.
+	 */
+	overwrite(path: string, data: ArrayBuffer): Promise<string>;
 	/** true when the provider can answer the synchronous reads above */
 	readonly canList: boolean;
 }
@@ -106,6 +122,27 @@ export class VaultStorageProvider implements StorageProvider {
 
 	async write(path: string, data: ArrayBuffer): Promise<string> {
 		const clean = normalizePath(path ?? "");
+		await this.app.vault.createBinary(clean, data);
+		return clean;
+	}
+
+	async read(path: string): Promise<ArrayBuffer> {
+		const clean = normalizePath(path ?? "");
+		const file = this.app.vault.getAbstractFileByPath(clean);
+		if (!(file instanceof TFile)) {
+			throw new Error("File not found: " + clean);
+		}
+		return this.app.vault.readBinary(file);
+	}
+
+	async overwrite(path: string, data: ArrayBuffer): Promise<string> {
+		const clean = normalizePath(path ?? "");
+		const file = this.app.vault.getAbstractFileByPath(clean);
+		if (file instanceof TFile) {
+			// the same path, the same name: every embed keeps working
+			await this.app.vault.modifyBinary(file, data);
+			return clean;
+		}
 		await this.app.vault.createBinary(clean, data);
 		return clean;
 	}
@@ -205,6 +242,35 @@ export class WebDavStorageProvider implements StorageProvider {
 			throw new Error("WebDAV PUT answered " + response.status + " for " + clean);
 		}
 		return clean;
+	}
+
+	/**
+	 * GET for the bytes of one file.
+	 *
+	 * `requestUrl` answers with an `arrayBuffer` as well as text, so a binary file
+	 * needs no `fetch` and no CORS negotiation. A 404 is thrown rather than returned
+	 * as an empty buffer: a caller that asked for a file wants to know it is gone.
+	 */
+	async read(path: string): Promise<ArrayBuffer> {
+		const clean = normalizeFolder(path ?? "");
+		const response = await requestUrl({
+			url: fileUrl(this.config, clean),
+			method: "GET",
+			headers: requestHeaders(this.config),
+			throw: false,
+		});
+		if (!isSuccess(response.status)) {
+			throw new Error("WebDAV GET answered " + response.status + " for " + clean);
+		}
+		return response.arrayBuffer;
+	}
+
+	/**
+	 * The same PUT as `write`: WebDAV has no separate create and replace, so writing
+	 * to an existing path already overwrites it.
+	 */
+	async overwrite(path: string, data: ArrayBuffer): Promise<string> {
+		return this.write(path, data);
 	}
 
 	/** the path an embed should use, relative to the configured folder */
