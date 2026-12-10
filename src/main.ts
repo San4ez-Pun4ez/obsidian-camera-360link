@@ -27,8 +27,23 @@ import { PtzQueue } from "./capture/ptz-actions";
 import { MAX_PTZ_PRESETS, nextPresetIndex, PtzAxis, presetToPtzPatch, StepDirection } from "./capture/ptz";
 import { ACTIONS_BLOCK } from "./note-template";
 import { insertNoteTemplate } from "./template-insert";
-import { DebugLog } from "./debug/log-buffer";
-import { BugReporter, CameraFailureContext, copyToClipboard, obsidianApiVersion } from "./debug/bug-reporter";
+import { DebugLog, type BugReport, type BugReportPoster } from "./debug/log-buffer";
+import {
+	BUG_REPORT_ENDPOINT,
+	BugReporter,
+	CameraFailureContext,
+	copyToClipboard,
+	createObsidianPoster,
+	obsidianApiVersion,
+} from "./debug/bug-reporter";
+import {
+	REPORT_QUEUE_FLUSH_MS,
+	enqueueReport,
+	flushReportQueue,
+	resolveBugReportEndpoint,
+	toQueuedReport,
+	type FlushResult,
+} from "./debug/report-queue";
 
 /**
  * The block id is declared in `note-template.ts`, next to the markup that carries
@@ -54,6 +69,14 @@ export default class Camera360LinkPlugin extends Plugin {
 	readonly log = new DebugLog();
 
 	private bugReporterInstance: BugReporter | null = null;
+
+	/**
+	 * The timer that retries the reports the endpoint refused.
+	 *
+	 * Cleared in `onunload`: a queue retried by a plugin that is no longer loaded
+	 * would keep posting after the workspace is gone.
+	 */
+	private reportQueueTimer: number | null = null;
 
 	/**
 	 * The queue behind the palette commands an encoder is bound to.
@@ -221,6 +244,13 @@ export default class Camera360LinkPlugin extends Plugin {
 			}),
 		);
 
+		/*
+		 * The retry timer for reports that could not be delivered is started after the
+		 * settings are read, so its first tick already sees a queue restored from
+		 * `data.json`.
+		 */
+		this.startReportQueueTimer();
+
 		this.addSettingTab(new Camera360LinkSettingTab(this.app, this));
 	}
 
@@ -234,9 +264,98 @@ export default class Camera360LinkPlugin extends Plugin {
 				version: () => this.manifest.version,
 				apiVersion: () => obsidianApiVersion(this.app),
 				enabled: () => this.settings.debugMode,
+				/*
+				 * Both callbacks read the settings at the moment of the call, so a changed
+				 * endpoint or a queue restored from disk applies without a reload.
+				 */
+				poster: (payload) => this.reportPoster()(payload),
+				onUndelivered: (report, origin) => this.keepUndeliveredReport(report, origin),
 			});
 		}
 		return this.bugReporterInstance;
+	}
+
+	/** the address a report goes to: the settings field, or the built-in endpoint */
+	private reportEndpoint(): string {
+		return resolveBugReportEndpoint(this.settings.bugReportUrl, BUG_REPORT_ENDPOINT);
+	}
+
+	/** a poster per send, so an endpoint edited in the settings is used immediately */
+	private reportPoster(): BugReportPoster {
+		return createObsidianPoster(this.reportEndpoint());
+	}
+
+	/**
+	 * Keeps a report the endpoint refused, for a later retry.
+	 *
+	 * The queue is a setting, so it is written to `data.json` and survives a
+	 * restart: an endpoint that is unreachable for a day must not cost the report of
+	 * the failure that started it.
+	 */
+	private async keepUndeliveredReport(report: BugReport, origin: "automatic" | "manual"): Promise<void> {
+		const queue = enqueueReport(this.settings.reportQueue ?? [], toQueuedReport(report, origin, Date.now()));
+		this.settings.reportQueue = queue;
+		this.log.record("plugin", "report_queued", {
+			title: report.title.slice(0, 80),
+			origin,
+			size: queue.length,
+		});
+		await this.saveSettings();
+	}
+
+	/**
+	 * Sends everything the queue holds and keeps whatever still fails.
+	 *
+	 * The switch is checked here, not only where the queue is filled: turning
+	 * telemetry off has to stop a queue that is already on disk as well, or a value
+	 * stored yesterday would send data today.
+	 */
+	private async flushQueuedReports(): Promise<FlushResult> {
+		const nothing: FlushResult = { remaining: [], sent: 0, failed: 0, issues: [] };
+		const queue = this.settings.reportQueue ?? [];
+		if (!queue.length || !this.settings.debugMode) return nothing;
+
+		const result = await flushReportQueue(queue, this.reportPoster());
+		this.settings.reportQueue = result.remaining;
+		this.log.record("plugin", "queue_flush", {
+			sent: result.sent,
+			failed: result.failed,
+			left: result.remaining.length,
+		});
+		await this.saveSettings();
+		return result;
+	}
+
+	/**
+	 * One timer tick.
+	 *
+	 * An empty queue costs nothing. A tick where nothing went out stays silent apart
+	 * from the debug log: a notice every fifteen minutes about a receiver that is
+	 * down is worse than the silence it would replace.
+	 */
+	private async retryQueuedReports(): Promise<void> {
+		if (!(this.settings.reportQueue ?? []).length) return;
+
+		const result = await this.flushQueuedReports();
+		if (result.sent > 0) {
+			new Notice(this.t("notice.reportsSent", { count: result.sent }), 8000);
+			return;
+		}
+		if (result.failed > 0) this.log.record("plugin", "queue_flush_failed", { failed: result.failed });
+	}
+
+	private startReportQueueTimer(): void {
+		this.reportQueueTimer = window.setInterval(() => {
+			void this.retryQueuedReports();
+		}, REPORT_QUEUE_FLUSH_MS);
+	}
+
+	/** the timer goes with the plugin */
+	onunload(): void {
+		if (this.reportQueueTimer !== null) {
+			window.clearInterval(this.reportQueueTimer);
+			this.reportQueueTimer = null;
+		}
 	}
 
 	/**
@@ -263,19 +382,46 @@ export default class Camera360LinkPlugin extends Plugin {
 		}
 	}
 
-	/** the settings button: an explicit request, so the cooldown does not apply */
+	/**
+	 * The settings button: an explicit request, so the cooldown does not apply.
+	 *
+	 * The current buffer goes first, then whatever the queue has been holding: a
+	 * user who presses the button after an outage expects both, and the answer is
+	 * the total rather than the fate of one report.
+	 */
 	async sendBugReportNow(): Promise<void> {
-		const result = await this.bugReporter().sendNow();
-		if (result.status === "sent") {
-			new Notice(
-				result.issueUrl
-					? this.t("notice.reportSent", { ref: result.issueUrl })
-					: this.t("notice.reportSentNoRef"),
-				8000,
-			);
+		const first = await this.bugReporter().sendNow();
+		const flushed = await this.flushQueuedReports();
+
+		/*
+		 * With nothing waiting in the queue the answer is about the one report that was
+		 * just built, and the issue link is the most useful thing in it.
+		 */
+		if (flushed.sent + flushed.failed === 0) {
+			if (first.status === "sent") {
+				new Notice(
+					first.issueUrl
+						? this.t("notice.reportSent", { ref: first.issueUrl })
+						: this.t("notice.reportSentNoRef"),
+					8000,
+				);
+				return;
+			}
+			new Notice(this.t("notice.reportFailed", { error: first.error ?? "" }), 8000);
 			return;
 		}
-		new Notice(this.t("notice.reportFailed", { error: result.error ?? "" }), 8000);
+
+		const sent = flushed.sent + (first.status === "sent" ? 1 : 0);
+		const failed = flushed.failed + (first.status === "failed" ? 1 : 0);
+		/*
+		 * A report that just failed was queued and is retried in the same press, so it
+		 * is already part of the flush counts and must not be counted twice.
+		 */
+		if (failed === 0) {
+			new Notice(this.t("notice.reportsSent", { count: sent }), 8000);
+			return;
+		}
+		new Notice(this.t("notice.reportsPartly", { sent, failed }), 8000);
 	}
 
 	/** the settings button: the same markdown, without leaving the app */
