@@ -653,6 +653,114 @@ export default class Camera360LinkPlugin extends Plugin {
 		new Notice(this.t("notice.reprocessDone", { count: done, skipped }));
 	}
 
+	/**
+	 * Builds one numbered grid image out of every photo of the note and links it.
+	 *
+	 * The photo order is the gallery order from `notePhotos`, so the sheet reads the
+	 * same way the note does. The file name starts with `contact-sheet - ` and
+	 * **never** with the note title: `Fill gallery` and the re-crop command both
+	 * treat "a file whose name contains the note title" as a photo of the note, and a
+	 * sheet dropped under the note name would be picked up by them as one more photo.
+	 *
+	 * The link is appended through `vault.modify` over the text that was just read,
+	 * not through an editor buffer: a buffer can accept a write Obsidian never saves,
+	 * which is the lesson the gallery insertion already learnt the hard way.
+	 *
+	 * Photos that cannot be decoded are skipped and the sheet is still built from the
+	 * rest: one corrupt file must not cost the whole overview.
+	 */
+	async contactSheetNow(): Promise<void> {
+		const file = this.app.workspace.getActiveFile() ?? this.lastMarkdownFile;
+		if (!file) {
+			new Notice(this.t("notice.noActiveNote"));
+			return;
+		}
+		this.lastMarkdownFile = file;
+
+		const provider = getStorageProvider(this.app, this.settings);
+		if (!provider.canList) {
+			new Notice(this.t("settings.webdavCaveat"));
+			return;
+		}
+
+		const folder = shotFolder(this.settings, file);
+		const noteBase = sanitizeName(file.basename);
+		const photos = notePhotos(provider.listFiles(folder), noteBase);
+		if (!photos.length) {
+			new Notice(this.t("notice.contactNoPhotos"));
+			return;
+		}
+
+		const bitmaps: ImageBitmap[] = [];
+		try {
+			for (const photo of photos) {
+				try {
+					const bytes = await provider.read(photo.path);
+					bitmaps.push(await createImageBitmap(new Blob([bytes])));
+				} catch (e) {
+					this.log.record("storage", "contact sheet photo skipped", { error: String(e).slice(0, 160) });
+				}
+			}
+
+			if (!bitmaps.length) {
+				new Notice(this.t("notice.contactFailed"));
+				return;
+			}
+
+			/*
+			 * The grid follows the photos that actually decoded, not the files that were
+			 * listed: a skipped file would otherwise leave a permanently empty cell in the
+			 * middle of the sheet.
+			 */
+			const grid = planContactSheetGrid(bitmaps.length);
+			if (!grid) {
+				new Notice(this.t("notice.contactFailed"));
+				return;
+			}
+
+			const blob = await buildContactSheet(
+				bitmaps,
+				grid,
+				MIME_BY_FORMAT[this.settings.imageFormat],
+				this.settings.imageQuality,
+			);
+
+			// the extension describes the bytes that came out, never the request
+			const produced = extForMime(blob.type);
+			const ext = produced === "bin" ? extForFormat(this.settings.imageFormat) : produced;
+
+			const base = "contact-sheet - " + noteBase;
+			const target = uniquePath(provider, folder, base, ext);
+			const embedPath = await provider.write(target, await blob.arrayBuffer());
+
+			const sheetName = embedPath.split("/").pop() ?? embedPath;
+			let content = "";
+			try {
+				content = await this.app.vault.read(file);
+			} catch (e) {
+				this.log.record("storage", "note read failed", { error: String(e).slice(0, 160) });
+				new Notice(this.t("notice.insertFailed", { error: String(e) }));
+				return;
+			}
+
+			if (!content.includes(sheetName)) {
+				await this.app.vault.modify(file, content.trimEnd() + "\n\n![[" + embedPath + "|400]]\n");
+			}
+
+			// the manifest version is public API and the sheet embeds it for provenance
+			this.log.record("storage", "contact sheet written", {
+				photos: bitmaps.length,
+				cells: grid.cells.length,
+			});
+			new Notice(this.t("notice.contactDone", { path: embedPath, count: bitmaps.length }));
+		} catch (e) {
+			this.log.record("storage", "contact sheet failed", { error: String(e).slice(0, 200) });
+			new Notice(this.t("notice.contactFailed"));
+		} finally {
+			for (const bitmap of bitmaps) bitmap.close();
+		}
+	}
+
 	async insertNow(): Promise<void> {
 		const view = this.getView();
 		if (!view) {
