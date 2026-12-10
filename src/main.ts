@@ -15,10 +15,12 @@ import { getStorageProvider } from "./storage-provider";
 import { shotFolder } from "./storage";
 import { sanitizeName } from "./naming";
 import { missingPhotos, notePhotos } from "./gallery-fill";
+import { bytesForExistingFile, planReprocess } from "./reprocess";
 import { insertFilesIntoGallery } from "./gallery-insert";
 import { resolvePresetForPath } from "./preset-rules";
 import { resolveFolderMemoryPreset } from "./folder-preset-memory";
 import { getPreset, listPresets } from "./pipeline/preset";
+import { renderToPreset } from "./pipeline/frame";
 import { applyControls } from "./capture/controls";
 import { PtzQueue } from "./capture/ptz-actions";
 import { MAX_PTZ_PRESETS, nextPresetIndex, PtzAxis, presetToPtzPatch, StepDirection } from "./capture/ptz";
@@ -144,6 +146,17 @@ export default class Camera360LinkPlugin extends Plugin {
 			id: "insert-template",
 			name: this.t("cmd.insertTemplate"),
 			callback: () => void this.insertTemplateNow(),
+		});
+
+		/*
+		 * Re-cropping every photo of the note with the preset that is active now.
+		 * A preset applies once, at capture time; the raw original next to the photo is
+		 * what makes a later change possible without re-shooting a physical object.
+		 */
+		this.addCommand({
+			id: "reprocess-note-photos",
+			name: this.t("cmd.reprocess"),
+			callback: () => void this.reprocessNoteNow(),
 		});
 
 		this.addCommand({
@@ -541,6 +554,92 @@ export default class Camera360LinkPlugin extends Plugin {
 		}
 
 		await view.takeShot({ insertImmediately: true, targetFile: note });
+	}
+
+	/**
+	 * Rebuilds every photo of the active note from its raw original, with the preset
+	 * that is active right now.
+	 *
+	 * The preset is read from `settings.presetId` and **not resolved again**: a rule
+	 * or a remembered folder choice has already been applied when the note opened,
+	 * and resolving a second time would use a different code path than the panel
+	 * shows. What the user sees selected is what gets rendered.
+	 *
+	 * Each processed file is rewritten at **its own path and with its own extension**,
+	 * so every embed in the note keeps working — a re-render that renamed a file
+	 * would leave a note full of broken links, which is worse than a photo in the old
+	 * frame. When the renderer's format no longer matches the file on disk, the pixels
+	 * are re-encoded into the file's format rather than the name being changed.
+	 *
+	 * The raw originals are only ever read.
+	 *
+	 * Failures are counted per photo and never stop the run: one unreadable raw must
+	 * not leave the other twenty photos untouched. The list is folded into a single
+	 * notice at the end instead of twenty popups.
+	 */
+	async reprocessNoteNow(): Promise<void> {
+		const file = this.app.workspace.getActiveFile() ?? this.lastMarkdownFile;
+		if (!file) {
+			new Notice(this.t("notice.noActiveNote"));
+			return;
+		}
+		this.lastMarkdownFile = file;
+
+		const provider = getStorageProvider(this.app, this.settings);
+		if (!provider.canList) {
+			// the same limitation Fill gallery has: a WebDAV share cannot be listed
+			// synchronously, so there is no folder to walk
+			new Notice(this.t("settings.webdavCaveat"));
+			return;
+		}
+
+		const folder = shotFolder(this.settings, file);
+		const photos = notePhotos(provider.listFiles(folder), sanitizeName(file.basename));
+		if (!photos.length) {
+			new Notice(this.t("notice.reprocessNoPhotos"));
+			return;
+		}
+
+		const rawFiles = provider.listFiles(rawFolder(this.settings, file)).map((entry) => entry.path);
+		const plan = planReprocess(
+			photos.map((photo) => photo.path),
+			rawFiles,
+		);
+		const preset = getPreset(this.settings, this.settings.presetId);
+
+		let done = 0;
+		let failed = 0;
+
+		for (const target of plan.targets) {
+			try {
+				const raw = await provider.read(target.raw);
+				const rendered = await renderToPreset(
+					new Blob([raw]),
+					preset,
+					this.settings.imageFormat,
+					this.settings.imageQuality,
+				);
+				// null means the renderer already produced the format of the file on disk
+				const reencoded = await bytesForExistingFile(
+					rendered.blob,
+					target.photo,
+					this.settings.imageQuality,
+				);
+				const bytes = reencoded ?? (await rendered.blob.arrayBuffer());
+				await provider.overwrite(target.photo, bytes);
+				done += 1;
+			} catch (e) {
+				failed += 1;
+				this.log.record("storage", "reprocess failed", { error: String(e).slice(0, 160) });
+			}
+		}
+
+		const skipped = plan.skippedNoRaw + failed;
+		if (!done && failed) {
+			new Notice(this.t("notice.reprocessFailed", { count: failed }));
+			return;
+		}
+		new Notice(this.t("notice.reprocessDone", { count: done, skipped }));
 	}
 
 	async insertNow(): Promise<void> {
