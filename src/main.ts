@@ -12,7 +12,7 @@ import { Lang, resolveLang, translate } from "./i18n";
 import { runDiagnostics } from "./diagnostics";
 import { matchesFolderList, normalizeFolderList } from "./folder-match";
 import { getStorageProvider } from "./storage-provider";
-import { shotFolder } from "./storage";
+import { rawFolder, shotFolder } from "./storage";
 import { sanitizeName } from "./naming";
 import { missingPhotos, notePhotos } from "./gallery-fill";
 import { bytesForExistingFile, planReprocess } from "./reprocess";
