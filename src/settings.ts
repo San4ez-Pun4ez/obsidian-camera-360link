@@ -4,6 +4,7 @@ import { FolderPresetMemoryEntry, sanitizeFolderPresetMemory } from "./folder-pr
 import { emptyPtzPresets, PtzPreset, sanitizePtzPresets } from "./capture/ptz";
 import type { CameraPreset, ImageFormat } from "./types";
 import { Lang, LanguageSetting } from "./i18n";
+import { sanitizeReportQueue, type QueuedReport } from "./debug/report-queue";
 
 export type EmbedStyle = "wikilink" | "markdown";
 
@@ -87,6 +88,25 @@ export interface CollectionCameraSettings {
 	 * body, a file path or a setting value.
 	 */
 	debugMode: boolean;
+
+	/**
+	 * The address a bug report is posted to.
+	 *
+	 * Empty means the built-in endpoint. The field exists because that endpoint
+	 * became unreachable for some users — their provider resets the TLS handshake —
+	 * and the receiver may move to a domain of its own. A report that cannot leave
+	 * the machine is a report the maintainer never sees.
+	 */
+	bugReportUrl: string;
+
+	/**
+	 * Reports that could not be delivered, oldest first, at most five.
+	 *
+	 * Filled by the reporter when a post fails and drained by the retry timer, so a
+	 * temporarily unreachable endpoint costs a delay instead of the report. No
+	 * settings control edits it: it is a queue, not a preference.
+	 */
+	reportQueue: QueuedReport[];
 
 	// ------------------------------------------------------------ PTZ (0.8.0)
 
@@ -175,6 +195,11 @@ export const DEFAULT_SETTINGS: CollectionCameraSettings = {
 	 * the fastest way to lose the listing.
 	 */
 	debugMode: false,
+
+	/* an empty value means the built-in endpoint, which is what a fresh install uses */
+	bugReportUrl: "",
+	/* nothing waits for delivery on a fresh install */
+	reportQueue: [],
 
 	/*
 	 * 0.8.0 shipped 10 % for all three axes, which on the Insta360 Link moved the
@@ -312,6 +337,7 @@ function repairStrings(merged: CollectionCameraSettings): void {
 	if (typeof merged.webdavUsername !== "string") merged.webdavUsername = DEFAULT_SETTINGS.webdavUsername;
 	if (typeof merged.webdavPassword !== "string") merged.webdavPassword = DEFAULT_SETTINGS.webdavPassword;
 	if (typeof merged.webdavFolder !== "string") merged.webdavFolder = DEFAULT_SETTINGS.webdavFolder;
+	if (typeof merged.bugReportUrl !== "string") merged.bugReportUrl = DEFAULT_SETTINGS.bugReportUrl;
 }
 
 /** clamps the quality into the supported band, falling back to the default */
@@ -408,6 +434,15 @@ export function migrateSettings(stored: unknown): CollectionCameraSettings {
 	merged.ptzTiltStep = repairPtzStep(merged.ptzTiltStep, DEFAULT_SETTINGS.ptzTiltStep);
 	merged.ptzPresets = sanitizePtzPresets(merged.ptzPresets);
 	if (!isStorageChoice(merged.storageProvider)) merged.storageProvider = DEFAULT_SETTINGS.storageProvider;
+
+	/*
+	 * 0.8.15: the endpoint of the report receiver and the queue of reports that
+	 * could not be delivered. Both are repaired rather than trusted: a hand-edited
+	 * file or a truncated write must not turn into a retry loop against a broken
+	 * address, and the queue never holds more than five entries.
+	 */
+	merged.bugReportUrl = merged.bugReportUrl.trim();
+	merged.reportQueue = sanitizeReportQueue(merged.reportQueue);
 
 	/*
 	 * A stored id that is not in the effective list would render as the first
