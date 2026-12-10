@@ -39,6 +39,7 @@ const EN: Dict = {
 	"cmd.fillGallery": "Fill gallery from folder files",
 	"cmd.insertTemplate": "Insert note template (buttons and gallery)",
 	"cmd.reprocess": "Re-crop note photos with the current framing preset",
+	"cmd.contactSheet": "Make a contact sheet of this note's photos",
 
 	"cmd.zoomInStep": "Zoom In (Step)",
 	"cmd.zoomOutStep": "Zoom Out (Step)",
@@ -218,6 +219,9 @@ const EN: Dict = {
 	"notice.reprocessNoPhotos": "No photos of this note in the captures folder yet",
 	"notice.reprocessDone": "Re-cropped: {count}, skipped: {skipped}",
 	"notice.reprocessFailed": "Could not re-crop any of the {count} photo(s)",
+	"notice.contactNoPhotos": "No photos of this note to put on a contact sheet",
+	"notice.contactDone": "Contact sheet saved: {path} ({count} photo(s))",
+	"notice.contactFailed": "Could not build the contact sheet",
 	"notice.frameChanged": "Framing: {name}",
 
 	"notice.removedFromNote": "Removed from the note: {count}. The files stay on disk",
@@ -394,6 +398,7 @@ const RU: Dict = {
 	"cmd.fillGallery": "Дозаполнить галерею по файлам папки",
 	"cmd.insertTemplate": "Вставить шаблон заметки (кнопки и галерея)",
 	"cmd.reprocess": "Перекадрировать фото заметки текущим пресетом",
+	"cmd.contactSheet": "Сделать контакт-лист фото этой заметки",
 
 	"cmd.zoomInStep": "Зум ближе (шаг)",
 	"cmd.zoomOutStep": "Зум дальше (шаг)",
@@ -573,6 +578,9 @@ const RU: Dict = {
 	"notice.reprocessNoPhotos": "В папке снимков пока нет фото этой заметки",
 	"notice.reprocessDone": "Перекадрировано: {count}, пропущено: {skipped}",
 	"notice.reprocessFailed": "Не удалось перекадрировать ни одного снимка (всего {count})",
+	"notice.contactNoPhotos": "У этой заметки нет фото для контакт-листа",
+	"notice.contactDone": "Контакт-лист сохранён: {path} (фото: {count})",
+	"notice.contactFailed": "Не удалось собрать контакт-лист",
 	"notice.frameChanged": "Кадр: {name}",
 
 	"notice.removedFromNote": "Убрано из заметки: {count}. Файлы остались на диске",
