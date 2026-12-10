@@ -211,7 +211,14 @@ test("the composer uses a letterbox draw and a numbered plate", () => {
 	assert.ok(source.includes("fitRect(bitmap.width, bitmap.height, grid.cell)"), "the draw is not letterboxed");
 	assert.ok(source.includes('"№" + (cell.index + 1)'), "the cell label is missing");
 	assert.ok(source.includes("ctx.fillStyle = CONTACT_BACKGROUND"), "the background is not painted");
-	assert.ok(source.includes("bitmap.close()") || /\bclose\(\)/.test(source), "decoded bitmaps stay referenced");
+	// the composer borrows the bitmaps and must not close them: the caller owns
+	// them and closes each one in its own `finally`, which the next check covers
+	assert.equal(/bitmap\.close\(\)/.test(source), false, "the composer does not own the bitmaps");
+});
+
+test("the caller closes the decoded bitmaps it created", () => {
+	const main = readFileSync(join(ROOT, "src/main.ts"), "utf8");
+	assert.ok(main.includes("for (const bitmap of bitmaps) bitmap.close();"), "decoded bitmaps are never released");
 });
 
 test("the command appends a link through vault.modify and never duplicates it", () => {
