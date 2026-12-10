@@ -20,7 +20,9 @@
  * diagnostics and bug-report section together with its four notices. 0.8.7 added
  * the attempt counter that the status line shows while the connection ladder is
  * retrying, and 0.8.8 the sentence and the button of the "camera is used by another
- * application" state.
+ * application" state. 0.8.15 added the retry sentence of the report queue, the
+ * combined outcome of the manual button and the field for an endpoint of the user's
+ * own.
  */
 
 export type Lang = "en" | "ru";
@@ -238,6 +240,8 @@ const EN: Dict = {
 	"notice.reportFailed": "Could not send the bug report: {error}",
 	"notice.reportCopied": "Report copied to the clipboard",
 	"notice.reportCopyFailed": "Could not copy the report to the clipboard",
+	"notice.reportsSent": "Sent bug reports: {count}",
+	"notice.reportsPartly": "Sent: {sent}, could not send: {failed}",
 
 	"settings.storage": "Storage",
 	"settings.photosFolder": "Captures folder",
@@ -381,6 +385,8 @@ const EN: Dict = {
 	"settings.debugCopy": "Copy the report",
 	"settings.debugCopyDesc": "Puts the same markdown into the clipboard, so it can also be pasted into a message or an issue by hand.",
 	"settings.debugCopyButton": "Copy to clipboard",
+	"settings.debugEndpoint": "Bug report endpoint",
+	"settings.debugEndpointDesc": "Change this only when the receiver moves: an empty value posts to the plugin's own endpoint. The address has to start with http:// or https://.",
 
 	"settings.processing": "Local processing server",
 	"settings.server": "Server URL",
@@ -597,6 +603,8 @@ const RU: Dict = {
 	"notice.reportFailed": "Не удалось отправить баг-репорт: {error}",
 	"notice.reportCopied": "Отчёт скопирован в буфер обмена",
 	"notice.reportCopyFailed": "Не удалось скопировать отчёт в буфер обмена",
+	"notice.reportsSent": "Отправлено баг-репортов: {count}",
+	"notice.reportsPartly": "Отправлено: {sent}, не удалось: {failed}",
 
 	"settings.storage": "Хранение",
 	"settings.photosFolder": "Корневая папка для фото",
@@ -740,6 +748,8 @@ const RU: Dict = {
 	"settings.debugCopy": "Скопировать отчёт",
 	"settings.debugCopyDesc": "Кладёт тот же markdown в буфер обмена, чтобы его можно было вставить в сообщение или в Issue вручную.",
 	"settings.debugCopyButton": "Скопировать в буфер",
+	"settings.debugEndpoint": "Endpoint баг-репортов",
+	"settings.debugEndpointDesc": "Менять только при переносе приёмника; пусто — штатный endpoint плагина. Адрес должен начинаться с http:// или https://.",
 
 	"settings.processing": "Локальный сервер обработки",
 	"settings.server": "Адрес сервера",
