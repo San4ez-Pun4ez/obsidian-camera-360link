@@ -141,6 +141,12 @@ export interface BugReporterDeps {
 	poster?: BugReportPoster;
 	cooldown?: BugCooldown;
 	now?: () => number;
+	/**
+	 * Called when a report could not be delivered, so the plugin can keep it for a
+	 * later retry instead of losing it. The reporter owns no storage of its own:
+	 * `data.json` is written by the caller, which already holds the settings.
+	 */
+	onUndelivered?: (report: BugReport, origin: "automatic" | "manual") => Promise<void>;
 }
 
 /** the shortest safe form of a device id: enough to tell two cameras apart */
@@ -205,6 +211,26 @@ export class BugReporter {
 	}
 
 	/**
+	 * Posts one prepared report and keeps it when the endpoint refuses it.
+	 *
+	 * Delivery and the fate of an undelivered report belong together: every path
+	 * that sends — the automatic one and the manual button — has to leave a report
+	 * that did not arrive somewhere it can be retried, or an unreachable endpoint
+	 * would silently swallow exactly the reports the user asked for.
+	 */
+	private async deliver(report: BugReport, origin: "automatic" | "manual"): Promise<SendResult> {
+		const result = await deliverBugReport(report, this.poster);
+		this.record("plugin", "bug report " + result.status, {
+			http: result.httpStatus ?? 0,
+			issue: result.issueUrl ?? "",
+		});
+		if (result.status === "failed" && this.deps.onUndelivered) {
+			await this.deps.onUndelivered(report, origin);
+		}
+		return result;
+	}
+
+	/**
 	 * Sends the current buffer, whatever the cooldown says.
 	 *
 	 * Used by the settings button: the user pressed it, so the request is explicit
@@ -213,12 +239,7 @@ export class BugReporter {
 	async sendNow(summary = "manual report", camera?: string): Promise<SendResult> {
 		const report = this.buildReport("manual", summary, camera);
 		this.record("plugin", "manual bug report", { events: this.log.size });
-		const result = await deliverBugReport(report, this.poster);
-		this.record("plugin", "bug report " + result.status, {
-			http: result.httpStatus ?? 0,
-			issue: result.issueUrl ?? "",
-		});
-		return result;
+		return this.deliver(report, "manual");
 	}
 
 	/**
@@ -256,12 +277,7 @@ export class BugReporter {
 			details,
 			now,
 		});
-		const result = await deliverBugReport(report, this.poster);
-		this.record("plugin", "bug report " + result.status, {
-			http: result.httpStatus ?? 0,
-			issue: result.issueUrl ?? "",
-		});
-		return result;
+		return this.deliver(report, "automatic");
 	}
 
 	/**
