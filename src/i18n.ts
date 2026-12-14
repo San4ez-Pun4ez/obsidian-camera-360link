@@ -22,7 +22,8 @@
  * retrying, and 0.8.8 the sentence and the button of the "camera is used by another
  * application" state. 0.8.15 added the retry sentence of the report queue, the
  * combined outcome of the manual button and the field for an endpoint of the user's
- * own.
+ * own. 0.8.16 removed the attempt counter and the wedged hint together with the
+ * fallback ladder itself, and added the sentences of the single manual attempt.
  */
 
 export type Lang = "en" | "ru";
@@ -64,8 +65,6 @@ const EN: Dict = {
 	"panel.noCameras": "No cameras found",
 	"panel.noPhysicalCameras": "No physical cameras found. Enable virtual cameras in the settings if you need them",
 	"panel.connecting": "Connecting…",
-	"panel.connectingAttempt": "Connecting… (attempt {n})",
-	"panel.connectingBackup": "Trying backup camera: {label}",
 	"panel.retry": "Retry",
 	"panel.deviceListError": "Could not list cameras: {error}",
 	"panel.cameraError": "Camera error: {error}",
@@ -90,6 +89,7 @@ const EN: Dict = {
 	"panel.cameraOnTooltip": "Open the video stream for the selected camera",
 	"panel.cameraOffTooltip": "Release the camera so it does not heat up while idle",
 	"panel.cameraStopped": "Camera is off",
+	"panel.deviceSwitchHint": "Camera is on - turn it off to switch to another device",
 	"panel.zoomIn": "Zoom in",
 	"panel.zoomOut": "Zoom out",
 	"panel.targetNote": "Note: {note}",
@@ -172,9 +172,10 @@ const EN: Dict = {
 
 	"notice.cameraNotConnected": "Camera is not connected",
 	"notice.cameraBusy": "The camera is not responding. Close other apps that may hold it and try again",
+	"notice.cameraTimeout": "The camera did not answer within {timeout} s. Check that it is not held by another app, then press the power button again: nothing is retried automatically",
+	"notice.cameraOffFirst": "The camera is off. Turn it on with the power button in the capture panel and take the photo again",
 	"notice.cameraInUse": "Camera is in use by another application. Close it and try again",
 	"notice.cameraHintInUse": "Close the programs and the browser tabs that may be using the camera — a camera permission in a browser is separate from the microphone one — and replug the USB cable if that does not help.",
-	"notice.cameraHintWedged": "No camera answered at all, which usually means the system camera requests are stuck. Restart Obsidian completely: reloading the plugin does not release them, they live in the same process.",
 	"notice.cameraFailedWith": "Camera error: {name} — {message}",
 	"notice.cameraAttempts": "Tried: {list}",
 	"notice.cameraHintPermission": "Camera access is blocked by the system. On Windows check Settings → Privacy → Camera and allow desktop apps; on macOS check System Settings → Privacy & Security → Camera.",
@@ -285,10 +286,8 @@ const EN: Dict = {
 	"settings.fillGalleryButton": "Fill gallery",
 
 	"settings.autostart": "Camera startup",
-	"settings.autoStartCamera": "Start the camera when the panel opens",
-	"settings.autoStartCameraDesc": "When off, the panel opens in standby and waits for the camera button, so the device is not used until you need it.",
-	"settings.autoStartOnFolder": "Start automatically for notes from listed folders",
-	"settings.autoStartOnFolderDesc": "Opening a note inside one of the folders below opens the panel and starts the stream.",
+	"settings.autoStartOnFolder": "Open the panel for notes from listed folders",
+	"settings.autoStartOnFolderDesc": "Opening a note inside one of the folders below opens the panel. The camera itself stays off until you turn it on: the plugin never opens a device on its own.",
 	"settings.autoStartFolders": "Folders for automatic start",
 	"settings.autoStartFoldersDesc": "One folder per line, for example `📦 Моя коллекция`. Subfolders are included automatically. Leave empty to disable both folder rules.",
 	"settings.autoStartFoldersPlaceholder": "📦 Моя коллекция\nCamera Captures",
@@ -427,8 +426,6 @@ const RU: Dict = {
 	"panel.noCameras": "Камеры не найдены",
 	"panel.noPhysicalCameras": "Физические камеры не найдены. Включи виртуальные камеры в настройках, если они нужны",
 	"panel.connecting": "Подключение…",
-	"panel.connectingAttempt": "Подключение… (попытка {n})",
-	"panel.connectingBackup": "Пробую резервную камеру: {label}",
 	"panel.retry": "Повторить",
 	"panel.deviceListError": "Не удалось получить список камер: {error}",
 	"panel.cameraError": "Ошибка камеры: {error}",
@@ -453,6 +450,7 @@ const RU: Dict = {
 	"panel.cameraOnTooltip": "Открыть видеопоток выбранной камеры",
 	"panel.cameraOffTooltip": "Освободить камеру, чтобы она не грелась в простое",
 	"panel.cameraStopped": "Камера выключена",
+	"panel.deviceSwitchHint": "Камера включена — выключи её, чтобы перейти на другое устройство",
 	"panel.zoomIn": "Приблизить",
 	"panel.zoomOut": "Отдалить",
 	"panel.targetNote": "Заметка: {note}",
@@ -535,9 +533,10 @@ const RU: Dict = {
 
 	"notice.cameraNotConnected": "Камера не подключена",
 	"notice.cameraBusy": "Камера не отвечает. Закрой приложения, которые могут её держать, и попробуй снова",
+	"notice.cameraTimeout": "Камера не ответила за {timeout} с. Проверь, не занята ли она другим приложением, и нажми кнопку включения ещё раз: автоматического повтора нет",
+	"notice.cameraOffFirst": "Камера выключена. Включи её кнопкой в панели съёмки и повтори снимок",
 	"notice.cameraInUse": "Камера занята другим приложением. Закройте его и повторите",
 	"notice.cameraHintInUse": "Закройте программы и вкладки браузера, которые могут использовать камеру — разрешение на камеру в браузере отдельное от разрешения на микрофон; если не помогло, переподключите USB.",
-	"notice.cameraHintWedged": "Ни одна камера не ответила — обычно это значит, что системные запросы к камере зависли. Полностью перезапустите Obsidian: перезагрузка плагина их не сбрасывает, они живут в том же процессе.",
 	"notice.cameraFailedWith": "Ошибка камеры: {name} — {message}",
 	"notice.cameraAttempts": "Испробовано: {list}",
 	"notice.cameraHintPermission": "Доступ к камере запрещён системой. В Windows проверь Параметры → Конфиденциальность → Камера и разреши доступ классическим приложениям; в macOS — Системные настройки → Конфиденциальность и безопасность → Камера.",
@@ -648,10 +647,8 @@ const RU: Dict = {
 	"settings.fillGalleryButton": "Дозаполнить",
 
 	"settings.autostart": "Запуск камеры",
-	"settings.autoStartCamera": "Запускать камеру при открытии панели",
-	"settings.autoStartCameraDesc": "Если выключено, панель открывается в режиме ожидания и ждёт нажатия кнопки включения, чтобы камера не работала без необходимости.",
-	"settings.autoStartOnFolder": "Запускать автоматически для заметок из указанных папок",
-	"settings.autoStartOnFolderDesc": "Открытие заметки внутри одной из папок ниже открывает панель и запускает поток.",
+	"settings.autoStartOnFolder": "Открывать панель для заметок из указанных папок",
+	"settings.autoStartOnFolderDesc": "Открытие заметки внутри одной из папок ниже открывает панель. Сама камера остаётся выключенной, пока ты её не включишь: плагин никогда не открывает устройство сам.",
 	"settings.autoStartFolders": "Папки для автозапуска",
 	"settings.autoStartFoldersDesc": "По одной папке на строку, например `📦 Моя коллекция`. Вложенные подпапки учитываются автоматически. Пустое значение отключает оба правила.",
 	"settings.autoStartFoldersPlaceholder": "📦 Моя коллекция\nCamera Captures",
@@ -780,18 +777,4 @@ export function translate(lang: Lang, key: string, vars?: Record<string, string 
 		}
 	}
 	return text;
-}
-
-/**
- * Which status string a connection attempt shows.
- *
- * The first attempt keeps the plain "Connecting…": there is nothing to count yet,
- * and "(attempt 1)" on every healthy start would be noise. From the second attempt
- * on, the number is the only thing that tells someone watching a fifteen second
- * deadline that the plugin is retrying rather than frozen. The key lives here, next
- * to the strings, so the panel never has to hardcode a translation key.
- */
-export function attemptStatusKey(attempt: number): string {
-	const value = Number.isFinite(attempt) ? Math.trunc(attempt) : 1;
-	return value > 1 ? "panel.connectingAttempt" : "panel.connecting";
 }
