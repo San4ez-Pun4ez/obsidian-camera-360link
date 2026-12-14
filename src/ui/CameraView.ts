@@ -373,6 +373,7 @@ export class CameraView extends ItemView {
 	}
 
 	async onClose(): Promise<void> {
+		this.cancelPendingOpen();
 		stopStream(this.stream);
 		this.stream = null;
 		this.running = false;
@@ -525,10 +526,44 @@ export class CameraView extends ItemView {
 		else await this.startCamera();
 	}
 
-	/** opens the stream for the selected device */
+	/**
+	 * Opens the selected device. The one and only path to `getUserMedia`.
+	 *
+	 * Reached from the power button, from the retry row and from the palette command
+	 * that toggles the camera — all explicit actions by the user. A panel that opens
+	 * on load, a note that opens and a device picked in the selector all leave the
+	 * hardware alone (0.8.16).
+	 */
 	async startCamera(): Promise<void> {
 		if (this.running) return;
-		await this.refreshDevices(false, true);
+		await this.connect();
+	}
+
+	/** drops the pending attempt, so its answer is ignored and its stream released */
+	private cancelPendingOpen(): void {
+		this.openGeneration += 1;
+		const handle = this.pendingOpen;
+		this.pendingOpen = null;
+		if (handle) handle.cancel();
+	}
+
+	/**
+	 * A different camera was picked in the selector.
+	 *
+	 * The choice is used by the next open but the device is **not** opened here:
+	 * picking a camera is not a request to light its indicator. On the machine behind
+	 * issue #12 exactly this turned a click in a dropdown into a thirty second wait,
+	 * and the attempt the user wanted to read was buried under a second one.
+	 */
+	private onDeviceChanged(): void {
+		if (this.running) {
+			this.setStatus(this.t("panel.deviceSwitchHint"));
+			return;
+		}
+		this.plugin.log.record("camera", "device selected", {
+			device: shortenDeviceId(this.deviceSelect ? this.deviceSelect.value : ""),
+		});
+		this.setStatus(this.t("panel.cameraStopped"));
 	}
 
 	/**
@@ -536,6 +571,12 @@ export class CameraView extends ItemView {
 	 * itself stays open and usable: the device list and the target preview remain.
 	 */
 	stopCamera(): void {
+		/*
+		 * The pending request cannot be cancelled, so it is abandoned: the generation is
+		 * bumped (a late outcome is dropped) and the handle is cancelled (a stream that
+		 * still arrives is stopped on the spot).
+		 */
+		this.cancelPendingOpen();
 		stopStream(this.stream);
 		this.stream = null;
 		this.running = false;
@@ -552,10 +593,15 @@ export class CameraView extends ItemView {
 		this.applyFrameOverlay();
 	}
 
-	/** makes sure the stream is open before a capture, used by the commands */
-	async ensureRunning(): Promise<void> {
-		if (this.running) return;
-		await this.startCamera();
+	/**
+	 * Whether a capture can go ahead right now.
+	 *
+	 * This used to *open* the camera, which meant a hotkey pressed by mistake sent a
+	 * thirty second request nobody asked for, and the panel looked frozen while it
+	 * waited. A capture now refuses politely and says what to press.
+	 */
+	get ready(): boolean {
+		return this.running && this.stream !== null;
 	}
 
 	// ---------------------------------------------------------------- start-up failure
@@ -999,7 +1045,11 @@ export class CameraView extends ItemView {
 		}
 	}
 
-	async refreshDevices(retry: boolean, autoConnect = true): Promise<void> {
+	/**
+	 * Refreshes the device list. Never connects: see `startCamera` for the one path
+	 * that opens a camera.
+	 */
+	async refreshDevices(retry = false): Promise<void> {
 		if (retry) await warmUpPermissions();
 		try {
 			this.devices = await listCameras(this.plugin.settings.showVirtualCameras);
@@ -1042,12 +1092,9 @@ export class CameraView extends ItemView {
 		const target = remembered ?? this.devices[0] ?? null;
 		if (target && this.deviceSelect) this.deviceSelect.value = target.deviceId;
 
-		if (autoConnect) {
-			await this.connect();
-		} else {
-			this.setStatus(this.t("panel.cameraStopped"));
-			this.markReady();
-		}
+		this.setStatus(this.t("panel.cameraStopped"));
+		this.updatePowerButton();
+		this.markReady();
 	}
 
 	async connect(): Promise<void> {
