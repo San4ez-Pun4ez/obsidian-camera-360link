@@ -1,8 +1,8 @@
 === obsidian-camera-360link CI report ===
-commit: 1360864b5367ff58873ae72e1bf5752381037bc5
+commit: d6a472574e67d4059c072fcace37be8a86d8e66b
 ref:    refs/heads/main
 event:  push
-date:   2026-12-14T04:49:28Z
+date:   2026-12-14T04:50:08Z
 node:   v20.20.2
 npm:    10.8.2
 
@@ -27,27 +27,32 @@ src/diagnostics.ts(300,27): error TS2345: Argument of type 'MediaStream | null' 
 src/diagnostics.ts(302,17): error TS18047: 'stream' is possibly 'null'.
 src/diagnostics.ts(366,36): error TS2345: Argument of type 'MediaStream | null' is not assignable to parameter of type 'MediaStream'.
   Type 'null' is not assignable to type 'MediaStream'.
-src/ui/CameraView.ts(6,2): error TS2305: Module '"../capture/stream"' has no exported member 'attemptStartData'.
-src/ui/CameraView.ts(7,2): error TS2305: Module '"../capture/stream"' has no exported member 'AttemptProgress'.
-src/ui/CameraView.ts(12,2): error TS2305: Module '"../capture/stream"' has no exported member 'openStreamWithTimeout'.
-src/ui/CameraView.ts(1083,91): error TS7006: Parameter 'progress' implicitly has an 'any' type.
-src/ui/CameraView.ts(1122,20): error TS2367: This comparison appears to be unintentional because the types '"error" | "timeout" | "cancelled"' and '"busy"' have no overlap.
-src/ui/CameraView.ts(1122,54): error TS2339: Property 'afterMs' does not exist on type 'never'.
-src/ui/CameraView.ts(1129,19): error TS2367: This comparison appears to be unintentional because the types '"error" | "timeout" | "cancelled"' and '"busy"' have no overlap.
-src/ui/CameraView.ts(1129,54): error TS2339: Property 'wedge' does not exist on type 'never'.
-src/ui/CameraView.ts(1135,25): error TS2339: Property 'status' does not exist on type 'never'.
-src/ui/CameraView.ts(1137,22): error TS2339: Property 'afterMs' does not exist on type 'never'.
-src/ui/CameraView.ts(1138,23): error TS2339: Property 'attempts' does not exist on type 'never'.
-src/ui/CameraView.ts(1139,25): error TS2339: Property 'unfinished' does not exist on type 'never'.
-src/ui/CameraView.ts(1142,79): error TS2339: Property 'failure' does not exist on type '{ status: "timeout"; afterMs: number; failure: CameraFailure; attempts: string[]; log: AttemptLog[]; } | { status: "error"; error: string; failure: CameraFailure; attempts: string[]; log: AttemptLog[]; } | { ...; }'.
+src/main.ts(581,16): error TS2339: Property 'ensureRunning' does not exist on type 'CameraView'.
+src/main.ts(689,14): error TS2339: Property 'ensureRunning' does not exist on type 'CameraView'.
+src/main.ts(707,14): error TS2339: Property 'ensureRunning' does not exist on type 'CameraView'.
+src/ui/CameraView.ts(213,77): error TS2554: Expected 0-1 arguments, but got 2.
+src/ui/CameraView.ts(635,38): error TS2304: Cannot find name 'AttemptProgress'.
+src/ui/CameraView.ts(644,26): error TS2304: Cannot find name 'attemptStatusKey'.
+src/ui/CameraView.ts(647,53): error TS2304: Cannot find name 'attemptStartData'.
+src/ui/CameraView.ts(1148,11): error TS2304: Cannot find name 'openStreamWithTimeout'.
+src/ui/CameraView.ts(1148,91): error TS7006: Parameter 'progress' implicitly has an 'any' type.
+src/ui/CameraView.ts(1187,20): error TS2367: This comparison appears to be unintentional because the types '"error" | "timeout" | "cancelled"' and '"busy"' have no overlap.
+src/ui/CameraView.ts(1187,54): error TS2339: Property 'afterMs' does not exist on type 'never'.
+src/ui/CameraView.ts(1194,19): error TS2367: This comparison appears to be unintentional because the types '"error" | "timeout" | "cancelled"' and '"busy"' have no overlap.
+src/ui/CameraView.ts(1194,54): error TS2339: Property 'wedge' does not exist on type 'never'.
+src/ui/CameraView.ts(1200,25): error TS2339: Property 'status' does not exist on type 'never'.
+src/ui/CameraView.ts(1202,22): error TS2339: Property 'afterMs' does not exist on type 'never'.
+src/ui/CameraView.ts(1203,23): error TS2339: Property 'attempts' does not exist on type 'never'.
+src/ui/CameraView.ts(1204,25): error TS2339: Property 'unfinished' does not exist on type 'never'.
+src/ui/CameraView.ts(1207,79): error TS2339: Property 'failure' does not exist on type '{ status: "timeout"; afterMs: number; failure: CameraFailure; attempts: string[]; log: AttemptLog[]; } | { status: "error"; error: string; failure: CameraFailure; attempts: string[]; log: AttemptLog[]; } | { ...; }'.
   Property 'failure' does not exist on type '{ status: "cancelled"; attempts: string[]; log: AttemptLog[]; }'.
-src/ui/CameraView.ts(1146,33): error TS2339: Property 'failure' does not exist on type 'never'.
-src/ui/CameraView.ts(1146,49): error TS2339: Property 'attempts' does not exist on type 'never'.
-src/ui/CameraView.ts(1149,33): error TS2339: Property 'failure' does not exist on type '{ status: "timeout"; afterMs: number; failure: CameraFailure; attempts: string[]; log: AttemptLog[]; } | { status: "error"; error: string; failure: CameraFailure; attempts: string[]; log: AttemptLog[]; } | { ...; }'.
+src/ui/CameraView.ts(1211,33): error TS2339: Property 'failure' does not exist on type 'never'.
+src/ui/CameraView.ts(1211,49): error TS2339: Property 'attempts' does not exist on type 'never'.
+src/ui/CameraView.ts(1214,33): error TS2339: Property 'failure' does not exist on type '{ status: "timeout"; afterMs: number; failure: CameraFailure; attempts: string[]; log: AttemptLog[]; } | { status: "error"; error: string; failure: CameraFailure; attempts: string[]; log: AttemptLog[]; } | { ...; }'.
   Property 'failure' does not exist on type '{ status: "cancelled"; attempts: string[]; log: AttemptLog[]; }'.
-src/ui/CameraView.ts(1154,18): error TS2339: Property 'failure' does not exist on type '{ status: "timeout"; afterMs: number; failure: CameraFailure; attempts: string[]; log: AttemptLog[]; } | { status: "error"; error: string; failure: CameraFailure; attempts: string[]; log: AttemptLog[]; } | { ...; }'.
+src/ui/CameraView.ts(1219,18): error TS2339: Property 'failure' does not exist on type '{ status: "timeout"; afterMs: number; failure: CameraFailure; attempts: string[]; log: AttemptLog[]; } | { status: "error"; error: string; failure: CameraFailure; attempts: string[]; log: AttemptLog[]; } | { ...; }'.
   Property 'failure' does not exist on type '{ status: "cancelled"; attempts: string[]; log: AttemptLog[]; }'.
-src/ui/CameraView.ts(1165,21): error TS2339: Property 'failure' does not exist on type '{ status: "timeout"; afterMs: number; failure: CameraFailure; attempts: string[]; log: AttemptLog[]; } | { status: "error"; error: string; failure: CameraFailure; attempts: string[]; log: AttemptLog[]; } | { ...; }'.
+src/ui/CameraView.ts(1230,21): error TS2339: Property 'failure' does not exist on type '{ status: "timeout"; afterMs: number; failure: CameraFailure; attempts: string[]; log: AttemptLog[]; } | { status: "error"; error: string; failure: CameraFailure; attempts: string[]; log: AttemptLog[]; } | { ...; }'.
   Property 'failure' does not exist on type '{ status: "cancelled"; attempts: string[]; log: AttemptLog[]; }'.
 test/debug-report.test.ts(7,2): error TS2305: Module '"../src/capture/stream-fallback"' has no exported member 'FALLBACK_ATTEMPT_TIMEOUT_MS'.
 test/debug-report.test.ts(8,2): error TS2724: '"../src/capture/stream-fallback"' has no exported member named 'FIRST_ATTEMPT_TIMEOUT_MS'. Did you mean 'SINGLE_ATTEMPT_TIMEOUT_MS'?
@@ -101,7 +106,7 @@ TYPECHECK_EXIT=2
 
   dist-test/settings-migration.test.cjs  25.2kb
 
-⚡ Done in 4ms
+⚡ Done in 3ms
 
   dist-test/diagnostics-body.test.cjs  3.6kb
 
@@ -117,7 +122,7 @@ TYPECHECK_EXIT=2
 
   dist-test/gallery-controls.test.cjs  17.5kb
 
-⚡ Done in 3ms
+⚡ Done in 2ms
 
   dist-test/gallery-dom.test.cjs  23.1kb
 
@@ -141,15 +146,15 @@ TYPECHECK_EXIT=2
 
   dist-test/gallery-fill.test.cjs  6.9kb
 
-⚡ Done in 2ms
+⚡ Done in 1ms
 
   dist-test/gallery-remove.test.cjs  8.4kb
 
-⚡ Done in 2ms
+⚡ Done in 1ms
 
   dist-test/presets.test.cjs  24.1kb
 
-⚡ Done in 4ms
+⚡ Done in 3ms
 
   dist-test/camera-reset.test.cjs  4.0kb
 
@@ -165,7 +170,7 @@ TYPECHECK_EXIT=2
 
   dist-test/preset-rules.test.cjs  7.9kb
 
-⚡ Done in 1ms
+⚡ Done in 2ms
 
   dist-test/ptz.test.cjs  11.6kb
 
@@ -181,7 +186,7 @@ TYPECHECK_EXIT=2
 
   dist-test/encoder.test.cjs  4.8kb
 
-⚡ Done in 2ms
+⚡ Done in 1ms
 
   dist-test/burst.test.cjs  2.1kb
 
@@ -250,27 +255,32 @@ src/diagnostics.ts(300,27): error TS2345: Argument of type 'MediaStream | null' 
 src/diagnostics.ts(302,17): error TS18047: 'stream' is possibly 'null'.
 src/diagnostics.ts(366,36): error TS2345: Argument of type 'MediaStream | null' is not assignable to parameter of type 'MediaStream'.
   Type 'null' is not assignable to type 'MediaStream'.
-src/ui/CameraView.ts(6,2): error TS2305: Module '"../capture/stream"' has no exported member 'attemptStartData'.
-src/ui/CameraView.ts(7,2): error TS2305: Module '"../capture/stream"' has no exported member 'AttemptProgress'.
-src/ui/CameraView.ts(12,2): error TS2305: Module '"../capture/stream"' has no exported member 'openStreamWithTimeout'.
-src/ui/CameraView.ts(1083,91): error TS7006: Parameter 'progress' implicitly has an 'any' type.
-src/ui/CameraView.ts(1122,20): error TS2367: This comparison appears to be unintentional because the types '"error" | "timeout" | "cancelled"' and '"busy"' have no overlap.
-src/ui/CameraView.ts(1122,54): error TS2339: Property 'afterMs' does not exist on type 'never'.
-src/ui/CameraView.ts(1129,19): error TS2367: This comparison appears to be unintentional because the types '"error" | "timeout" | "cancelled"' and '"busy"' have no overlap.
-src/ui/CameraView.ts(1129,54): error TS2339: Property 'wedge' does not exist on type 'never'.
-src/ui/CameraView.ts(1135,25): error TS2339: Property 'status' does not exist on type 'never'.
-src/ui/CameraView.ts(1137,22): error TS2339: Property 'afterMs' does not exist on type 'never'.
-src/ui/CameraView.ts(1138,23): error TS2339: Property 'attempts' does not exist on type 'never'.
-src/ui/CameraView.ts(1139,25): error TS2339: Property 'unfinished' does not exist on type 'never'.
-src/ui/CameraView.ts(1142,79): error TS2339: Property 'failure' does not exist on type '{ status: "timeout"; afterMs: number; failure: CameraFailure; attempts: string[]; log: AttemptLog[]; } | { status: "error"; error: string; failure: CameraFailure; attempts: string[]; log: AttemptLog[]; } | { ...; }'.
+src/main.ts(581,16): error TS2339: Property 'ensureRunning' does not exist on type 'CameraView'.
+src/main.ts(689,14): error TS2339: Property 'ensureRunning' does not exist on type 'CameraView'.
+src/main.ts(707,14): error TS2339: Property 'ensureRunning' does not exist on type 'CameraView'.
+src/ui/CameraView.ts(213,77): error TS2554: Expected 0-1 arguments, but got 2.
+src/ui/CameraView.ts(635,38): error TS2304: Cannot find name 'AttemptProgress'.
+src/ui/CameraView.ts(644,26): error TS2304: Cannot find name 'attemptStatusKey'.
+src/ui/CameraView.ts(647,53): error TS2304: Cannot find name 'attemptStartData'.
+src/ui/CameraView.ts(1148,11): error TS2304: Cannot find name 'openStreamWithTimeout'.
+src/ui/CameraView.ts(1148,91): error TS7006: Parameter 'progress' implicitly has an 'any' type.
+src/ui/CameraView.ts(1187,20): error TS2367: This comparison appears to be unintentional because the types '"error" | "timeout" | "cancelled"' and '"busy"' have no overlap.
+src/ui/CameraView.ts(1187,54): error TS2339: Property 'afterMs' does not exist on type 'never'.
+src/ui/CameraView.ts(1194,19): error TS2367: This comparison appears to be unintentional because the types '"error" | "timeout" | "cancelled"' and '"busy"' have no overlap.
+src/ui/CameraView.ts(1194,54): error TS2339: Property 'wedge' does not exist on type 'never'.
+src/ui/CameraView.ts(1200,25): error TS2339: Property 'status' does not exist on type 'never'.
+src/ui/CameraView.ts(1202,22): error TS2339: Property 'afterMs' does not exist on type 'never'.
+src/ui/CameraView.ts(1203,23): error TS2339: Property 'attempts' does not exist on type 'never'.
+src/ui/CameraView.ts(1204,25): error TS2339: Property 'unfinished' does not exist on type 'never'.
+src/ui/CameraView.ts(1207,79): error TS2339: Property 'failure' does not exist on type '{ status: "timeout"; afterMs: number; failure: CameraFailure; attempts: string[]; log: AttemptLog[]; } | { status: "error"; error: string; failure: CameraFailure; attempts: string[]; log: AttemptLog[]; } | { ...; }'.
   Property 'failure' does not exist on type '{ status: "cancelled"; attempts: string[]; log: AttemptLog[]; }'.
-src/ui/CameraView.ts(1146,33): error TS2339: Property 'failure' does not exist on type 'never'.
-src/ui/CameraView.ts(1146,49): error TS2339: Property 'attempts' does not exist on type 'never'.
-src/ui/CameraView.ts(1149,33): error TS2339: Property 'failure' does not exist on type '{ status: "timeout"; afterMs: number; failure: CameraFailure; attempts: string[]; log: AttemptLog[]; } | { status: "error"; error: string; failure: CameraFailure; attempts: string[]; log: AttemptLog[]; } | { ...; }'.
+src/ui/CameraView.ts(1211,33): error TS2339: Property 'failure' does not exist on type 'never'.
+src/ui/CameraView.ts(1211,49): error TS2339: Property 'attempts' does not exist on type 'never'.
+src/ui/CameraView.ts(1214,33): error TS2339: Property 'failure' does not exist on type '{ status: "timeout"; afterMs: number; failure: CameraFailure; attempts: string[]; log: AttemptLog[]; } | { status: "error"; error: string; failure: CameraFailure; attempts: string[]; log: AttemptLog[]; } | { ...; }'.
   Property 'failure' does not exist on type '{ status: "cancelled"; attempts: string[]; log: AttemptLog[]; }'.
-src/ui/CameraView.ts(1154,18): error TS2339: Property 'failure' does not exist on type '{ status: "timeout"; afterMs: number; failure: CameraFailure; attempts: string[]; log: AttemptLog[]; } | { status: "error"; error: string; failure: CameraFailure; attempts: string[]; log: AttemptLog[]; } | { ...; }'.
+src/ui/CameraView.ts(1219,18): error TS2339: Property 'failure' does not exist on type '{ status: "timeout"; afterMs: number; failure: CameraFailure; attempts: string[]; log: AttemptLog[]; } | { status: "error"; error: string; failure: CameraFailure; attempts: string[]; log: AttemptLog[]; } | { ...; }'.
   Property 'failure' does not exist on type '{ status: "cancelled"; attempts: string[]; log: AttemptLog[]; }'.
-src/ui/CameraView.ts(1165,21): error TS2339: Property 'failure' does not exist on type '{ status: "timeout"; afterMs: number; failure: CameraFailure; attempts: string[]; log: AttemptLog[]; } | { status: "error"; error: string; failure: CameraFailure; attempts: string[]; log: AttemptLog[]; } | { ...; }'.
+src/ui/CameraView.ts(1230,21): error TS2339: Property 'failure' does not exist on type '{ status: "timeout"; afterMs: number; failure: CameraFailure; attempts: string[]; log: AttemptLog[]; } | { status: "error"; error: string; failure: CameraFailure; attempts: string[]; log: AttemptLog[]; } | { ...; }'.
   Property 'failure' does not exist on type '{ status: "cancelled"; attempts: string[]; log: AttemptLog[]; }'.
 test/debug-report.test.ts(7,2): error TS2305: Module '"../src/capture/stream-fallback"' has no exported member 'FALLBACK_ATTEMPT_TIMEOUT_MS'.
 test/debug-report.test.ts(8,2): error TS2724: '"../src/capture/stream-fallback"' has no exported member named 'FIRST_ATTEMPT_TIMEOUT_MS'. Did you mean 'SINGLE_ATTEMPT_TIMEOUT_MS'?
@@ -314,5 +324,5 @@ BUILD_EXIT=2
 
 === artifacts ===
 ls: cannot access 'main.js': No such file or directory
--rw-r--r-- 1 runner runner   359 Dec 14 04:49 manifest.json
--rw-r--r-- 1 runner runner 20404 Dec 14 04:49 styles.css
+-rw-r--r-- 1 runner runner   359 Dec 14 04:50 manifest.json
+-rw-r--r-- 1 runner runner 20404 Dec 14 04:50 styles.css
