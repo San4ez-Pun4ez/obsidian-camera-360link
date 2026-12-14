@@ -1,5 +1,131 @@
 # Roadmap
 
+Newest first. Sections below 0.8.16 are history: they describe what shipped in that
+release, not what the code does today. Where a release has been superseded, the
+section says so.
+
+## 0.8.16 — one manual camera attempt (released)
+
+Issue #12 and the machine behind it ended the fallback ladder. The panel used to open a
+camera by itself and then walk a sequence of devices; by the time anyone read the log,
+the one informative request was buried under four activations that had all timed out.
+The contract now is: one device, one request, thirty seconds, and only when the user asks.
+
+### What the plugin does now
+
+- [x] **No autostart of any kind**: loading Obsidian, loading the plugin, opening a note,
+      opening the panel and picking a camera in the device list all leave the device alone
+- [x] **One attempt, one camera**: the power button sends a single `safe-start` request —
+      the selected `deviceId`, 1280×720 and 30 fps as `ideal`, `audio: false`
+- [x] **A thirty second window** for that request, instead of the ten seconds of the old
+      first rung
+- [x] **The renegotiation survives**: a successful open asks the live track for the
+      configured resolution through `applyConstraints`, eight seconds, and a failed
+      negotiation keeps the 720p session
+- [x] **No fallback of any kind**: `device-low`, `other` and `bare` are gone, and nothing
+      is retried after a silence. A repeat is a new press by the user
+- [x] **Cancelling works**: turning the camera off mid-request and unloading the plugin
+      stop the tracks, ignore a late answer and stop a stream that still arrives
+- [x] **Shooting with the camera off says so**, instead of starting a thirty second open
+- [x] `SingleFlight` kept: a second press while a request is pending joins it instead of
+      sending a second `getUserMedia`
+- [x] **Report endpoint and queue**: `settings.bugReportUrl`, undelivered reports kept in
+      `settings.reportQueue` (five at most), an automatic flush every fifteen minutes
+      only while `debugMode` is on, and a manual button that drains the buffer and then
+      the queue
+- [x] **Environment versions in the report**: Obsidian `apiVersion`, Electron and
+      Chromium through typed guards, `unavailable` when the build does not expose them
+- [x] `autoStartCamera`, the attempt counter and the "media stack is wedged" sentence are
+      gone from the schema and the interface
+
+### What is not claimed
+
+- The live acceptance on the Windows laptop that produced issue #12 has **not happened**.
+  The new model measures one attempt instead of inferring from two silences; whether that
+  machine answers within thirty seconds is what the next report will show.
+- The queue was never exercised against a live relay from this repository. The receiving
+  side is external infrastructure and nothing about its availability is verified here.
+- The cause of the original timeout — the media stack, a holding application, the
+  renderer build, the network — is **not** established.
+
+## 0.8.15 — undelivered reports are not lost (released)
+
+- [x] `src/debug/report-queue.ts`: a queue for reports the endpoint refused, five at most,
+      the oldest dropped first
+- [x] Both send paths — the failure hook and the settings button — keep a failed report
+      instead of dropping it
+- [x] A fifteen minute retry timer, silent unless it sends something, cleared in `onunload`
+- [x] `settings.bugReportUrl`: an endpoint of the user's own, falling back to the built-in
+      one when it is empty or not `http(s)`
+- [x] "Send report" drains the queue after the buffer and reports the total
+
+## 0.8.14 — strict TypeScript (released)
+
+- [x] The whole `strict` family on, with no per-file exception and no cast to get around it
+- [x] `@types/jsdom` added, so the JSDOM suite type checks too
+
+## 0.8.13 — contact sheet (released)
+
+- [x] **Make a contact sheet of this note's photos**: one numbered grid, in gallery order
+- [x] The sheet never carries the note title, so the gallery tools cannot mistake it for a
+      capture of the note
+- [x] A photo that will not decode is skipped instead of costing the whole sheet
+
+## 0.8.12 — re-crop from the raw original (released)
+
+- [x] **Re-crop note photos with the current framing preset**, reading `_raw/` and writing
+      each photo at its own path and in its own format
+- [x] A missing raw is counted and skipped; one unreadable file never stops the rest
+
+## 0.8.11 — a framing preset remembered per folder (released)
+
+- [x] A manual framing choice in a folder is remembered and applied the next time a note
+      there opens
+- [x] A written rule still wins over the learned habit
+- [x] Deleting a preset sweeps the memories that point at it
+
+## 0.8.10 — safe start and the wedge exit (released, superseded by 0.8.16)
+
+History. 0.8.16 replaced everything in this section with a single manual attempt.
+
+- [x] `safe-start` at 1280×720 first, the configured resolution negotiated on the live track
+- [x] A per-rung budget and up to two backup cameras
+- [x] Two silent attempts in a row ended the ladder as "the media stack is wedged"
+- [x] `SingleFlight`: one opening chain at a time, which 0.8.16 kept
+
+## 0.8.9 — per-rung budgets and backup cameras (released, superseded by 0.8.16)
+
+- [x] Every rung got its own deadline, and the first ask was a 15 s rung at the requested
+      resolution
+- [x] Alternative cameras were tried once the pinned one was exhausted
+
+## 0.8.8 — the camera is held by another application (released)
+
+- [x] `AbortError: Timeout starting video source` and `NotReadableError` are recognised as
+      a claimed device rather than a slow one
+- [x] That verdict got its own sentence, a retry button and one log line
+
+## 0.8.7 — the attempt counter (released, superseded by 0.8.16)
+
+- [x] The status line showed `Connecting… (attempt 2)` while the ladder retried. The counter
+      went away with the ladder
+
+## 0.8.6 — diagnostics and bug reports (released)
+
+- [x] In-memory event buffer, opt-in reporting, a flood guard per failure signature
+- [x] The diagnostics section and its four notices
+- [x] The first attempt raised to fifteen seconds
+
+## 0.8.5 — a note that already has the layout (released)
+
+- [x] Pressing Template twice is harmless: only the missing half is written, and a complete
+      note is reported as such instead of gaining a second gallery
+
+## 0.8.4 — the template button (released)
+
+- [x] **Template** in the panel action row and **Insert note template (buttons and gallery)**
+      in the palette, so the layout is one click or one hotkey away
+
 ## 0.8.3 — gallery layout (released)
 
 A screenshot of a real note with three photos in a two column grid showed two
