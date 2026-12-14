@@ -17,11 +17,20 @@
  * `deviceId` is not: it is a per-session hash, and eight characters are enough to
  * tell two cameras apart in a log.
  *
+ * ## Why the report says which renderer it came from (0.8.16)
+ *
+ * `getUserMedia` that never answers is a property of the media stack inside the
+ * running app — the same camera answers in a browser on the same machine — so the
+ * Electron and Chromium versions are part of the environment block. A version the
+ * renderer does not expose is printed as `unavailable`, never guessed.
+ *
  * ## Why the report is markdown
  *
  * It is pasted into a GitHub issue. A fenced block with one line per event survives
  * the trip, a JSON dump does not.
  */
+
+import { VERSION_UNAVAILABLE } from "./environment";
 
 /** how many events the ring buffer keeps; older ones fall off the front */
 export const MAX_LOG_EVENTS = 300;
@@ -122,6 +131,10 @@ export interface ReportEnvironment {
 	apiVersion: string;
 	/** "Windows (desktop)", "macOS (desktop)", … */
 	os: string;
+	/** the Electron version of the renderer, or "unavailable" */
+	electron?: string;
+	/** the Chromium version of the renderer, or "unavailable" */
+	chromium?: string;
 	/** label of the camera that was involved, if any */
 	camera?: string;
 }
@@ -234,6 +247,8 @@ export function buildBugReport(input: BugReportInput): BugReport {
 	lines.push("");
 	lines.push("- operating system: " + environment.os);
 	lines.push("- Obsidian api: " + environment.apiVersion);
+	lines.push("- Electron: " + (environment.electron ?? VERSION_UNAVAILABLE));
+	lines.push("- Chromium: " + (environment.chromium ?? VERSION_UNAVAILABLE));
 	if (environment.camera) lines.push("- camera: " + environment.camera);
 	if (input.details && input.details.length) {
 		for (const detail of input.details) lines.push("- " + detail);
