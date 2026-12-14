@@ -210,7 +210,7 @@ export class CameraView extends ItemView {
 		this.powerBtn.addEventListener("click", () => void this.toggleCamera());
 
 		const refreshBtn = header.createEl("button", { text: this.t("panel.refresh") });
-		refreshBtn.addEventListener("click", () => void this.refreshDevices(true, this.running));
+		refreshBtn.addEventListener("click", () => void this.refreshDevices(true));
 
 		this.gridBtn = header.createEl("button", {
 			text: this.t("panel.grid"),
@@ -1116,20 +1116,10 @@ export class CameraView extends ItemView {
 		};
 
 		/*
-		 * The backup cameras, when there were any. The pinned device was left out:
-		 * offering a camera as its own backup would spend eight seconds to fail the same
-		 * way, and the list was re-read between attempts, so a
-		 * replugged device is noticed mid-cycle.
-		 */
-		const alternatives = this.devices
-			.filter((device) => device.deviceId !== deviceId)
-			.map((device) => ({ deviceId: device.deviceId, label: device.label }));
-
-		/*
-		 * Every open goes through one gate: a second request while a chain is running
-		 * joins it instead of starting a rival ladder. Only the chain that actually
-		 * starts touches the panel state, so a joiner cannot clear a preview that is
-		 * already opening.
+		 * Every open goes through one gate: a second press while a request is pending
+		 * joins it instead of sending a second request for the same device. Only the
+		 * chain that actually starts touches the panel state, so a joiner cannot clear
+		 * a preview that is already opening.
 		 */
 		const chain = this.openGate.run(async () => {
 			stopStream(this.stream);
@@ -1140,14 +1130,13 @@ export class CameraView extends ItemView {
 			this.setStatus(this.t("panel.connecting"));
 
 			/*
-			 * The attempt callback is what turns fifteen seconds of an unchanging status
-			 * line into "Connecting… (attempt 2)", and what puts `attempt_start` into the
-			 * debug buffer. It is passed in rather than read back from the result,
-			 * because the interesting moment is before an attempt, not after it.
+			 * One request, the selected camera, thirty seconds. No fallback of any kind:
+			 * the answer of this attempt is the answer, and a second try happens only when
+			 * the user asks for one.
 			 */
-			return openStreamWithTimeout({ deviceId, ...request, alternatives }, OPEN_TIMEOUT_MS, (progress) =>
-				this.onAttemptProgress(progress),
-			);
+			const handle = openSelectedCamera({ deviceId, ...request }, OPEN_TIMEOUT_MS);
+			this.pendingOpen = handle;
+			return handle.promise;
 		});
 
 		if (chain.joined) {
