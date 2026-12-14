@@ -6,7 +6,7 @@ import {
 	describeFailure,
 	OPEN_TIMEOUT_MS,
 	OpenOutcome,
-	openStreamWithTimeout,
+	openSelectedCamera,
 	stopStream,
 	streamInfo,
 	trackCapabilities,
@@ -17,6 +17,7 @@ import { classifyCameraFailure } from "./capture/stream-fallback";
 import { CameraDevice } from "./types";
 import { Lang, translate } from "./i18n";
 import { buildReportBody } from "./diagnostics-body";
+import { rendererVersions } from "./debug/environment";
 
 export const REPORT_PATH = "Camera 360Link Diagnostics.md";
 
@@ -54,25 +55,6 @@ function describePlatform(): string {
 				: "unknown";
 	const kind = Platform.isMobile ? "mobile" : "desktop";
 	return os + " (" + kind + ")";
-}
-
-/**
- * Electron and Chromium versions, when the renderer exposes them.
- *
- * These live on `process.versions` inside Obsidian's renderer, which the DOM
- * library does not describe, so the value is narrowed through `asRecord` rather
- * than read off an `any`.
- */
-function rendererVersions(): Record<string, string> {
-	const proc = asRecord(asRecord(window)?.process);
-	const versions = asRecord(proc?.versions);
-	const out: Record<string, string> = {};
-	if (!versions) return out;
-	for (const key of ["electron", "chrome", "node"]) {
-		const value = versions[key];
-		if (typeof value === "string") out[key] = value;
-	}
-	return out;
 }
 
 async function sleep(ms: number): Promise<void> {
@@ -156,7 +138,7 @@ function describeOutcome(outcome: OpenOutcome): string {
 			")"
 		);
 	}
-	if (outcome.status === "busy") {
+	if (outcome.status === "timeout" || outcome.status === "cancelled") {
 		return (
 			"no answer within " +
 			outcome.afterMs +
@@ -176,7 +158,8 @@ async function probeResolution(
 	w: number,
 	h: number,
 ): Promise<{ line: string; outcome: OpenOutcome }> {
-	const outcome = await openStreamWithTimeout({ deviceId: device.deviceId, width: w, height: h }, OPEN_TIMEOUT_MS);
+	const attempt = openSelectedCamera({ deviceId: device.deviceId, width: w, height: h }, OPEN_TIMEOUT_MS);
+	const outcome = await attempt.promise;
 	const request = "- request " + w + "×" + h;
 	const attempts = describeAttemptsList(outcome.attempts);
 
@@ -192,7 +175,7 @@ async function probeResolution(
 			outcome,
 		};
 	}
-	if (outcome.status === "busy") {
+	if (outcome.status === "timeout" || outcome.status === "cancelled") {
 		return {
 			line: request + " → **no answer in " + outcome.afterMs + " ms** (`Timeout`, attempts: " + attempts + ")",
 			outcome,
@@ -276,10 +259,11 @@ async function probeDevice(device: CameraDevice, settings: CollectionCameraSetti
 	let stream: MediaStream | null = null;
 	let video: HTMLVideoElement | null = null;
 	try {
-		const opened = await openStreamWithTimeout(
+		const pending = openSelectedCamera(
 			{ deviceId: device.deviceId, width: settings.requestWidth, height: settings.requestHeight },
 			OPEN_TIMEOUT_MS,
 		);
+		const opened = await pending.promise;
 		if (opened.status !== "ok") {
 			out.push("### Stream could not be opened");
 			out.push("");
@@ -444,15 +428,15 @@ export async function runDiagnostics(
 		lines.push("- started: " + startedAt);
 		lines.push("- plugin version: " + version);
 		lines.push("- operating system: " + describePlatform());
-		lines.push("- Electron: " + (versions.electron ?? "?"));
-		lines.push("- Chromium: " + (versions.chrome ?? "?"));
-		lines.push("- Node in renderer: " + (versions.node ?? "?"));
+		lines.push("- Electron: " + versions.electron);
+		lines.push("- Chromium: " + versions.chromium);
+		lines.push("- Node in renderer: " + versions.node);
 		lines.push("- requested resolution: " + settings.requestWidth + "×" + settings.requestHeight);
 		lines.push("- preset: " + settings.presetId);
 		lines.push("- image format: " + settings.imageFormat);
 		lines.push("- insertion mode: " + settings.insertionMode);
 		lines.push("- filename template: " + settings.filenameTemplate);
-		lines.push("- open timeout per device: " + OPEN_TIMEOUT_MS + " ms");
+		lines.push("- open timeout per device: " + OPEN_TIMEOUT_MS + " ms (one attempt, no fallback)");
 		lines.push("- virtual cameras probed: " + (includeVirtual ? "yes" : "no (disabled in settings)"));
 		lines.push("");
 
