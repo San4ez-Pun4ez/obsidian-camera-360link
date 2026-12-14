@@ -162,12 +162,11 @@ export class CameraView extends ItemView {
 	}
 
 	/**
-	 * Waits for the connection attempt to finish.
+	 * Waits for the manual attempt to finish.
 	 *
-	 * The default budget covers the **whole ladder**, not one attempt: since 0.8.6
-	 * the first attempt alone may take fifteen seconds and each fallback ten, so a
-	 * caller that waited for a single deadline would declare the camera busy while
-	 * the plugin was still working through the retries.
+	 * The default budget is the whole open: thirty seconds for the request, eight for
+	 * the renegotiation and a little slack. There is exactly one attempt, so this is
+	 * not "one rung of a ladder" any more but the entire action the user started.
 	 */
 	async waitForReady(timeoutMs = TOTAL_OPEN_BUDGET_MS + 5000): Promise<boolean> {
 		if (!this.readyPromise) return true;
@@ -616,35 +615,6 @@ export class CameraView extends ItemView {
 		if (!this.retryEl) return;
 		if (visible) this.retryEl.addClass("is-on");
 		else this.retryEl.removeClass("is-on");
-	}
-
-	/**
-	 * The status line while the connection ladder works.
-	 *
-	 * The first attempt keeps the plain "Connecting…": there is nothing to count
-	 * yet, and a number on every healthy start is noise. From the second attempt on
-	 * the number is the only thing that separates "the plugin is retrying" from "the
-	 * plugin froze" — the first attempt alone may legitimately take fifteen seconds
-	 * and each fallback ten more, and until 0.8.7 all of it looked identical.
-	 *
-	 * The same event goes into the debug buffer as `attempt_start`, so a report says
-	 * which attempt started with which constraint family and how much time it was
-	 * given. It is recorded only with `debugMode` on: the switch that makes a report
-	 * possible is also the switch that decides whether the timeline is collected.
-	 */
-	private onAttemptProgress(progress: AttemptProgress): void {
-		/*
-		 * A backup camera is named, because "attempt 5" alone says nothing while the
-		 * panel is trying a different device: the user has to recognise which camera
-		 * the plugin reached for, and the label is the only thing that identifies it.
-		 */
-		if (progress.mode === "other" && progress.label) {
-			this.setStatus(this.t("panel.connectingBackup", { label: progress.label }));
-		} else {
-			this.setStatus(this.t(attemptStatusKey(progress.index), { n: progress.index }));
-		}
-		if (!this.plugin.settings.debugMode) return;
-		this.plugin.log.record("camera", "attempt_start", attemptStartData(progress));
 	}
 
 	/**
@@ -1255,7 +1225,7 @@ export class CameraView extends ItemView {
 		this.setRetryVisible(false);
 
 		/*
-		 * The safe-start rung opens at 720p and then asks the live track for the
+		 * The single attempt opened at 720p and then asked the live track for the
 		 * configured resolution. Either answer is a working session, so this only goes
 		 * to the buffer — with the settings the driver really ended up at, which is the
 		 * one fact a firmware-negotiation report cannot do without.
@@ -1290,9 +1260,8 @@ export class CameraView extends ItemView {
 		const info = streamInfo(this.stream);
 		const caps = describeCapabilities(this.stream);
 		const capText = caps.length ? " | UVC: " + caps.join(", ") : "";
-		const retryText = opened.attempts.length > 1 ? " | " + opened.attempts.join(", ") : "";
 		const fpsText = info.fps > 0 ? "@" + info.fps : "";
-		this.setStatus(info.width + "×" + info.height + fpsText + capText + " | " + label + retryText);
+		this.setStatus(info.width + "×" + info.height + fpsText + capText + " | " + label);
 		/*
 		 * The rung that succeeded and what the driver really granted. Asked for 4K and
 		 * got 720p is the whole story of a firmware that refuses the 4K negotiation, and
