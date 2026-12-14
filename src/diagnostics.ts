@@ -124,6 +124,9 @@ async function blobMeta(blob: Blob): Promise<string> {
  */
 function describeOutcome(outcome: OpenOutcome): string {
 	if (outcome.status === "ok") return "opened (" + describeAttemptsList(outcome.attempts) + ")";
+	if (outcome.status === "cancelled") {
+		return "cancelled before an answer (attempts: " + describeAttemptsList(outcome.attempts) + ")";
+	}
 
 	const kind = classifyCameraFailure(outcome.failure.name);
 	const detail = describeFailure(outcome.failure);
@@ -138,7 +141,7 @@ function describeOutcome(outcome: OpenOutcome): string {
 			")"
 		);
 	}
-	if (outcome.status === "timeout" || outcome.status === "cancelled") {
+	if (outcome.status === "timeout") {
 		return (
 			"no answer within " +
 			outcome.afterMs +
@@ -175,11 +178,14 @@ async function probeResolution(
 			outcome,
 		};
 	}
-	if (outcome.status === "timeout" || outcome.status === "cancelled") {
+	if (outcome.status === "timeout") {
 		return {
 			line: request + " → **no answer in " + outcome.afterMs + " ms** (`Timeout`, attempts: " + attempts + ")",
 			outcome,
 		};
+	}
+	if (outcome.status === "cancelled") {
+		return { line: request + " → cancelled before any answer (attempts: " + attempts + ")", outcome };
 	}
 	if (outcome.status === "error") {
 		return {
@@ -228,7 +234,7 @@ async function probeDevice(device: CameraDevice, settings: CollectionCameraSetti
 		 * the same way at every resolution, and three timeouts turn a diagnostic run
 		 * into half a minute of waiting for the same answer.
 		 */
-		if (i === 0 && result.outcome.status !== "ok") {
+		if (i === 0 && result.outcome.status !== "ok" && result.outcome.status !== "cancelled") {
 			const failure = result.outcome;
 			out.push("");
 			out.push("### Skipped");
