@@ -14,6 +14,9 @@ The plugin keeps a persistent capture panel open, so a series of photos can be t
 without reopening a dialog, reviewed in a thumbnail strip, and inserted into the note
 in one action.
 
+The current release is **0.8.16**. [ROADMAP.md](ROADMAP.md) lists what shipped and what
+is planned.
+
 <a id="en-toc"></a>
 
 ## Table of contents
@@ -65,7 +68,8 @@ remote for the camera, in one plugin.
 - **Clean gallery**: photos in two columns, no callout title, background or border
 - **Delete with a choice**: remove only the link, or the link and the files, photo and raw original
 - **Multi-select**: pick several photos at once and delete them in one pass
-- **Autostart rules**: start with the panel, or only for notes inside chosen folders
+- **Nothing opens by itself**: the panel appears on demand, and the camera only when you press the power button
+- **Folder rule opens the panel, never the camera**: a note inside a configured folder can bring the panel up, and the device still waits for you
 - **Pinned preview** with an optional rule-of-thirds grid and centre cross
 - **Quick zoom** `−` / `+` over the preview, without opening the full controls
 - **Inline buttons inside a note**: `camera-actions` block with *Quick Capture* and *Camera Setup*
@@ -84,8 +88,8 @@ remote for the camera, in one plugin.
 - **Raw plus processed**: originals kept in `_raw/`
 - **Ribbon icon at startup**, no need to run a command first
 - **Interface in English and Russian**
-- **Never freezes**: every camera access has a deadline, a busy device is skipped
-- **A visible retry counter**: the status line says `Connecting… (attempt 2)` instead of freezing on one word
+- **Never freezes**: the single camera open has a thirty second window, and a device held by another application is named as such
+- **One manual attempt**: the power button sends exactly one request, with no fallback to other cameras and no automatic retry
 - **Bug reports on demand**: technical camera logs can be sent to the plugin tracker, off by default
 
 <a id="en-install"></a>
@@ -160,6 +164,10 @@ Open the panel from the ribbon icon, the command palette, or the **📷 Quick Ca
 button inside a note. The preview stays pinned at the top while the settings below it
 scroll, so the framing is always visible while the gimbal is being nudged.
 
+The panel opens with the camera **off**: the device list is filled in, but no video is
+requested. Press **Turn camera on** to open the device you selected. Picking another
+camera in the list only changes the selection — it activates nothing.
+
 | Control | What it does |
 |---|---|
 | **Take photo** (or `Space`) | one frame, added to the session strip |
@@ -174,22 +182,38 @@ scroll, so the framing is always visible while the gimbal is being nudged.
 Inside the panel, `Space` takes a photo. Typing in a field or pressing space on a
 button does not trigger a capture.
 
-#### Camera power and autostart
+#### Camera power
+
+The camera is opened by one action only: the **power button** in the panel, or the
+command **Turn the camera on or off** bound to a hotkey. Nothing else starts it — not
+loading Obsidian, not loading the plugin, not opening a note, not opening the panel,
+and not picking a camera in the device list.
+
+One press sends **one** request, for the selected camera only:
+
+| Step | What happens |
+|---|---|
+| The request | `safe-start`: the selected `deviceId`, 1280×720 and 30 fps as `ideal` values, no audio |
+| The wait | thirty seconds. A request that has not answered by then is reported as a timeout |
+| On success | the live track is renegotiated to the requested resolution through `applyConstraints` with an eight second window; if that fails, the session continues at 720p |
+| On failure | the browser's own failure is shown (`NotAllowedError`, `NotReadableError`, `OverconstrainedError`, `Timeout`); there is no fallback to another camera and no automatic second attempt |
+| Turning it off | tracks are stopped at once; a stream that still arrives afterwards is ignored and stopped on the spot |
+
+Pressing the shutter while the camera is off does not open it silently: the plugin
+asks you to turn the camera on first.
 
 | Setting | Default | Behaviour |
 |---|---|---|
-| Start the camera when the panel opens | on | off means the panel opens in standby |
-| Start automatically for notes from listed folders | off | opening such a note opens the panel and starts the stream |
-| Turn the camera off when leaving those folders | off | switching outside the list releases the camera |
+| Open the panel for notes from listed folders | off | opening such a note opens the panel; the camera stays off |
+| Turn the camera off when leaving those folders | off | switching outside the list releases a running camera |
 
 The folder list is a multiline field, one folder per line, for example
 `📦 Моя коллекция`. Subfolders are included automatically, and a sibling with a
 shared prefix (`Projects` versus `ProjectsOld`) does not match.
 
-The plugin does nothing in the background at startup: with the panel closed and the
-folder rules off, loading it only reads the settings and registers the view, the
-commands and the two workspace events. The camera is opened on demand, by the panel
-or by a folder rule you enabled.
+The plugin touches no hardware in the background: at startup it reads the settings and
+registers the view, the commands and the two workspace events, and that is all. A
+folder rule can open the panel; the camera still waits for the power button.
 
 #### Camera controls
 
@@ -485,7 +509,7 @@ bind them in **Settings → Hotkeys**.
 | Command | Purpose |
 |---|---|
 | Open capture panel | shows the side panel with the live preview |
-| Take a photo | **opens the panel if needed**, starts the camera, then captures |
+| Take a photo | captures with the camera that is already on; with the camera off it says so instead of opening it |
 | Insert session photos into note | writes the session gallery into the note |
 | Fill gallery from folder files | adds the note's photos already on disk, in `№N` order |
 | Insert note template (buttons and gallery) | writes the `camera-actions` block and an empty gallery section into the active note |
@@ -648,10 +672,9 @@ collection is answered with 409 by every server worth using.
 | Auto-insert capture into note | off | write photos into the gallery |
 | Gallery heading | auto | `## Gallery` / `## Галерея` by language |
 | Fill the gallery from the captures folder | — | button, same as the command |
-| Start the camera when the panel opens | on | off means standby mode |
-| Start automatically for listed folders | off | open the panel and start for those notes |
-| Folders for automatic start | empty | one folder per line |
-| Turn the camera off when leaving those folders | off | release the device elsewhere |
+| Open the panel for notes from listed folders | off | the panel opens, the camera stays off |
+| Folders that open the panel | empty | one folder per line |
+| Turn the camera off when leaving those folders | off | release a running camera elsewhere |
 | Requested resolution | `3840x2160` | ideal constraints |
 | Show virtual cameras | off | list OBS, NVIDIA Broadcast and similar |
 | Show alignment grid | on | grid and cross over the preview |
@@ -671,6 +694,7 @@ collection is answered with 409 by every server worth using.
 | Probe virtual cameras during diagnostics | off | saves ~30 s |
 | Write the insertion debug note | off | temporary diagnostics in the vault root |
 | Send a bug report automatically when the camera fails | **off** | opt-in, see below |
+| Bug report endpoint | empty | empty means the plugin's own endpoint |
 | Server URL | empty | optional local processing server |
 
 <a id="en-notes"></a>
@@ -687,6 +711,10 @@ collection is answered with 409 by every server worth using.
 - A crop cannot invent pixels: `4:3` on a 16:9 sensor keeps 75% of the width
 - A PTZ command needs a running camera: with the panel closed, the command says so
   instead of queueing a step that goes nowhere
+- The camera stays off until you press the power button, by design: nothing starts it
+  on load, on a note change or from a folder rule
+- One press is one request with a thirty second window; a slow answer is measured once,
+  not averaged over a sequence of attempts
 
 <a id="en-diagnostics"></a>
 
@@ -702,10 +730,12 @@ the vault. For every probeable camera it records the granted resolution,
 format and timing of a still versus a video frame. The header names the version of the
 plugin that produced the report, read from `manifest.json`.
 
-Virtual cameras are skipped by default. The report is written incrementally: the header
-with `started:` lands on disk before the first camera, every camera block is flushed as
-soon as it is measured, and a trailing marker records the last step, so a run that
-hangs still shows where it stopped.
+Virtual cameras are skipped by default. The run walks the cameras one after another,
+and each one is probed with the same single attempt the panel uses: thirty seconds and
+no fallback. The report is written incrementally: the header with `started:` lands on
+disk before the first camera, every camera block is flushed as soon as it is measured,
+and a trailing marker records the last step, so a run that hangs still shows where it
+stopped. Nothing is probed unless you run the command.
 
 <a id="en-diag-insert"></a>
 
@@ -730,13 +760,13 @@ two buttons appear next to it:
 
 | Control | What it does |
 |---|---|
-| **Send report** | posts the current buffer to the plugin's issue tracker and shows the created issue. Use it right after a failure, before restarting Obsidian |
+| **Send report** | posts the current buffer, then retries whatever the queue has been holding, and reports the total. Use it right after a failure, before restarting Obsidian |
 | **Copy to clipboard** | puts the same markdown on the clipboard, so it can be pasted into a message by hand |
 
 With the switch on, a camera that fails to open reports itself in the background, and
 the panel confirms it with a short notice. The same failure is reported at most once
-per five minutes: a camera that fails on every panel open would otherwise file an
-issue per click.
+per fifteen minutes: a camera that fails on every press of the power button would
+otherwise file an issue per click.
 
 #### What a report contains
 
@@ -744,8 +774,9 @@ issue per click.
 - the operating system, from `Platform` (`Windows`, `macOS`, `Linux`, mobile or desktop)
 - the camera list: `label`, whether the device is virtual, and the first eight
   characters of the `deviceId`
-- the constraint set of every start attempt, with the device id shortened
-- how long each attempt of the ladder (`full`, `device`, `bare`) took, and its outcome
+- the constraint set of the single start attempt, with the device id shortened
+- how long that attempt took and what came out of it
+- the Electron and Chromium versions of the renderer, or `unavailable` when the build does not expose them
 - the `DOMException` name and message, in the browser's own words
 - PTZ queue results and storage write errors
 
@@ -756,19 +787,37 @@ a folder name or anything you typed remains in the vault; the buffer only holds 
 the camera and the plugin did. The exact list above is part of the report template, so
 the claim is visible in the issue itself.
 
-#### The retry counter in the status line
+#### The thirty second window
 
-`getUserMedia` on a laptop is given **fifteen seconds** on the first attempt and ten on
-each fallback: a cold built-in camera next to a USB camera shares one UVC stack and can
-need longer than the ten seconds of earlier versions, which is why a live test used to
-end in `Timeout — no answer from getUserMedia after 7002 ms` while the hardware was
-still waking up.
+The single open has a **thirty second** window, and the renegotiation to the requested
+resolution gets eight more. That is the whole budget: there is no ladder any more, so a
+slow renderer is measured once instead of being inferred from a second silence.
 
-Since 0.8.7 that wait is visible: the status line reads `Connecting… (attempt 2)` once
-the ladder retries, so a long start is distinguishable from a frozen panel. The first
-attempt keeps the plain `Connecting…`, and with debug reporting on, every attempt also
-records an `attempt_start` event with its number, constraint family and masked device
-id.
+A timeout is reported as a timeout. The plugin does not claim that the driver, the
+antivirus, the network or the renderer is to blame: it says the camera did not answer
+within thirty seconds and that the button can be pressed again.
+
+#### Endpoint and the queue of undelivered reports
+
+| Item | Behaviour |
+|---|---|
+| **Bug report endpoint** | empty means the plugin's own endpoint. Change it only when the receiver moves; the address has to start with `http://` or `https://` |
+| **Undelivered reports** | a report the endpoint refused is kept and retried later; five at most, the oldest dropped first |
+| **Automatic retry** | every fifteen minutes, and only while the debug switch is on; a retry that sends nothing stays silent apart from the debug log |
+| **Send report** | posts the current buffer and then drains the queue, so one press shows the total |
+
+The queue and the endpoint field arrived in 0.8.16. The receiving side is the
+maintainer's own infrastructure: this repository documents the contract the plugin
+speaks — a `POST` with a JSON body and an `X-Bug-Token` header — not a promise that a
+particular address is reachable from your network right now.
+
+#### Open item: the live check of 0.8.16
+
+The single manual attempt was written from issue #12 and from the Electron report about
+a request that answered after 16.7 seconds. It has **not** yet been accepted on the
+Windows laptop that produced that report, so treat it as unverified there: the timeout
+may belong to that machine's media stack, to an application holding the device, or to
+something else entirely. A fresh report from that machine is what will settle it.
 
 <a id="en-more"></a>
 
