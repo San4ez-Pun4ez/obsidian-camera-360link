@@ -33,7 +33,10 @@ export interface CollectionCameraSettings {
 	showGridOverlay: boolean;
 	autoInsert: boolean;
 	galleryHeading: string;
-	autoStartCamera: boolean;
+	/**
+	 * Opens the panel for a note inside `autoStartFolders`. It does **not** open the
+	 * camera: since 0.8.16 the device is opened only by an explicit user action.
+	 */
 	autoStartOnFolder: boolean;
 	autoStartFolders: string;
 	autoStopOnLeave: boolean;
@@ -172,7 +175,6 @@ export const DEFAULT_SETTINGS: CollectionCameraSettings = {
 	autoInsert: false,
 	// sentinel: the real heading depends on the interface language
 	galleryHeading: "auto",
-	autoStartCamera: true,
 	autoStartOnFolder: false,
 	autoStartFolders: "",
 	autoStopOnLeave: false,
@@ -299,7 +301,6 @@ const BOOLEAN_DEFAULTS: BooleanSettingKey[] = [
 	"showVirtualCameras",
 	"showGridOverlay",
 	"autoInsert",
-	"autoStartCamera",
 	"autoStartOnFolder",
 	"autoStopOnLeave",
 	"groupByParentFolder",
