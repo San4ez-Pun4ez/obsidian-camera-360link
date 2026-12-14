@@ -40,84 +40,44 @@ const ROOT = process.cwd();
 
 // ---------------------------------------------------------------- camera deadlines
 
-test("the first camera attempt gets fifteen seconds", () => {
-	assert.equal(FIRST_ATTEMPT_TIMEOUT_MS, 15000);
-	assert.equal(attemptBudget(0, FIRST_ATTEMPT_TIMEOUT_MS), 15000);
-});
-
-test("a fallback attempt gets ten seconds, not seventy percent of ten", () => {
-	assert.equal(FALLBACK_ATTEMPT_TIMEOUT_MS, 10000);
-	assert.equal(attemptBudget(1, FIRST_ATTEMPT_TIMEOUT_MS), 10000);
-	assert.equal(attemptBudget(2, FIRST_ATTEMPT_TIMEOUT_MS), 10000);
-});
-
-test("a shorter base deadline scales the whole ladder down", () => {
-	// the tests pass a few milliseconds; that must not turn into ten real seconds
-	assert.equal(attemptBudget(0, 30), 30);
-	assert.equal(attemptBudget(1, 30), 20);
-	assert.ok(attemptBudget(2, 300) <= 300);
-	assert.ok(attemptBudget(3, 0) >= 1, "a zero budget would spin without waiting");
-});
-
-test("the published timeout constant is the fifteen second one", async () => {
-	// the module is imported for its constant only: no navigator call happens here
+test("the manual open gets thirty seconds", async () => {
+	// the constant is read from both modules: the one that runs the attempt and the
+	// one the panel and the diagnostics report quote to the user have to agree
+	assert.equal(SINGLE_ATTEMPT_TIMEOUT_MS, 30000);
 	const stream = await import("../src/capture/stream");
-	assert.equal(stream.OPEN_TIMEOUT_MS, 15000);
-	assert.equal(stream.TOTAL_OPEN_BUDGET_MS, 60000, "worst case of the 0.8.9 ladder, rounded up");
+	assert.equal(stream.OPEN_TIMEOUT_MS, 30000);
+	assert.ok(stream.TOTAL_OPEN_BUDGET_MS >= 38000, "one request plus the renegotiation");
 });
 
-test("a real ladder waits the budget it was given, and prefers a working camera", async () => {
-	const opened: number[] = [];
-	const result = await openWithFallback(
-		{ deviceId: "cam-1", width: 1920, height: 1080 },
-		async () => {
-			opened.push(1);
+test("one press sends one request, to the selected camera, at 720p", async () => {
+	const opened: MediaStreamConstraints[] = [];
+	const handle = startSingleOpen(
+		{ deviceId: "cam-1", width: 3840, height: 2160 },
+		async (constraints) => {
+			opened.push(constraints);
 			return { getTracks: () => [] } as unknown as MediaStream;
 		},
-		FIRST_ATTEMPT_TIMEOUT_MS,
+		1000,
 	);
+
+	const result = await handle.promise;
 
 	assert.equal(result.status, "ok");
-	assert.equal(opened.length, 1);
-	assert.equal(result.attempts.length, 1);
-	assert.equal(result.attempts[0].outcome, "ok");
-	assert.ok(result.attempts[0].afterMs >= 0, "every attempt is timed");
+	assert.equal(opened.length, 1, "a healthy camera is asked exactly once");
+	assert.equal(result.log.length, 1);
+	assert.equal(result.log[0].id, "safe-start");
+	assert.equal(result.log[0].outcome, "ok");
+	assert.ok(result.log[0].afterMs >= 0, "the attempt is timed");
+	assert.ok(result.log[0].constraints.includes("1280×720"), "the ask is the cheap one");
+	assert.ok(result.log[0].constraints.includes("deviceId:cam-1…"), "the id is shortened in the log");
 });
 
-test("the log of a failed ladder carries the constraints and the timing of each attempt", async () => {
-	const result = await openWithFallback(
-		{ deviceId: "abcdef1234567890", width: 3840, height: 2160 },
-		() => new Promise<MediaStream>(() => {
-			/* never settles */
-		}),
-		20,
-	);
-
-	assert.equal(result.status, "busy");
-	/*
-	 * Two silent attempts in a row end the ladder in 0.8.10, so a wedged stack leaves
-	 * a short log on purpose. The rungs below were never tried, which is what keeps the
-	 * report readable and the panel free for half a minute less.
-	 */
-	assert.equal(result.attempts.length, 2, "safe-start and device: the silence stopped the ladder");
-
-	assert.equal(result.attempts[0].id, "safe-start");
-	assert.ok(result.attempts[0].constraints.includes("1280×720"), "the first ask is the cheap one");
-	assert.ok(result.attempts[0].constraints.includes("deviceId:abcdef12…"), "the id is shortened");
-	assert.equal(result.attempts[0].constraints.includes("abcdef1234567890"), false, "the full id stays out");
-
-	assert.equal(result.attempts[1].id, "device");
-	if (result.status === "busy") {
-		assert.equal(result.wedge, true);
-		assert.deepEqual(result.unfinished, ["device-low", "bare"]);
-	}
-	for (const attempt of result.attempts) assert.ok(attempt.afterMs >= 0);
-});
-
-test("a failure keeps its name in the detail and the browser's words in the message", async () => {
-	const result = await openWithFallback(
+test("a refusal keeps its name and the browser's words, and is not retried", async () => {
+	let calls = 0;
+	const handle = startSingleOpen(
 		{ deviceId: "cam-1", width: 3840, height: 2160 },
 		async () => {
+			calls += 1;
 			const error = new Error("Cannot satisfy constraints");
 			error.name = "OverconstrainedError";
 			throw error;
@@ -125,9 +85,16 @@ test("a failure keeps its name in the detail and the browser's words in the mess
 		1000,
 	);
 
-	assert.equal(result.status, "error");
-	assert.equal(result.attempts[0].detail, "OverconstrainedError");
-	assert.equal(result.attempts[0].message, "Cannot satisfy constraints");
+	const result = await handle.promise;
+
+	assert.equal(calls, 1, "there is no second request");
+	assert.equal(result.status, "failed");
+	if (result.status === "failed") {
+		assert.equal(result.failure.name, "OverconstrainedError");
+		assert.equal(result.failure.message, "Cannot satisfy constraints");
+	}
+	assert.equal(result.log[0].detail, "OverconstrainedError");
+	assert.equal(result.log[0].message, "Cannot satisfy constraints");
 });
 
 test("constraints are described without leaking the device id", () => {
