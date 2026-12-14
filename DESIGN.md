@@ -1,5 +1,9 @@
 # Design notes
 
+This document describes the code as it is in **0.8.16**. Sections that describe a
+superseded design say so in place; nothing here is a promise about a future release,
+and the plan for 0.9.0 is written in ROADMAP.md, not here.
+
 ## Gallery: a callout that must not look like one
 
 The gallery is stored as a callout, and that is a markdown decision, not a visual
@@ -350,10 +354,27 @@ cannot rot while disabled.
 
 ## Camera power
 
-`stopCamera()` calls `track.stop()` on every track, clears `video.srcObject`,
-empties the controls and zoom bar, and updates the button. `running` is the single
-source of truth, and `ensureRunning()` is what the commands call before capturing,
-so a stopped camera does not silently swallow a capture.
+`stopCamera()` abandons a pending attempt, calls `track.stop()` on every track,
+clears `video.srcObject`, empties the controls and zoom bar, and updates the button.
+`running` is the single source of truth, and `ready` (`running && stream !== null`) is
+what a capture checks.
+
+`ensureRunning()` no longer exists: it used to open the camera as a side effect of a
+capture, which meant a hotkey pressed by mistake sent a thirty second request nobody
+asked for while the panel looked frozen. A capture with the camera off now says so and
+stops (`notice.cameraOffFirst`), and the only path into `getUserMedia` is the power
+button, the retry row and the toggle command.
+
+Two pieces of state make cancelling honest:
+
+- `pendingOpen` holds the `OpenHandle` of the running attempt, so a stop can call
+  `cancel()` on it
+- `openGeneration` is bumped by every start and every stop; an outcome that comes back
+  with an older generation is dropped, and a stream that still arrives is released at
+  once instead of being attached to a panel the user already switched off
+
+The Web API cannot cancel a pending `getUserMedia`, and the interface never claims it
+does.
 
 ## Folder autostart rules
 
@@ -366,6 +387,11 @@ sibling with a shared prefix is not.
 If the folder list is empty, both rules are skipped entirely. Without that guard an
 empty list would mean "nothing matches", and `autoStopOnLeave` would release the
 camera on every navigation.
+
+Since 0.8.16 the rule is about the panel, not the device: a note inside a listed folder
+makes the panel appear, and the camera still waits for the power button. `autoStartCamera`
+is gone from the schema, so there is no setting that can make loading, a note change or
+a panel open start a camera.
 
 The same matching serves the preset rules, which is why specificity there is
 expressed as folder length rather than a second comparison implementation.
@@ -407,16 +433,74 @@ does: the aspect is chosen while looking at the frame, so it must not scroll awa
 all. A failing `loadData` used to abort the rest of `onload`, leaving no icon and no
 commands until something re-ran the plugin.
 
-## Deadlines
+## One manual attempt
 
 `getUserMedia` has no cancellation and no timeout. When another application holds a
 camera, Windows often neither grants nor rejects the request, so the promise never
-settles and the renderer waits forever.
+settles and the renderer waits forever. A deadline is therefore mandatory.
 
-- `openStreamWithTimeout()` races against 5 seconds and returns `ok`, `busy` or `error`
-- the pending request is not abandoned: a late answer is stopped immediately so the
-  camera is not left locked invisibly
-- on `busy` the caller skips the device instead of retrying other resolutions
+The 5 second deadline of 0.7.x, and the fallback ladder of 0.8.6–0.8.15 that grew out
+of it, are gone. They are documented here only so the next reader does not reintroduce
+them: the ladder sent up to five requests across up to three devices, and on the
+machine behind issue #12 every one of them lit a camera indicator and timed out, which
+made the single informative attempt unreadable.
+
+What exists now, in `src/capture/stream.ts` and `src/capture/stream-fallback.ts`:
+
+```
+openSelectedCamera(options, 30000)
+  └── startSingleOpen(...)        one getUserMedia, one deadline, one log entry
+        ├── ok        → upgradeToTargetResolution(stream, target, 8000)
+        ├── failed    → the browser's own name and message
+        ├── timeout   → "no answer from getUserMedia after N ms"
+        └── cancelled → the user turned the camera off while it was pending
+```
+
+- `SINGLE_ATTEMPT_TIMEOUT_MS` is **30 000 ms**. Electron issue #23281 is a request that
+  answered after 16.7 s, which the old ten second rung could never have seen
+- the constraint set is `safe-start`: the selected `deviceId`, 1280×720 and 30 fps as
+  `ideal`, `audio: false`. The configured resolution is negotiated on the live track
+  afterwards, with `UPGRADE_TIMEOUT_MS = 8 000 ms`, and a failed negotiation keeps the
+  720p session: an open that works is a success whatever the resolution
+- `TOTAL_OPEN_BUDGET_MS` is 43 000 ms (30 s + 8 s + slack). It is what the panel and
+  `waitForReady()` budget for, and since there is one attempt it is the whole action
+  rather than one rung of a ladder
+- `SingleFlight` wraps the whole open: a second press while a request is pending joins
+  the running chain instead of sending a second `getUserMedia`
+- a late or cancelled answer is stopped through `onLateStream` (production passes
+  `stopStream`), because a stream that nobody attached still owns the device
+- there is no wedge verdict and no attempt counter. `AbortError: Timeout starting video
+  source` and `NotReadableError` keep their own `in-use` status, and a synthetic timeout
+  stays a timeout: neither is generalised into a claim about the media stack
+- diagnostics still walks the devices one after another, but only when the command is
+  run, and each device gets the same single attempt
+
+## AI service store: where it would live, and why (plan for 0.9.0)
+
+Nothing below is implemented. It is recorded here because the storage decision is the
+one part of the AI plan that constrains everything else, and writing it down early is
+cheaper than discovering it late.
+
+The user's collection is never replaced. Notes, folders and raw files remain the source
+of truth; the plugin does not create a second hierarchy, does not move a file and does
+not copy note bodies. The AI state is split in two:
+
+| Layer | Holds | Location |
+|---|---|---|
+| Settings | chosen provider and model, active rule and profile versions, schema version, pointers into the store | `data.json` in the plugin folder |
+| Service store | versioned profiles, learned rules and corrections, confirmed examples, the technical index | `.obsidian/plugins/camera-link/ai/` |
+
+The store sits inside the plugin folder on purpose. `app.vault.adapter` can write there
+through the normal `FileSystemAdapter`, and because Obsidian does not treat dot folders
+as notes, the store never appears in search, the file explorer or the graph. A folder
+outside the vault was rejected: the plugin has no portable path to one, and a second
+vault-visible folder would be exactly the second hierarchy the plan forbids.
+
+The honest cost: the plugin folder is not covered by Obsidian Sync, which syncs settings
+but not arbitrary plugin files. Export and import of the store are therefore part of the
+plan, not an afterthought, and a missing store has to degrade to "no learned context"
+rather than to a broken collection. The index stores hashes, aliases, `confirmedByUser`,
+`updatedAt` and references to existing `notePath` and photo paths — never note contents.
 
 ## Known constraints
 
@@ -430,3 +514,14 @@ settles and the renderer waits forever.
 - deleting a photo goes through the Obsidian trash, not the system one
 - a folder rule only fires while its preset exists in the current list; a pack
   preset with the pack off is ignored rather than applied
+- the camera is opened by an explicit action only: no autostart on load, on a note
+  change or on a panel open, and picking a device activates nothing
+- one press is one request with a 30 s window; there is no fallback to another camera
+  and no automatic retry, so a second attempt always costs a second press
+- a pending `getUserMedia` cannot be cancelled by the platform; turning the camera off
+  ignores its answer and stops the stream if one still arrives
+- the 0.8.16 model is **not yet accepted on the Windows laptop behind issue #12**, and
+  the cause of that machine's timeout is not established: the media stack, a holding
+  application and the renderer build are all still open explanations
+- the bug report relay is external infrastructure: the repository documents the
+  contract, not the availability of any particular endpoint
