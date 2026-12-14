@@ -2104,11 +2104,11 @@ the camera fails**，全新安裝時是關的。打開之後旁邊會出現兩�
 
 | 按鈕 | 作用 |
 |---|---|
-| **Send report** | 把目前緩衝區送到外掛的 issue tracker，並顯示建立好的 Issue。失敗後、重開 Obsidian 前按最有用 |
+| **Send report** | 先送出目前緩衝區，再清掉佇列裡還沒送出的回報，並顯示總數。失敗後、重開 Obsidian 前按最有用 |
 | **Copy to clipboard** | 把同一份 markdown 放進剪貼簿，可以自己貼到訊息或 Issue 裡 |
 
 開著開關時，開不了攝影機的失敗會自己在背景回報，面板再用一則簡短通知確認。同一個失敗
-最多五分鐘回報一次：否則每次開面板都失敗的攝影機，會變成按一下就開一張 Issue。
+最多十五分鐘回報一次：否則每次按電源按鈕都失敗的攝影機，會變成按一下就開一張 Issue。
 
 回報會在 GitHub 建立帶 **`bug-report`** 標籤的 Issue，全部回報可以在
 [專案的 Issues 頁面](https://github.com/San4ez-Pun4ez/obsidian-camera-360link/issues?q=label%3Abug-report)
