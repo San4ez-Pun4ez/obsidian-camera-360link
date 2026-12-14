@@ -1,5 +1,6 @@
 import { App, Platform, RequestUrlResponse, requestUrl } from "obsidian";
 import { asRecord, numberIn, stringIn } from "../capture/media";
+import { appApiVersion, rendererVersions } from "./environment";
 import type { AttemptLog } from "../capture/stream-fallback";
 import {
 	BUG_REPORT_COOLDOWN_MS,
@@ -62,13 +63,13 @@ export function describePlatform(): string {
  * `apiVersion` of the running Obsidian.
  *
  * It is a plain property of the app object, but not every app build has carried it,
- * so it is read through a narrowing helper and falls back to "unknown" instead of
- * asserting a type the typings do not promise.
+ * so it is read through a narrowing helper and reported as `unavailable` instead of
+ * asserting a type the typings do not promise. The guard itself lives in
+ * `debug/environment.ts`, together with the renderer versions, so the report and
+ * the debug buffer cannot disagree about what the environment is.
  */
 export function obsidianApiVersion(app: App): string {
-	const record = asRecord(app);
-	const value = record ? stringIn(record, "apiVersion") : undefined;
-	return value && value.trim() ? value.trim() : "unknown";
+	return appApiVersion(app);
 }
 
 /** reads the created issue out of whatever the worker answered */
@@ -141,6 +142,8 @@ export interface BugReporterDeps {
 	poster?: BugReportPoster;
 	cooldown?: BugCooldown;
 	now?: () => number;
+	/** the renderer versions; defaults to the guarded read of the global scope */
+	versions?: () => { electron: string; chromium: string };
 	/**
 	 * Called when a report could not be delivered, so the plugin can keep it for a
 	 * later retry instead of losing it. The reporter owns no storage of its own:
@@ -190,10 +193,13 @@ export class BugReporter {
 	}
 
 	private environment(camera?: string): ReportEnvironment {
+		const versions = this.deps.versions ? this.deps.versions() : rendererVersions();
 		const environment: ReportEnvironment = {
 			pluginVersion: this.deps.version(),
 			apiVersion: this.deps.apiVersion(),
 			os: describePlatform(),
+			electron: versions.electron,
+			chromium: versions.chromium,
 		};
 		if (camera) environment.camera = camera;
 		return environment;
