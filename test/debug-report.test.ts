@@ -4,12 +4,10 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import {
-	FALLBACK_ATTEMPT_TIMEOUT_MS,
-	FIRST_ATTEMPT_TIMEOUT_MS,
-	attemptBudget,
+	SINGLE_ATTEMPT_TIMEOUT_MS,
 	describeConstraints,
-	openWithFallback,
 	shortenDeviceId,
+	startSingleOpen,
 	stopTracksQuietly,
 } from "../src/capture/stream-fallback";
 import {
@@ -146,7 +144,7 @@ test("constraints are described without leaking the device id", () => {
 	);
 });
 
-test("a late stream is released, so the retry finds the device free", async () => {
+test("a late stream is released, so the next press finds the device free", async () => {
 	let stopped = 0;
 	const fake = {
 		getTracks: () => [
@@ -162,9 +160,8 @@ test("a late stream is released, so the retry finds the device free", async () =
 	assert.equal(stopped, 1);
 	assert.equal(stopTracksQuietly(null), undefined, "nothing to stop is not an error");
 
-	// the ladder itself releases a stream that arrives after its deadline
 	let release: ((stream: MediaStream) => void) | null = null;
-	await openWithFallback(
+	const handle = startSingleOpen(
 		{ width: 640, height: 480 },
 		() =>
 			new Promise<MediaStream>((resolve) => {
@@ -172,6 +169,10 @@ test("a late stream is released, so the retry finds the device free", async () =
 			}),
 		10,
 	);
+
+	const closed = await handle.promise;
+	assert.equal(closed.status, "timeout", "the deadline answered first");
+
 	if (release) (release as (stream: MediaStream) => void)(fake);
 	await new Promise((resolve) => setTimeout(resolve, 10));
 	assert.ok(stopped >= 1, "the abandoned request released its tracks");
