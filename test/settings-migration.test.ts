@@ -46,7 +46,6 @@ test("migrateSettings supplies defaults for missing fields", () => {
 	assert.equal(migrated.showGridOverlay, true);
 	assert.equal(migrated.autoInsert, false);
 	assert.equal(migrated.galleryHeading, "auto");
-	assert.equal(migrated.autoStartCamera, true);
 	assert.equal(migrated.autoStartOnFolder, false);
 	assert.equal(migrated.autoStartFolders, "");
 	assert.equal(migrated.autoStopOnLeave, false);
@@ -122,10 +121,9 @@ test("a custom gallery heading is returned as written", () => {
 	assert.equal(resolveGalleryHeading(settings, "en"), "## Фото предмета");
 });
 
-test("the camera autostart toggle defaults to on and survives storage", () => {
-	assert.equal(migrateSettings({}).autoStartCamera, true);
-	assert.equal(migrateSettings({ autoStartCamera: false }).autoStartCamera, false);
-	assert.equal(migrateSettings({ autoStartCamera: "no" }).autoStartCamera, true);
+test("the start-on-open toggle was removed with the automatic open", () => {
+	assert.equal("autoStartCamera" in DEFAULT_SETTINGS, false);
+	assert.equal("autoStartCamera" in migrateSettings({}), false);
 });
 
 test("the folder autostart toggles default to off", () => {
