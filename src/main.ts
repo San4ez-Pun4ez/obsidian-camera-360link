@@ -36,6 +36,7 @@ import {
 	createObsidianPoster,
 	obsidianApiVersion,
 } from "./debug/bug-reporter";
+import { describeVersions } from "./debug/environment";
 import {
 	REPORT_QUEUE_FLUSH_MS,
 	enqueueReport,
@@ -118,9 +119,17 @@ export default class Camera360LinkPlugin extends Plugin {
 		}
 		this.lang = resolveLang(this.settings.language, getLanguage());
 		this.lastMarkdownFile = this.app.workspace.getActiveFile();
+		/*
+		 * The renderer versions are part of the timeline from the first event: a camera
+		 * report that cannot name its Electron and Chromium build cannot be matched to
+		 * a renderer behaviour, and issue #12 is exactly that kind of report.
+		 */
+		const versions = describeVersions(this.app);
 		this.log.record("plugin", "loaded", {
 			version: this.manifest.version,
-			api: obsidianApiVersion(this.app),
+			api: versions.obsidian,
+			electron: versions.electron,
+			chromium: versions.chromium,
 			lang: this.lang,
 			debug: this.settings.debugMode,
 		});
@@ -559,7 +568,8 @@ export default class Camera360LinkPlugin extends Plugin {
 	/**
 	 * Remembers the last note, applies the framing preset of its folder, and then
 	 * the camera rules:
-	 *  - a note inside the configured folders opens the panel and starts the stream
+	 *  - a note inside the configured folders opens the panel and leaves the device
+	 *    alone: since 0.8.16 only the power button opens a camera
 	 *  - a note outside them stops the stream, so the camera does not heat up
 	 */
 	private async onActiveFileChanged(file: TFile | null): Promise<void> {
@@ -576,10 +586,12 @@ export default class Camera360LinkPlugin extends Plugin {
 		const inside = matchesFolderList(file.path, this.settings.autoStartFolders);
 
 		if (this.settings.autoStartOnFolder && inside) {
-			const view = await this.ensureView();
-			if (view) {
-				await view.ensureRunning();
-			}
+			/*
+			 * The panel opens; the camera does not. An automatic open on a note change lit
+			 * the camera indicator while the user was only reading, and on a slow renderer
+			 * that turned into a thirty second wait nobody asked for (0.8.16).
+			 */
+			await this.ensureView();
 			return;
 		}
 
@@ -686,10 +698,12 @@ export default class Camera360LinkPlugin extends Plugin {
 			return;
 		}
 
-		await view.ensureRunning();
-		const ready = await view.waitForReady();
-		if (!ready || !view.running) {
-			new Notice(this.t("notice.cameraBusy"));
+		/*
+		 * No hidden open: a hotkey pressed while the camera is off says so instead of
+		 * starting a thirty second request the user never asked for.
+		 */
+		if (!view.ready) {
+			new Notice(this.t("notice.cameraOffFirst"));
 			return;
 		}
 
@@ -704,10 +718,8 @@ export default class Camera360LinkPlugin extends Plugin {
 			return;
 		}
 
-		await view.ensureRunning();
-		const ready = await view.waitForReady();
-		if (!ready || !view.running) {
-			new Notice(this.t("notice.cameraBusy"));
+		if (!view.ready) {
+			new Notice(this.t("notice.cameraOffFirst"));
 			return;
 		}
 
