@@ -141,7 +141,8 @@ Custom presets keep their place after the base presets and before the pack.
 keeps one folder per platform, and each platform has its own box, so the aspect is
 really a property of where the note lives.
 
-Matching reuses `isInFolders()` from the camera autostart, which means:
+Matching reuses the same `isInFolders()` the folder rules for the panel use, which
+means:
 
 - subfolders inherit the rule of their parent
 - a sibling with a shared prefix does not match: `PlayStation 2` does not catch
@@ -376,7 +377,7 @@ Two pieces of state make cancelling honest:
 The Web API cannot cancel a pending `getUserMedia`, and the interface never claims it
 does.
 
-## Folder autostart rules
+## Folder rules that open the panel
 
 `src/folder-match.ts` is pure and covered by tests. The list is normalized:
 trimmed, both line endings accepted, backslashes converted, doubled slashes
