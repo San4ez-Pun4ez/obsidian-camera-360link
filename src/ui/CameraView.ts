@@ -1116,9 +1116,9 @@ export class CameraView extends ItemView {
 		};
 
 		/*
-		 * The backup cameras the ladder may fall back to. The pinned device is left out —
+		 * The backup cameras, when there were any. The pinned device was left out:
 		 * offering a camera as its own backup would spend eight seconds to fail the same
-		 * way — and the list is re-read from the browser between attempts anyway, so a
+		 * way, and the list was re-read between attempts, so a
 		 * replugged device is noticed mid-cycle.
 		 */
 		const alternatives = this.devices
@@ -1188,7 +1188,7 @@ export class CameraView extends ItemView {
 			/*
 			 * "Nothing answered at all" is a different situation from "the camera refused":
 			 * the request itself is stuck in the media stack, and only a full restart of
-			 * Obsidian releases it (issues #4–#7 — reloading the plugin did not help, because
+			 * Obsidian releases it (issues 4 to 7: reloading the plugin did not help, because
 			 * the stuck requests live in the same renderer process).
 			 */
 			const wedged = opened.status === "busy" && opened.wedge;
