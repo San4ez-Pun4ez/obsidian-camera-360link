@@ -1062,8 +1062,15 @@ export class CameraView extends ItemView {
 		const target = remembered ?? this.devices[0] ?? null;
 		if (target && this.deviceSelect) this.deviceSelect.value = target.deviceId;
 
-		this.setStatus(this.t("panel.cameraStopped"));
-		this.updatePowerButton();
+		/*
+		 * A refresh of the list must not claim the camera is off while a stream is open:
+		 * the status line belongs to the running session, and only the power button
+		 * changes it.
+		 */
+		if (!this.running) {
+			this.setStatus(this.t("panel.cameraStopped"));
+			this.updatePowerButton();
+		}
 		this.markReady();
 	}
 
