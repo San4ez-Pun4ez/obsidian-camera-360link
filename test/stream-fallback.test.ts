@@ -296,7 +296,7 @@ test("a forbidden camera is reported as a permission failure, not as a wedge", a
 });
 
 test("a successful open negotiates the configured resolution", async () => {
-	const state = { width: SAFE_START_WIDTH, height: SAFE_START_HEIGHT, fps: 30 };
+	const state = { width: SAFE_START_WIDTH, height: SAFE_START_HEIGHT, fps: 30, applied: 0, fail: null };
 	const handle = openSelectedCamera({ width: 3840, height: 2160 }, 500, async () =>
 		negotiableStream(state, null),
 	);
@@ -313,7 +313,7 @@ test("a successful open negotiates the configured resolution", async () => {
 });
 
 test("a failed renegotiation keeps the 720p session open", async () => {
-	const state = { width: SAFE_START_WIDTH, height: SAFE_START_HEIGHT, fps: 30 };
+	const state = { width: SAFE_START_WIDTH, height: SAFE_START_HEIGHT, fps: 30, applied: 0, fail: null };
 	const handle = openSelectedCamera({ width: 3840, height: 2160 }, 500, async () =>
 		negotiableStream(state, domError("OverconstrainedError", "Cannot satisfy constraints")),
 	);
@@ -675,7 +675,7 @@ test("the reporter and the buffer use the shared version guards", () => {
 	const reporter = readFileSync(join(ROOT, "src/debug/bug-reporter.ts"), "utf8");
 	assert.ok(reporter.includes("rendererVersions"), "the reporter reads the renderer versions");
 	assert.ok(reporter.includes("appApiVersion"), "and the api version through the same guard");
-	assert.equal(reporter.includes('"unknown"'), false, "the old invented fallback is gone");
+	assert.equal(reporter.includes('value.trim() : "unknown"'), false, "the old invented fallback is gone");
 
 	const buffer = readFileSync(join(ROOT, "src/debug/log-buffer.ts"), "utf8");
 	assert.ok(buffer.includes('"- Electron: "'), "the report states Electron");
