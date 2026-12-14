@@ -1146,7 +1146,44 @@ export class CameraView extends ItemView {
 			});
 		}
 
+		/*
+		 * The generation is read before the wait: a stop in between bumps it, and the
+		 * outcome of a world that no longer exists must not touch the panel.
+		 */
+		const generation = this.openGeneration;
 		const opened = await chain.promise;
+		this.pendingOpen = null;
+		if (chain.joined) return;
+
+		/*
+		 * An answer that arrived after the user switched the camera off belongs to a
+		 * world that no longer exists: nothing of it may reach the panel, and a stream
+		 * that did arrive is released on the spot.
+		 */
+		if (generation !== this.openGeneration) {
+			if (opened.status === "ok") stopStream(opened.stream);
+			this.plugin.log.record("camera", "open_ignored", { outcome: opened.status });
+			return;
+		}
+
+		const elapsed = opened.log.length ? opened.log[opened.log.length - 1].afterMs : 0;
+		/*
+		 * One line for one attempt: the mode, the masked device, how long it took and what
+		 * came out of it. This is exactly the line issue #12 could not have: a single
+		 * measured request instead of the tail of a ladder.
+		 */
+		this.plugin.log.record("camera", "manual_open", {
+			mode: "safe-start",
+			device: shortenDeviceId(deviceId ?? ""),
+			outcome: opened.status,
+			tookMs: elapsed,
+		});
+
+		if (opened.status === "cancelled") {
+			this.setStatus(this.t("panel.cameraStopped"));
+			this.updatePowerButton();
+			return;
+		}
 
 		/*
 		 * "The camera is held by another application" is not a plugin failure and not
@@ -1173,50 +1210,39 @@ export class CameraView extends ItemView {
 		 * answered within the deadline.
 		 */
 		if (opened.status !== "ok") {
-			const afterMs = opened.status === "busy" ? opened.afterMs : undefined;
-			/*
-			 * "Nothing answered at all" is a different situation from "the camera refused":
-			 * the request itself is stuck in the media stack, and only a full restart of
-			 * Obsidian releases it (issues 4 to 7: reloading the plugin did not help, because
-			 * the stuck requests live in the same renderer process).
-			 */
-			const wedged = opened.status === "busy" && opened.wedge;
-			/*
-			 * Two silent attempts in a row end the ladder in 0.8.10, so this event is what
-			 * explains a short attempt list in a later report: the rungs below were never
-			 * tried, on purpose, because a wedged media stack never answers again.
-			 */
-			if (wedged && opened.status === "busy") {
-				this.plugin.log.record("camera", "media_stack_wedged", {
-					afterMs: opened.afterMs,
-					attempts: opened.attempts.join(", ").slice(0, 160),
-					unfinished: opened.unfinished.join(", ").slice(0, 120),
-				});
-			}
-			this.setStatus(this.t("panel.cameraError", { error: describeFailure(opened.failure) }));
+			const failure = opened.failure;
+			this.setStatus(this.t("panel.cameraError", { error: describeFailure(failure) }));
 			this.setRetryVisible(false);
-			const notice = wedged
-				? [
-						this.failureNotice(opened.failure, opened.attempts, afterMs),
-						this.t("notice.cameraHintWedged"),
-					].join(" ")
-				: this.failureNotice(opened.failure, opened.attempts, afterMs);
-			new Notice(notice, wedged ? 20000 : 12000);
+			/*
+			 * A deadline is its own sentence: "nothing answered within thirty seconds, press
+			 * the button again" is what the user can act on, and it does not blame the driver,
+			 * the antivirus or the domain, none of which this attempt measured.
+			 */
+			const notice =
+				opened.status === "timeout"
+					? [
+							this.t("notice.cameraTimeout", {
+								timeout: String(Math.round(opened.afterMs / 1000)),
+							}),
+							this.t("notice.cameraAttempts", { list: opened.attempts.join(", ") }),
+						].join(" ")
+					: this.failureNotice(failure, opened.attempts, undefined);
+			new Notice(notice, opened.status === "timeout" ? 15000 : 12000);
 			this.renderControls();
 			this.updatePowerButton();
 			this.plugin.log.record("camera", "open failed", {
-				name: opened.failure.name,
+				name: failure.name,
 				attempts: opened.attempts.join(", ").slice(0, 160),
 			});
 
 			/*
 			 * The report is offered here because this is the only place that knows the
-			 * request, the ladder and the camera list. It is sent only when the user
-			 * turned the debug switch on; the cooldown inside the reporter keeps a
-			 * camera that fails on every open from filing an issue per click.
+			 * request, the single attempt and the camera list. It is sent only when the user
+			 * turned the debug switch on; the cooldown inside the reporter keeps a camera
+			 * that fails on every press from filing an issue per click.
 			 */
 			void this.plugin.reportCameraFailure({
-				failure: opened.failure,
+				failure,
 				attempts: opened.log,
 				devices: this.devices,
 				request,
