@@ -156,8 +156,9 @@ function skippedUpgrade(stream: MediaStream): UpgradeReport {
 export function openSelectedCamera(
 	options: ManualOpenOptions,
 	timeoutMs: number = OPEN_TIMEOUT_MS,
+	open: (constraints: MediaStreamConstraints) => Promise<MediaStream> = getUserMediaWith,
 ): OpenHandle {
-	const handle = startSingleOpen(options, getUserMediaWith, timeoutMs, stopStream);
+	const handle = startSingleOpen(options, open, timeoutMs, stopStream);
 
 	const promise = handle.promise.then(async (result): Promise<OpenOutcome> => {
 		const log = result.log;
