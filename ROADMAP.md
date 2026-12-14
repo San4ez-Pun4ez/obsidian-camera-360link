@@ -314,10 +314,13 @@ The guard only covered `click`, but the image embed starts its own gesture on
 
 - [x] Incremental diagnostics report with a last-step marker
 
-## 0.9.0 — local processing server on Ubuntu (next)
+## 0.9.0 — local processing server and AI assistance (next, nothing implemented)
 
-The plugin stays fully usable offline; the server is an optional accelerator that
-runs on the home NAS or a small Ubuntu box on the same LAN.
+Nothing in this section exists yet. It is the agreed plan, not shipped behaviour, and
+the version number is an intention rather than a schedule. The plugin stays fully usable
+offline: the server is an optional accelerator on the home NAS or a small Ubuntu box on
+the same LAN, and every AI feature below has to degrade to "capture works exactly as it
+did before" when it is missing or refuses.
 
 ### Server
 
@@ -345,13 +348,100 @@ runs on the home NAS or a small Ubuntu box on the same LAN.
 - [ ] Perceptual hashes and duplicate search
 - [ ] Everything above degrades gracefully: a missing server changes nothing in the capture path
 
+### AI recognition: providers behind an adapter
+
+- [ ] Configurable vision providers instead of one hardcoded vendor: an OpenAI-compatible
+      endpoint, Kimi/Moonshot, and local models through Ollama, LM Studio or the plugin's
+      own server
+- [ ] Further vendors through adapters. No promise of universal compatibility: a model
+      that does not accept the shared prompt and schema is unsupported, and the settings
+      will say so rather than half-work
+- [ ] Settings: base URL, model, API key, timeout, connection test
+- [ ] Secrets stay in the user's own settings file and never reach the repository, a log
+      or a bug report
+- [ ] One structured result for every provider: `objectType`, `platform`, `title`,
+      `region`, `discCode`, `confidence`, `uncertainFields`, `suggestedNoteName`
+- [ ] The answer is validated against the JSON Schema and the allowed values. A malformed
+      or out-of-range reply is a failed job, never a silent guess
+- [ ] The full path: capture → deterministic processing → recognition → preview →
+      confirmation → note fill or rename
+- [ ] On the first stage, renaming and writing happen only after the preview is confirmed.
+      An automatic mode is a separate opt-in setting and comes only after live tests
+
+### AI and the camera
+
+- [ ] A model may only use a small, safe command set: apply a PTZ preset, centre or zoom
+      inside the existing limits, judge the photo, ask for a retake
+- [ ] No arbitrary `applyConstraints` from a model. Everything goes through the existing
+      PTZ queue, its limits and its reset
+- [ ] A missing server or a refusing model changes nothing: ordinary capture keeps working
+
+### Deterministic photo processing
+
+- [ ] Auto crop to subject bounds, perspective, glare, exposure, white balance, sharpness
+      and noise — all deterministic
+- [ ] The raw original is never modified
+- [ ] No generative inpainting for catalogue photos: a cartridge is photographed, not drawn
+- [ ] OCR for labels and spines, barcode and QR reading, platform, region, edition and
+      completeness detection, frontmatter filling, note names, duplicate search
+- [ ] Object profiles: game disc, game box, cartridge, controller, console, each with its
+      own face, spine and back views
+
+### Where the AI state lives: the collection is never replaced
+
+The user's notes, folders and raw files stay the source of truth. The plugin does not
+build a second collection hierarchy, does not move a note or a photo, and does not
+duplicate note contents. Two layers hold everything else:
+
+| Layer | Holds | Where |
+|---|---|---|
+| `data.json` | small settings: chosen provider and model, active rule and profile versions, pointers into the service store | the plugin folder, synced with the settings |
+| Service store | bulky versioned profiles, rules and corrections, confirmed examples, the technical index | `.obsidian/plugins/camera-link/ai/`, a hidden folder the note index never sees |
+
+Placing the store inside the plugin folder is what keeps it out of the user's note
+tree: Obsidian does not index dot folders as notes, so nothing appears in search, graph
+or the file explorer. The trade-off is honest and written down in DESIGN.md: the plugin
+folder is not covered by Obsidian Sync, so **export is the way to move it**, and a
+missing store has to be a recoverable state rather than a lost collection.
+
+- [ ] The index holds technical records only: hashes, aliases, `confirmedByUser`,
+      `updatedAt`, and references to existing `notePath` and photo paths. It never copies
+      a whole note
+- [ ] Base prompts and profiles may ship with the plugin; user corrections live separately
+      and a plugin update never overwrites them
+- [ ] Portable Markdown/JSON profiles (skills) for discs, boxes, cartridges, controllers
+      and consoles; the shared prompt and the JSON Schema stay provider independent
+- [ ] Switching the AI keeps the database, the rules, the corrections, the history and the
+      profiles. This is a managed context, not model training, and equal quality across
+      different models is not promised
+- [ ] Before recognition only the relevant candidates are offered — by platform, code,
+      title or hash — never the whole collection, and never the contents of other notes
+- [ ] Every field records where it came from, AI or user, with the manual review history
+- [ ] Export, backup and migration of the service rules and the index, with a schema version
+- [ ] Local-only mode: no cloud request at all. For a cloud provider the request carries
+      reduced copies while the raw stays local, and the number of images, their size and
+      the likely cost are shown before anything is sent
+
+### Evaluation before trusting any model
+
+- [ ] A small, provider-independent set of real objects with expected results, including
+      the cases where the correct answer is "not sure"
+- [ ] Used to compare models and prompts without leaking personal data
+- [ ] A wrong or refused recognition is a recorded outcome, never a silent guess
+
+### Rollout
+
+1. An assistant: recognition with a preview and an explicit confirmation.
+2. Semi-automatic shooting: retake on quality, safe presets, no writes without consent.
+3. Batch cataloguing: several views per object, duplicate search, a journal of corrections.
+
 ## 1.0.0 — capture ergonomics and the catalog listing
 
 - [ ] Live histogram and clipping warning in the preview
-- [ ] Reprocess existing raws with the current framing preset
-- [ ] Contact sheet for one note
-- [ ] Remember the last used framing preset per folder without a rule
+- [x] Reprocess existing raws with the current framing preset — **0.8.12**
+- [x] Contact sheet for one note — **0.8.13**
+- [x] Remember the last used framing preset per folder without a rule — **0.8.11**
 - [ ] Framing preset editor in the interface instead of defaults in code
-- [ ] Strict TypeScript across the codebase
-- [ ] Catalog listing kept in sync with every release: tag, manifest and `versions.json` identical
-- [ ] The submission gate stays green, so an id, a description, a rejected API or an `any` cannot drift again
+- [x] Strict TypeScript across the codebase — **0.8.14**
+- [ ] Catalog listing kept in sync with every release: tag, manifest and `versions.json` identical (ongoing commitment, checked on every release)
+- [ ] The submission gate stays green, so an id, a description, a rejected API or an `any` cannot drift again (ongoing commitment: the gate runs in CI on every push)
