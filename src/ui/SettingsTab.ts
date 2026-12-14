@@ -446,16 +446,6 @@ export class Camera360LinkSettingTab extends PluginSettingTab {
 		this.heading(containerEl, this.t("settings.autostart"));
 
 		new Setting(containerEl)
-			.setName(this.t("settings.autoStartCamera"))
-			.setDesc(this.t("settings.autoStartCameraDesc"))
-			.addToggle((toggle) =>
-				toggle.setValue(this.plugin.settings.autoStartCamera).onChange(async (value) => {
-					this.plugin.settings.autoStartCamera = value;
-					await this.plugin.saveSettings();
-				}),
-			);
-
-		new Setting(containerEl)
 			.setName(this.t("settings.autoStartOnFolder"))
 			.setDesc(this.t("settings.autoStartOnFolderDesc"))
 			.addToggle((toggle) =>
