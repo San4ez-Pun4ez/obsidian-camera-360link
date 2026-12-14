@@ -3,13 +3,12 @@ import type Camera360LinkPlugin from "../main";
 import { CameraDevice, Shot } from "../types";
 import { findDeviceByLabel, listCameras, warmUpPermissions } from "../capture/devices";
 import {
-	attemptStartData,
-	AttemptProgress,
 	describeCapabilities,
 	describeFailure,
 	OPEN_TIMEOUT_MS,
+	OpenHandle,
 	OpenOutcome,
-	openStreamWithTimeout,
+	openSelectedCamera,
 	READY_TIMEOUT_MS,
 	stopStream,
 	streamInfo,
@@ -49,7 +48,6 @@ import { getStorageProvider } from "../storage-provider";
 import { insertShots } from "../insert";
 import { insertIntoGallery } from "../gallery-insert";
 import { resolveGalleryHeading } from "../settings";
-import { attemptStatusKey } from "../i18n";
 import { ControlsHandle, renderControlsPanel } from "./controls-panel";
 import { PtzHandle, renderPtzPanel } from "./ptz-panel";
 import { renderStripRemoveButton, renderTemplateButton } from "./panel-actions";
@@ -121,6 +119,23 @@ export class CameraView extends ItemView {
 	 */
 	private openGate = new SingleFlight<OpenOutcome>();
 
+	/**
+	 * The attempt that is pending right now, so turning the camera off can abandon it.
+	 *
+	 * `getUserMedia` has no cancellation, so this is what makes a stream that arrives
+	 * after the user pressed "off" be stopped instead of attached.
+	 */
+	private pendingOpen: OpenHandle | null = null;
+
+	/**
+	 * Bumped by every start and by every stop.
+	 *
+	 * An outcome that comes back with an older generation belongs to a world that no
+	 * longer exists: the user switched the camera off, or started a different one, and
+	 * nothing of that answer may touch the panel.
+	 */
+	private openGeneration = 0;
+
 	/** resolved once the first connection attempt has finished, success or not */
 	private readyPromise: Promise<void> | null = null;
 	private readyResolve: (() => void) | null = null;
@@ -189,7 +204,7 @@ export class CameraView extends ItemView {
 
 		const header = top.createDiv({ cls: "cc-header" });
 		this.deviceSelect = header.createEl("select", { cls: "dropdown cc-device" });
-		this.deviceSelect.addEventListener("change", () => void this.connect());
+		this.deviceSelect.addEventListener("change", () => this.onDeviceChanged());
 
 		this.powerBtn = header.createEl("button", { cls: "cc-power-toggle" });
 		this.powerBtn.addEventListener("click", () => void this.toggleCamera());
@@ -347,11 +362,14 @@ export class CameraView extends ItemView {
 		this.registerDomEvent(this.videoEl, "loadedmetadata", () => this.applyFrameOverlay());
 		this.registerDomEvent(window, "resize", () => this.applyFrameOverlay());
 
-		// deliberately not awaited: the panel must appear immediately, the camera
-		// connects in the background. Awaiting here would block the workspace while
-		// getUserMedia is pending, which is exactly how the app used to freeze.
-		const autostart = this.plugin.settings.autoStartCamera;
-		void this.refreshDevices(false, autostart);
+		/*
+		 * Enumerating devices is safe — it never opens a camera — and it is what fills
+		 * the selector. Since 0.8.16 nothing on this path, and nothing in `onload`,
+		 * calls `getUserMedia`: a panel that appears by itself (on load, or from a folder
+		 * rule) must not light a camera indicator. The device is opened by the power
+		 * button and by nothing else.
+		 */
+		void this.refreshDevices(false);
 	}
 
 	async onClose(): Promise<void> {
