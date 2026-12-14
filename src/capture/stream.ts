@@ -36,7 +36,6 @@ export {
 	stopTracksQuietly,
 	timeoutFailure,
 	UPGRADE_TIMEOUT_MS,
-	upgradeEventDataPlaceholder as _unusedUpgradePlaceholder,
 	upgradeToTargetResolution,
 } from "./stream-fallback";
 
