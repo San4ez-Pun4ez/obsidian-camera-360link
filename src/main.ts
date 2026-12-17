@@ -2,6 +2,7 @@ import { Notice, Plugin, TFile, WorkspaceLeaf, getLanguage } from "obsidian";
 import { CameraView, VIEW_TYPE_CAMERA } from "./ui/CameraView";
 import { Camera360LinkSettingTab } from "./ui/SettingsTab";
 import { decorateGalleryPhotos } from "./ui/gallery-photos";
+import { renderActionsBlock as renderActionsMarkup } from "./ui/actions-block";
 import {
 	CollectionCameraSettings,
 	DEFAULT_SETTINGS,
@@ -647,21 +648,18 @@ export default class Camera360LinkPlugin extends Plugin {
 	 * the block, so the photo lands there even if the panel had focus before.
 	 */
 	private renderActionsBlock(el: HTMLElement, sourcePath: string): void {
-		const row = el.createDiv({ cls: "cc-inline-actions" });
-
-		const quick = row.createEl("button", {
-			text: this.t("block.quickCapture"),
-			cls: "cc-inline-btn mod-cta",
-			attr: { title: this.t("block.quickCaptureTooltip") },
+		/*
+		 * The markup lives in `./ui/actions-block`, where both buttons carry the pointer
+		 * guard of `./ui/pointer-guard`: a block processor renders inside the note, which
+		 * in Live Preview is a CodeMirror widget, and an unguarded press never turns into
+		 * a click (0.8.18). The work itself stays here, where the note is resolved and the
+		 * panel is opened.
+		 */
+		renderActionsMarkup(el, {
+			t: (key) => this.t(key),
+			onQuickCapture: () => void this.quickCapture(this.resolveNote(sourcePath)),
+			onCameraSetup: () => void this.activateView(),
 		});
-		quick.addEventListener("click", () => void this.quickCapture(this.resolveNote(sourcePath)));
-
-		const setup = row.createEl("button", {
-			text: this.t("block.cameraSetup"),
-			cls: "cc-inline-btn",
-			attr: { title: this.t("block.cameraSetupTooltip") },
-		});
-		setup.addEventListener("click", () => void this.activateView());
 	}
 
 	/** turns a block `sourcePath` into a file, so insertion does not depend on focus */
