@@ -1,8 +1,48 @@
 # Roadmap
 
-Newest first. Sections below 0.8.16 are history: they describe what shipped in that
-release, not what the code does today. Where a release has been superseded, the
-section says so.
+Newest first. Each section describes what shipped in that release; where a release
+has been superseded, the section says so.
+
+## 0.8.18 — one guard for every control inside a note (released)
+
+Review of 0.8.17, plus the rest of the surface it left open. The hypothesis of
+0.8.17 held up: the trash and the checkbox were guarded, the toggle and the bar were
+not, and that is what a colleague's work laptop showed in Live Preview. What 0.8.17
+did not cover was everything else rendered into a note.
+
+### What changed
+
+- [x] **`src/ui/pointer-guard.ts`** — the guard in one place: `guardPointer()` cancels
+      `pointerdown`, `mousedown` and `click` at the element, `guardPointerWhile()` does
+      the same only while a condition holds. Idempotent, so a re-render cannot stack a
+      second listener
+- [x] **The body of a photo card is guarded in select mode.** Clicking the picture
+      itself toggles it — the README has always said so — but the card had a bare
+      `click` listener, so in Live Preview only the checkbox worked. Outside select
+      mode the press stays untouched: the viewer must keep opening
+- [x] **The toolbar strip is guarded** as well: the empty space next to the toggle was
+      a press target that reached the editor
+- [x] **The `camera-actions` block buttons** (`📷 Quick Capture`, `🎛️ Camera Setup`) are
+      built in `src/ui/actions-block.ts` and carry the same guard. They are rendered by
+      a code block processor, so they sit inside the note exactly like the gallery
+- [x] `test/gallery-dom.test.ts`: the card press is guarded only in select mode, the
+      toolbar and both action buttons cancel the press, the guarded click still runs
+      the handlers, and the guard is installed once per element
+
+### What was checked and what was not
+
+- Keyboard activation is unaffected: Enter and Space dispatch `click` with no
+  `pointerdown` or `mousedown`, and the guard only cancels an event whose default
+  action a button does not need — the click handler still runs
+- Because `mousedown` is cancelled, a mouse click does not move focus into the
+  button. That is intended (focus stays in the note), but it means a keyboard user
+  reaches these controls with Tab rather than by clicking first
+- The other `click` handlers in the plugin are on panel, modal and settings DOM, which
+  is ordinary app DOM and not rendered inside a note, so they keep their bare
+  listeners on purpose
+- **Still not confirmed in a live vault.** The mechanism is testable in JSDOM only as
+  "the press is cancelled and does not reach the document"; the editor itself is not
+  there. What to watch is listed in the release notes
 
 ## 0.8.17 — the select toggle survives Live Preview (released)
 
