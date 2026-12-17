@@ -7,6 +7,7 @@ import {
 	type GalleryButtonSpec,
 	type Translate,
 } from "./gallery-controls";
+import { guardPointer, guardPointerWhile } from "./pointer-guard";
 
 /**
  * DOM for the gallery: one card per photo, a toolbar above the grid, an action bar
@@ -185,29 +186,12 @@ function cardsOf(container: HTMLElement): Array<{ path: string; card: HTMLElemen
 	return found;
 }
 
-/**
- * Blocks a press from reaching the image embed and the editor around it.
- *
- * A press on the trash button must delete, never open the viewer. `click` alone is
- * not enough: the embed starts its own gesture on `pointerdown`, and by the time
- * `click` fires the viewer is already being prepared. All three phases are
- * therefore stopped, and the button never takes focus away from the note.
- *
- * 0.8.17: the same guard now covers the select toggle and the selection bar. In
- * Live Preview a rendered note is a CodeMirror widget, so an unguarded `mousedown`
- * puts the caret into the block and makes the editor re-render it: the click is
- * lost on the way and the selection bar never appears, exactly as the trash button
- * would have behaved before its guard was added.
+/*
+ * Every control below lives inside a rendered note, so every one of them carries the
+ * pointer guard from `./pointer-guard`: in Live Preview an unguarded press puts the
+ * caret into the CodeMirror widget and the editor re-renders the block before the
+ * click arrives. The reasoning lives in that module instead of being repeated here.
  */
-function guardPointer(button: HTMLElement): void {
-	const stop = (evt: Event): void => {
-		evt.preventDefault();
-		evt.stopPropagation();
-	};
-	button.addEventListener("pointerdown", stop);
-	button.addEventListener("mousedown", stop);
-	button.addEventListener("click", stop);
-}
 
 function decorateCard(card: HTMLElement, path: string, sourcePath: string, deps: GalleryDeps): void {
 	card.setAttr(PATH_ATTR, path);
@@ -237,6 +221,13 @@ function decorateCard(card: HTMLElement, path: string, sourcePath: string, deps:
 	// clicking the photo itself selects it while select mode is on
 	if (!card.hasAttribute("data-cc-wired")) {
 		card.setAttr("data-cc-wired", "1");
+		/*
+		 * 0.8.18: the body of the card is a press target too. Outside select mode it
+		 * must keep working as before — the press opens the viewer — so the guard is
+		 * conditional: it only cancels while the gallery is in select mode, which is
+		 * exactly when the press is meant to tick the photo instead of opening it.
+		 */
+		guardPointerWhile(card, () => isSelecting(sourcePath));
 		card.addEventListener("click", () => {
 			if (!isSelecting(sourcePath)) return;
 			togglePhoto(card, sourcePath, path, deps);
@@ -305,6 +296,9 @@ function renderToolbar(container: HTMLElement, deps: GalleryDeps, sourcePath: st
 	if (container.querySelector("." + TOOLBAR_CLASS)) return;
 
 	const toolbar = container.createDiv({ cls: TOOLBAR_CLASS });
+	// the toolbar is a strip of empty space next to the toggle: a press on it would
+	// otherwise reach the editor just like a press on the bar below the grid
+	guardPointer(toolbar);
 	const content = contentOf(container);
 	if (content && content.parentElement === container) container.insertBefore(toolbar, content);
 	else container.insertBefore(toolbar, container.firstChild);
