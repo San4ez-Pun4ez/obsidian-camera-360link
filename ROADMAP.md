@@ -4,6 +4,44 @@ Newest first. Sections below 0.8.16 are history: they describe what shipped in t
 release, not what the code does today. Where a release has been superseded, the
 section says so.
 
+## 0.8.17 — the select toggle survives Live Preview (released)
+
+A colleague installed the plugin on a work laptop and reported one thing that did
+not work there: pressing **Select photos** did nothing, so there was nowhere to tick
+a photo for deletion. Deleting a single photo with its trash button did work, and
+that was the clue.
+
+### What was wrong
+
+`guardPointer` — cancelling `pointerdown`, `mousedown` and `click` at the control —
+was attached to the per-photo trash and to the selection checkbox only. The toggle
+and the two buttons of the selection bar were left with a bare `click` listener.
+
+In Reading view that is enough. In Live Preview a rendered note is a CodeMirror
+widget, and an unguarded `mousedown` puts the caret into the block, which re-renders
+it — the click never reaches the button and the selection bar never appears. JSDOM
+has no editor, so the suite stayed green.
+
+### What changed
+
+- [x] **The select toggle carries the same pointer guard** as the trash and the checkbox
+- [x] **The selection bar and both of its buttons** cancel the press as well, so a
+      press on the padding between them cannot reach the editor either
+- [x] `test/gallery-dom.test.ts`: the guard is asserted structurally — `pointerdown`,
+      `mousedown` and `click` on the toggle and on the bar are cancelled and never
+      reach the document
+
+### Honest limits
+
+- Confirmed by tests, **not by a live vault**: the check in Live Preview on the work
+  laptop has not happened yet. What to watch: pressing Select photos shows the bar
+  under the grid and a checkbox in the top-left corner of every photo; ticking two
+  photos enables the bulk delete and opens the confirmation dialog.
+- The `camera-actions` block buttons (`📷 Quick Capture`, `🎛️ Camera Setup`) inside a
+  note still listen to `click` without a pointer guard. They were not reported broken
+  and are left alone here; if they ever go silent in Live Preview, the same guard is
+  the fix.
+
 ## 0.8.16 — one manual camera attempt (released)
 
 Issue #12 and the machine behind it ended the fallback ladder. The panel used to open a
