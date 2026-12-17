@@ -186,12 +186,18 @@ function cardsOf(container: HTMLElement): Array<{ path: string; card: HTMLElemen
 }
 
 /**
- * Blocks the click from reaching the image embed.
+ * Blocks a press from reaching the image embed and the editor around it.
  *
  * A press on the trash button must delete, never open the viewer. `click` alone is
  * not enough: the embed starts its own gesture on `pointerdown`, and by the time
  * `click` fires the viewer is already being prepared. All three phases are
  * therefore stopped, and the button never takes focus away from the note.
+ *
+ * 0.8.17: the same guard now covers the select toggle and the selection bar. In
+ * Live Preview a rendered note is a CodeMirror widget, so an unguarded `mousedown`
+ * puts the caret into the block and makes the editor re-render it: the click is
+ * lost on the way and the selection bar never appears, exactly as the trash button
+ * would have behaved before its guard was added.
  */
 function guardPointer(button: HTMLElement): void {
 	const stop = (evt: Event): void => {
@@ -309,6 +315,7 @@ function renderToolbar(container: HTMLElement, deps: GalleryDeps, sourcePath: st
 		text: spec.label,
 		attr: { title: spec.title, "aria-label": spec.title },
 	});
+	guardPointer(toggle);
 	toggle.addEventListener("click", (evt: MouseEvent) => {
 		evt.preventDefault();
 		evt.stopPropagation();
@@ -329,6 +336,11 @@ function renderSelectionPanel(container: HTMLElement, deps: GalleryDeps, sourceP
 	if (container.querySelector("." + PANEL_CLASS)) return;
 
 	const panel = container.createDiv({ cls: PANEL_CLASS });
+	/*
+	 * The whole bar, not only its buttons: a press on the padding between them would
+	 * otherwise reach the editor and re-render the block the bar lives in.
+	 */
+	guardPointer(panel);
 	panel.createSpan({ cls: PANEL_COUNT_CLASS, text: selectionCountLabel(deps.t, 0) });
 
 	const spec = bulkDeleteControl(deps.t, 0);
@@ -340,6 +352,7 @@ function renderSelectionPanel(container: HTMLElement, deps: GalleryDeps, sourceP
 	// the label lives in its own span: setIcon owns the button's other children
 	del.createSpan({ cls: PANEL_DELETE_LABEL_CLASS, text: spec.label });
 	del.disabled = spec.disabled;
+	guardPointer(del);
 	del.addEventListener("click", (evt: MouseEvent) => {
 		evt.preventDefault();
 		evt.stopPropagation();
@@ -352,6 +365,7 @@ function renderSelectionPanel(container: HTMLElement, deps: GalleryDeps, sourceP
 		cls: PANEL_CLEAR_CLASS,
 		text: deps.t("panel.clearSelection"),
 	});
+	guardPointer(clear);
 	clear.addEventListener("click", (evt: MouseEvent) => {
 		evt.preventDefault();
 		evt.stopPropagation();
