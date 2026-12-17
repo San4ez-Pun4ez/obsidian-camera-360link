@@ -12,6 +12,7 @@ import {
 	TOGGLE_CLASS,
 	PANEL_CLASS,
 	PANEL_DELETE_CLASS,
+	PANEL_CLEAR_CLASS,
 	type GalleryDeps,
 } from "../src/ui/gallery-render";
 
@@ -417,7 +418,9 @@ function countPresses(doc: Document): { reached: () => number } {
 test("the select toggle cancels the press, so the editor cannot swallow the click", () => {
 	const { doc, win } = makeDom(gallery([embed(A), embed(B), embed(C)]));
 	const el = must<HTMLElement>(doc, ".callout");
-	decorateGalleryPhotos(el, "note.md", makeDeps([]));
+	// a note path of its own: the selection state lives in a module map and the
+	// earlier select mode test leaves its note in select mode
+	decorateGalleryPhotos(el, "note-guard.md", makeDeps([]));
 
 	const presses = countPresses(doc);
 	const toggle = must<HTMLElement>(el, "." + TOGGLE_CLASS);
@@ -440,7 +443,7 @@ test("the selection bar cancels the press on its buttons and on the bar itself",
 	const deleted: string[][] = [];
 	const { doc, win } = makeDom(gallery([embed(A), embed(B)]));
 	const el = must<HTMLElement>(doc, ".callout");
-	decorateGalleryPhotos(el, "note.md", makeDeps(deleted));
+	decorateGalleryPhotos(el, "note-guard-bar.md", makeDeps(deleted));
 
 	const presses = countPresses(doc);
 	const toggle = must<HTMLElement>(el, "." + TOGGLE_CLASS);
