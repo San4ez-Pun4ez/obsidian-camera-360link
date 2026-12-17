@@ -1,5 +1,7 @@
 import { test } from "node:test";
 import { strict as assert } from "node:assert";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { JSDOM } from "jsdom";
 
 import {
@@ -15,6 +17,8 @@ import {
 	PANEL_CLEAR_CLASS,
 	type GalleryDeps,
 } from "../src/ui/gallery-render";
+import { ACTIONS_ROW_CLASS, renderActionsBlock } from "../src/ui/actions-block";
+import { POINTER_GUARD_ATTR, guardPointer } from "../src/ui/pointer-guard";
 
 /**
  * A real DOM, because the two bugs this release fixes were both layout bugs that a
@@ -467,6 +471,125 @@ test("the selection bar cancels the press on its buttons and on the bar itself",
 	}
 
 	assert.equal(presses.reached(), 0, "no press of the selection bar reaches the document");
+});
+
+// ---------------------------------------------------------------- the shared guard (0.8.18)
+
+test("the toolbar cancels a press on the empty space next to the toggle", () => {
+	const { doc, win } = makeDom(gallery([embed(A), embed(B)]));
+	const el = must<HTMLElement>(doc, ".callout");
+	decorateGalleryPhotos(el, "note-guard-toolbar.md", makeDeps([]));
+
+	const presses = countPresses(doc);
+	const toolbar = must<HTMLElement>(el, "." + TOOLBAR_CLASS);
+
+	const down = new win.Event("pointerdown", { bubbles: true, cancelable: true });
+	toolbar.dispatchEvent(down);
+	const press = new win.MouseEvent("mousedown", { bubbles: true, cancelable: true });
+	toolbar.dispatchEvent(press);
+
+	assert.equal(down.defaultPrevented, true);
+	assert.equal(press.defaultPrevented, true);
+	assert.equal(presses.reached(), 0, "the strip of toolbar background must not reach the editor either");
+});
+
+test("the body of a card is guarded only while select mode is on", () => {
+	const { doc, win } = makeDom(gallery([embed(A), embed(B), embed(C)]));
+	const el = must<HTMLElement>(doc, ".callout");
+	decorateGalleryPhotos(el, "note-guard-card.md", makeDeps([]));
+
+	const cards = Array.from(el.querySelectorAll<HTMLElement>("." + WRAP_CLASS));
+	const card = cards[1];
+
+	// outside select mode the press must keep working: it opens the viewer
+	const idle = new win.MouseEvent("mousedown", { bubbles: true, cancelable: true });
+	card.dispatchEvent(idle);
+	assert.equal(idle.defaultPrevented, false, "a photo stays clickable when nothing is being selected");
+
+	const toggle = must<HTMLElement>(el, "." + TOGGLE_CLASS);
+	toggle.dispatchEvent(new win.MouseEvent("click", { bubbles: true, cancelable: true }));
+
+	const presses = countPresses(doc);
+	const press = new win.MouseEvent("mousedown", { bubbles: true, cancelable: true });
+	card.dispatchEvent(press);
+	assert.equal(press.defaultPrevented, true, "in select mode the press must not reach the editor");
+
+	const click = new win.MouseEvent("click", { bubbles: true, cancelable: true });
+	card.dispatchEvent(click);
+	assert.equal(click.defaultPrevented, true);
+	assert.equal(presses.reached(), 0);
+	assert.equal(card.classList.contains("is-selected"), true, "the press ticks the photo instead");
+});
+
+test("the guard is installed once per element", () => {
+	const { doc } = makeDom("<div id=\"host\"></div>");
+	const host = must<HTMLElement>(doc, "#host");
+
+	guardPointer(host);
+	guardPointer(host);
+
+	assert.equal(host.getAttribute(POINTER_GUARD_ATTR), "1");
+});
+
+test("the camera-actions buttons cancel the press and still run their handlers", () => {
+	const { doc, win } = makeDom("<div id=\"host\"></div>");
+	const host = must<HTMLElement>(doc, "#host");
+
+	let quickCalls = 0;
+	let setupCalls = 0;
+	const handle = renderActionsBlock(host, {
+		t: (key) => key,
+		onQuickCapture: () => {
+			quickCalls += 1;
+		},
+		onCameraSetup: () => {
+			setupCalls += 1;
+		},
+	});
+
+	assert.ok(handle.row.classList.contains(ACTIONS_ROW_CLASS));
+	assert.equal(handle.row.querySelectorAll("button").length, 2, "quick capture and camera setup");
+	assert.equal(handle.quick.getAttribute(POINTER_GUARD_ATTR), "1");
+	assert.equal(handle.setup.getAttribute(POINTER_GUARD_ATTR), "1");
+
+	const presses = countPresses(doc);
+	for (const button of [handle.quick, handle.setup]) {
+		const down = new win.Event("pointerdown", { bubbles: true, cancelable: true });
+		button.dispatchEvent(down);
+		const press = new win.MouseEvent("mousedown", { bubbles: true, cancelable: true });
+		button.dispatchEvent(press);
+		const click = new win.MouseEvent("click", { bubbles: true, cancelable: true });
+		button.dispatchEvent(click);
+
+		assert.equal(down.defaultPrevented, true, "pointerdown is cancelled at " + button.textContent);
+		assert.equal(press.defaultPrevented, true, "mousedown is cancelled at " + button.textContent);
+		assert.equal(click.defaultPrevented, true, "the click is stopped at " + button.textContent);
+	}
+
+	assert.equal(presses.reached(), 0, "no part of the press reaches the document");
+	assert.equal(quickCalls, 1, "the guarded click still runs the quick capture handler");
+	assert.equal(setupCalls, 1, "and the camera setup handler");
+});
+
+test("the plugin renders the actions block through the guarded module", () => {
+	const main = readFileSync(join(process.cwd(), "src/main.ts"), "utf8");
+
+	assert.ok(main.includes("renderActionsBlock as renderActionsMarkup"), "the shared renderer is imported");
+	assert.ok(main.includes("onQuickCapture:"), "the quick capture work is passed in");
+	assert.ok(main.includes("onCameraSetup:"), "the panel work is passed in");
+	assert.equal(
+		/main\.ts/.test(main) && main.includes('row.createEl("button"'),
+		false,
+		"the buttons must not be built in main.ts any more",
+	);
+});
+
+test("the gallery renderer has no guard of its own left", () => {
+	const source = readFileSync(join(process.cwd(), "src/ui/gallery-render.ts"), "utf8");
+
+	assert.ok(source.includes('from "./pointer-guard"'), "the shared guard is imported");
+	assert.equal(source.includes("function guardPointer"), false, "the local copy is gone");
+	assert.ok(source.includes("guardPointerWhile(card"), "the card press is guarded in select mode");
 });
 
 // ---------------------------------------------------------------- path recovery
