@@ -578,7 +578,7 @@ test("the plugin renders the actions block through the guarded module", () => {
 	assert.ok(main.includes("onQuickCapture:"), "the quick capture work is passed in");
 	assert.ok(main.includes("onCameraSetup:"), "the panel work is passed in");
 	assert.equal(
-		/main\.ts/.test(main) && main.includes('row.createEl("button"'),
+		main.includes('row.createEl("button"'),
 		false,
 		"the buttons must not be built in main.ts any more",
 	);
