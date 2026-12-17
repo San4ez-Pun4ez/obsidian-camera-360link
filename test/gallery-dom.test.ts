@@ -395,6 +395,77 @@ test("both delete buttons carry the trash icon and an accessible name", () => {
 	assert.ok((bulk.getAttribute("aria-label") ?? "").length > 0);
 });
 
+// ---------------------------------------------------------------- the editor guard
+
+/**
+ * In Live Preview a rendered note is a CodeMirror widget: an unguarded `mousedown`
+ * puts the caret into the block and the editor re-renders it, so the click never
+ * reaches the button. JSDOM has no editor, which is why these two tests assert the
+ * guard itself: every press on a gallery control has to be cancelled at the
+ * control and must not bubble to the document.
+ */
+function countPresses(doc: Document): { reached: () => number } {
+	let reached = 0;
+	for (const type of ["pointerdown", "mousedown", "click"]) {
+		doc.addEventListener(type, () => {
+			reached += 1;
+		});
+	}
+	return { reached: () => reached };
+}
+
+test("the select toggle cancels the press, so the editor cannot swallow the click", () => {
+	const { doc, win } = makeDom(gallery([embed(A), embed(B), embed(C)]));
+	const el = must<HTMLElement>(doc, ".callout");
+	decorateGalleryPhotos(el, "note.md", makeDeps([]));
+
+	const presses = countPresses(doc);
+	const toggle = must<HTMLElement>(el, "." + TOGGLE_CLASS);
+
+	const down = new win.Event("pointerdown", { bubbles: true, cancelable: true });
+	toggle.dispatchEvent(down);
+	const press = new win.MouseEvent("mousedown", { bubbles: true, cancelable: true });
+	toggle.dispatchEvent(press);
+	const click = new win.MouseEvent("click", { bubbles: true, cancelable: true });
+	toggle.dispatchEvent(click);
+
+	assert.equal(down.defaultPrevented, true, "pointerdown is cancelled at the toggle");
+	assert.equal(press.defaultPrevented, true, "mousedown is cancelled, or the editor takes the caret");
+	assert.equal(click.defaultPrevented, true, "the click is stopped as well");
+	assert.equal(presses.reached(), 0, "no part of the press reaches the document");
+	assert.equal(el.classList.contains("cc-selecting"), true, "select mode is on after the guard");
+});
+
+test("the selection bar cancels the press on its buttons and on the bar itself", () => {
+	const deleted: string[][] = [];
+	const { doc, win } = makeDom(gallery([embed(A), embed(B)]));
+	const el = must<HTMLElement>(doc, ".callout");
+	decorateGalleryPhotos(el, "note.md", makeDeps(deleted));
+
+	const presses = countPresses(doc);
+	const toggle = must<HTMLElement>(el, "." + TOGGLE_CLASS);
+	toggle.dispatchEvent(new win.MouseEvent("click", { bubbles: true, cancelable: true }));
+
+	const targets: HTMLElement[] = [
+		must<HTMLElement>(el, "." + PANEL_CLASS),
+		must<HTMLElement>(el, "." + PANEL_DELETE_CLASS),
+		must<HTMLElement>(el, "." + PANEL_CLEAR_CLASS),
+	];
+
+	for (const target of targets) {
+		for (const type of ["pointerdown", "mousedown"]) {
+			const evt =
+				type === "pointerdown"
+					? new win.Event(type, { bubbles: true, cancelable: true })
+					: new win.MouseEvent(type, { bubbles: true, cancelable: true });
+			target.dispatchEvent(evt);
+			assert.equal(evt.defaultPrevented, true, type + " is cancelled on " + target.className);
+		}
+	}
+
+	assert.equal(presses.reached(), 0, "no press of the selection bar reaches the document");
+});
+
 // ---------------------------------------------------------------- path recovery
 
 test("a wikilink width and an anchor are stripped from the recovered path", () => {
